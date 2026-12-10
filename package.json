@@ -1,0 +1,27 @@
+{
+  "name": "blogroll",
+  "author": "brine",
+  "license": "AGPL-3.0-or-later",
+  "description": "Blogrolls as consent for mentions between blogs.",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "worker/index.js",
+  "standard": {
+    "env": [
+      "browser"
+    ]
+  },
+  "scripts": {
+    "deploy": "npx wrangler deploy",
+    "db:migrate:remote": "npx wrangler d1 migrations apply blogroll --remote",
+    "test": "node --test --test-reporter spec test/unit/*.test.js && npx standard .",
+    "test:unit": "node --test --test-reporter spec test/unit/*.test.js",
+    "purge": "curl -X POST \"https://api.cloudflare.com/client/v4/zones/$BRINE_TOKEN/purge_cache\" -H \"Authorization: Bearer $BEARER\" -H \"Content-Type: application/json\" --data",
+    "pretty": "npx standard --fix",
+    "test:e2e": "node --test --test-concurrency=1 --test-reporter spec test/e2e/*.test.js",
+    "chalk": "npx wrangler secret put CHALK_HIT_SECRET"
+  },
+  "devDependencies": {
+    "puppeteer": "^25.8.0"
+  }
+}

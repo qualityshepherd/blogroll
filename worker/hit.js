@@ -1,0 +1,55 @@
+// Forwards raw hit signal to chalk, which does all the classifying. An
+// allowlist, not a skip list: the homepage and the mention feeds only. The
+// embed and its data run on other people's blogs, for their readers, and
+// promise no tracking, so they never leave here.
+const MENTION_FEED = /^\/mentions\/([^/]+)\.xml$/
+
+export const tracked = path => {
+  const pathname = path.split('?')[0]
+  const feed = pathname.match(MENTION_FEED)
+  if (feed) return { rssFeed: `mentions:${feed[1]}` }
+  if (pathname === '/') return { rssFeed: null }
+  return null
+}
+
+// a mirror with no CHALK_URL sends nothing anywhere
+export const trackHit = async (req, env, status) => {
+  if (!env.CHALK_URL || !env.CHALK_HIT_SECRET) return
+  const url = new URL(req.url)
+  const path = url.pathname + url.search
+  if (path.length > 500) return
+  const what = tracked(path)
+  if (!what) return
+
+  const ip = req.cf?.clientIp ||
+    req.headers.get('cf-connecting-ip') ||
+    req.headers.get('x-forwarded-for')?.split(',')[0].trim() ||
+    null
+  if (!ip) return
+
+  const referer = req.headers.get('referer') || ''
+  let referrer = ''
+  try { if (referer && new URL(referer).hostname !== url.hostname) referrer = referer } catch {}
+
+  const cf = req.cf || {}
+  await fetch(env.CHALK_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-hit-secret': env.CHALK_HIT_SECRET },
+    body: JSON.stringify({
+      domain: env.DOMAIN_NAME,
+      path,
+      referrer,
+      ua: req.headers.get('user-agent') || '',
+      ip,
+      country: cf.country,
+      city: cf.city,
+      region: cf.region,
+      asn: cf.asn,
+      as_organization: cf.asOrganization,
+      http_protocol: cf.httpProtocol,
+      rss_feed: what.rssFeed,
+      status,
+      ts: Date.now()
+    })
+  }).catch(() => {})
+}

@@ -1,0 +1,43 @@
+name = "blogroll"
+main = "worker/index.js"
+compatibility_date = "2025-01-01"
+
+[vars]
+# where this mirror lives; it names itself in the user agent it fetches with
+DOMAIN_NAME = "blogroll.example.com"
+# "free" or "paid". sets how much one cron run may fetch and query
+PLAN = "free"
+# optional analytics: homepage and mention feed hits are posted here, never
+# the embed. needs the CHALK_HIT_SECRET secret. leave out to send nothing
+# CHALK_URL = "https://chalk.example.com/hit"
+# optional: override the plan's fetches per run
+# FETCH_BUDGET = "45"
+# texts come from alerts@EMAIL_DOMAIN; email routing must be on for it
+EMAIL_DOMAIN = "example.com"
+SMS_GATEWAY_ADDRESS = "5551234567@your.carrier.sms.gateway"
+
+# texts you when feeds fall behind: time for paid, or a bigger budget.
+# the destination has to be a verified address in email routing
+[[send_email]]
+name = "SMS_GATEWAY"
+destination_address = "5551234567@your.carrier.sms.gateway"
+
+# embed.js and friends. a matching file is served as is, free and never
+# counted; everything else goes to the worker. / runs the worker first only
+# so the homepage can be counted in analytics
+[assets]
+directory = "assets"
+binding = "ASSETS"
+run_worker_first = ["/"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "blogroll"
+database_id = ""  # paste from: npx wrangler d1 create blogroll
+
+# same schedule on either plan: PLAN scales how much each run does
+[triggers]
+crons = ["*/15 * * * *"]
+
+[observability]
+enabled = true

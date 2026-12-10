@@ -1,0 +1,385 @@
+import { unit as test } from '../testpup.js'
+import { register, runQueue, ROLL_EVERY, FEED_EVERY } from '../../worker/queue.js'
+import { makeWeb } from '../helpers/web.js'
+import { makeDb, rows } from '../helpers/db.js'
+import { parseDenied } from '../../worker/denied.js'
+
+const NOW = Date.parse('2026-12-10T12:00:00Z')
+const HOUR = 3600000
+
+// node:sqlite rows have no prototype; spread them so deepEqual compares values
+const mentions = db => rows(db, 'SELECT from_domain, from_post, to_domain, to_url FROM mentions ORDER BY id').map(r => ({ ...r }))
+const from = (db, to) => mentions(db).filter(m => !to || m.to_domain === to).map(m => m.from_domain)
+
+// run until nothing is due, like a cron that keeps firing at the same moment
+const drain = async (db, opts = {}) => {
+  const runs = []
+  do runs.push(await runQueue(db, { now: NOW, budget: 1000, ...opts }))
+  while (!runs.at(-1).idle && runs.length < 100)
+  return runs
+}
+
+// alice lists bob. bob is on blogroll and lists carol. both link alice.
+const pals = () => ({
+  alice: { roll: ['bob'] },
+  bob: { roll: ['carol'], posts: [{ slug: 'hi-alice', links: [{ to: 'alice', path: '/posts/1' }] }] },
+  carol: { posts: [{ slug: 'me-too', links: ['alice'] }] }
+})
+
+const setup = async (blogs, owners = ['alice']) => {
+  const web = await makeWeb(blogs)
+  const db = makeDb()
+  for (const o of owners) await register(db, web.home(o), NOW)
+  return { web, db }
+}
+
+// register
+
+test('register: a new owner is due now', async t => {
+  const db = makeDb()
+  await register(db, 'https://a.com/', NOW)
+  await register(db, 'https://a.com/', NOW)
+  t.deepEqual(rows(db, 'SELECT domain, home, registered, roll_due, feed_due FROM blogs').map(r => ({ ...r })),
+    [{ domain: 'a.com', home: 'https://a.com/', registered: 1, roll_due: NOW, feed_due: 0 }])
+})
+
+test('register: a friend we already track becomes an owner, due now', async t => {
+  const { web, db } = await setup(pals())
+  try {
+    await drain(db)
+    await register(db, web.home('bob'), NOW + HOUR)
+    t.deepEqual(rows(db, 'SELECT registered, roll_due FROM blogs WHERE domain = ?', web.domain('bob')).map(r => ({ ...r })),
+      [{ registered: 1, roll_due: NOW + HOUR }])
+  } finally { await web.close() }
+})
+
+// the circle rules, through the queue
+
+test('queue: hop 0 and hop 1 mentions are found, checked, stored', async t => {
+  const { web, db } = await setup(pals())
+  try {
+    await drain(db)
+    t.deepEqual(mentions(db), [
+      { from_domain: web.domain('bob'), from_post: web.post('bob', 'hi-alice'), to_domain: web.domain('alice'), to_url: `${web.home('alice')}posts/1` },
+      { from_domain: web.domain('carol'), from_post: web.post('carol', 'me-too'), to_domain: web.domain('alice'), to_url: web.home('alice') }
+    ])
+  } finally { await web.close() }
+})
+
+test('queue: listing you is not a way in, and costs us nothing', async t => {
+  const { web, db } = await setup({ ...pals(), dave: { roll: ['alice'], posts: [{ links: ['alice'] }] } })
+  try {
+    await drain(db)
+    t.falsy(from(db).includes(web.domain('dave')))
+    t.deepEqual(web.hitsFor('dave'), [])
+  } finally { await web.close() }
+})
+
+test('queue: never hop 2, never even fetched', async t => {
+  const blogs = pals()
+  blogs.carol.roll = ['dan']
+  blogs.dan = { posts: [{ links: ['alice'] }] }
+  const { web, db } = await setup(blogs)
+  try {
+    await drain(db)
+    t.falsy(from(db).includes(web.domain('dan')))
+    t.deepEqual(web.hitsFor('dan'), [])
+    t.falsy(web.hitsFor('carol').some(h => h.endsWith('/') || h.endsWith('.opml')))
+  } finally { await web.close() }
+})
+
+test('queue: a feed that claims a link the page does not have is rejected', async t => {
+  const blogs = pals()
+  blogs.bob.posts = [{ slug: 'liar', links: [], feedLinks: ['alice'] }]
+  const { web, db } = await setup(blogs)
+  try {
+    const runs = await drain(db)
+    t.deepEqual(from(db), [web.domain('carol')])
+    t.is(runs.reduce((n, r) => n + r.rejected, 0), 1)
+  } finally { await web.close() }
+})
+
+test('queue: a feed cannot speak for a post on another blog', async t => {
+  const blogs = pals()
+  blogs.bob.posts = [{ url: 'http://elsewhere.localhost/post', links: ['alice'] }]
+  const { web, db } = await setup(blogs)
+  try {
+    await drain(db)
+    t.deepEqual(from(db), [web.domain('carol')])
+  } finally { await web.close() }
+})
+
+test('queue: truncated feeds hide their links, so no mention', async t => {
+  const blogs = pals()
+  blogs.bob.truncated = true
+  const { web, db } = await setup(blogs)
+  try {
+    await drain(db)
+    t.deepEqual(from(db), [web.domain('carol')])
+  } finally { await web.close() }
+})
+
+test('queue: mentions of other blogs are not alice\'s business', async t => {
+  const blogs = pals()
+  blogs.bob.posts = [{ links: ['carol'] }]
+  blogs.carol.posts = []
+  const { web, db } = await setup(blogs)
+  try {
+    await drain(db)
+    t.deepEqual(mentions(db), [])
+  } finally { await web.close() }
+})
+
+// scheduling
+
+test('queue: nothing due, nothing fetched', async t => {
+  const { web, db } = await setup(pals())
+  try {
+    await drain(db)
+    const before = web.hits.length
+    const [r] = await drain(db, { now: NOW + HOUR })
+    t.is(web.hits.length, before)
+    t.is(r.idle, true)
+  } finally { await web.close() }
+})
+
+test('queue: feeds come back around before rolls do', async t => {
+  t.ok(FEED_EVERY < ROLL_EVERY)
+  const { web, db } = await setup(pals())
+  try {
+    await drain(db)
+    web.hits.length = 0
+    await drain(db, { now: NOW + FEED_EVERY })
+    t.ok(web.hits.some(h => h.endsWith('/feed.xml')))
+    t.falsy(web.hits.some(h => h.endsWith('/') || h.endsWith('.opml')))
+  } finally { await web.close() }
+})
+
+test('queue: a second pass does not double up or re-check posts', async t => {
+  const { web, db } = await setup(pals())
+  try {
+    await drain(db)
+    const pageHits = () => web.hits.filter(h => h.includes('/posts/')).length
+    const before = pageHits()
+    const runs = await drain(db, { now: NOW + FEED_EVERY })
+    t.is(mentions(db).length, 2)
+    t.is(runs.reduce((n, r) => n + r.saved, 0), 0)
+    t.is(pageHits(), before)
+  } finally { await web.close() }
+})
+
+test('queue: a new post shows up on the next feed pass', async t => {
+  const { web, db } = await setup(pals())
+  try {
+    await drain(db)
+    web.blogs.bob.posts.unshift({ slug: 'again', links: ['alice'] })
+    await drain(db, { now: NOW + FEED_EVERY })
+    t.deepEqual(from(db), [web.domain('bob'), web.domain('carol'), web.domain('bob')])
+  } finally { await web.close() }
+})
+
+// rolls change
+
+test('queue: drop a friend and their feed stops being fetched', async t => {
+  const { web, db } = await setup(pals())
+  try {
+    await drain(db)
+    web.blogs.alice.roll = []
+    web.hits.length = 0
+    await drain(db, { now: NOW + ROLL_EVERY })
+    t.deepEqual(web.hitsFor('bob'), [])
+    t.deepEqual(web.hitsFor('carol'), [])
+  } finally { await web.close() }
+})
+
+test('queue: pull the tag and you are off blogroll', async t => {
+  const { web, db } = await setup(pals())
+  try {
+    await drain(db)
+    delete web.blogs.alice.roll
+    web.hits.length = 0
+    await drain(db, { now: NOW + ROLL_EVERY })
+    t.deepEqual(web.hits, [`${web.domain('alice')}/`])
+  } finally { await web.close() }
+})
+
+test('queue: a homepage that is down keeps the last roll we read', async t => {
+  const { web, db } = await setup(pals())
+  try {
+    await drain(db)
+    web.blogs.alice.status = { '/': 500 }
+    web.blogs.bob.posts.unshift({ slug: 'still-here', links: ['alice'] })
+    const runs = await drain(db, { now: NOW + ROLL_EVERY })
+    t.ok(from(db).filter(d => d === web.domain('bob')).length === 2)
+    t.ok(runs.some(r => r.errors.some(e => e.domain === web.domain('alice') && e.error === 'roll: homepage: http 500')))
+  } finally { await web.close() }
+})
+
+test('queue: a friend whose homepage is down is just hop 0', async t => {
+  const blogs = pals()
+  blogs.bob.status = { '/': 503 }
+  const { web, db } = await setup(blogs)
+  try {
+    await drain(db)
+    t.deepEqual(from(db), [web.domain('bob')])
+  } finally { await web.close() }
+})
+
+test('queue: one broken feed does not stop the rest', async t => {
+  const blogs = pals()
+  blogs.bob.status = { '/feed.xml': 500 }
+  const { web, db } = await setup(blogs)
+  try {
+    const runs = await drain(db)
+    t.deepEqual(from(db), [web.domain('carol')])
+    t.ok(runs.some(r => r.errors.some(e => e.domain === web.domain('bob') && e.error === 'feed: http 500')))
+  } finally { await web.close() }
+})
+
+test('queue: our own homepage down on the first try, nothing else happens', async t => {
+  const blogs = pals()
+  blogs.alice.status = { '/': 500 }
+  const { web, db } = await setup(blogs)
+  try {
+    await drain(db)
+    t.deepEqual(web.hits, [`${web.domain('alice')}/`])
+  } finally { await web.close() }
+})
+
+// sharing
+
+test('queue: a feed two owners share is fetched once per pass', async t => {
+  const blogs = {
+    alice: { roll: ['bob'] },
+    erin: { roll: ['bob'] },
+    bob: { posts: [{ slug: 'both', links: ['alice', 'erin'] }] }
+  }
+  const { web, db } = await setup(blogs, ['alice', 'erin'])
+  try {
+    await drain(db)
+    t.is(web.hitsFor('bob').filter(h => h.endsWith('/feed.xml')).length, 1)
+    t.deepEqual(from(db, web.domain('alice')), [web.domain('bob')])
+    t.deepEqual(from(db, web.domain('erin')), [web.domain('bob')])
+  } finally { await web.close() }
+})
+
+// budget and deadline
+
+test('queue: a run never spends more than its budget', async t => {
+  const { web, db } = await setup(pals())
+  try {
+    const runs = await drain(db, { budget: 3 })
+    t.ok(runs.every(r => r.used <= 3))
+    t.ok(runs.length > 1)
+    t.deepEqual(from(db), [web.domain('bob'), web.domain('carol')])
+  } finally { await web.close() }
+})
+
+test('queue: running out mid-feed loses nothing, the feed stays due', async t => {
+  const blogs = pals()
+  blogs.bob.posts = [1, 2, 3, 4].map(n => ({ slug: `p${n}`, links: [{ to: 'alice', path: `/posts/${n}` }] }))
+  const { web, db } = await setup(blogs)
+  try {
+    await drain(db, { budget: 4 })
+    t.is(from(db).filter(d => d === web.domain('bob')).length, 4)
+  } finally { await web.close() }
+})
+
+test('queue: past the deadline, nothing starts', async t => {
+  const { web, db } = await setup(pals())
+  try {
+    const r = await runQueue(db, { now: NOW, budget: 1000, deadline: Date.now() - 1 })
+    t.is(r.used, 0)
+    t.deepEqual(web.hits, [])
+  } finally { await web.close() }
+})
+
+test('queue: a run never makes more D1 queries than its budget', async t => {
+  const blogs = { alice: { roll: ['b1', 'b2', 'b3', 'b4', 'b5', 'b6'] } }
+  for (let i = 1; i <= 6; i++) blogs[`b${i}`] = { roll: [], posts: [{ links: ['alice'] }] }
+  const { web, db } = await setup(blogs)
+  try {
+    let runs = 0
+    let r
+    do {
+      const before = db.queries
+      r = await runQueue(db, { now: NOW, budget: 1000, queries: 6 })
+      t.ok(db.queries - before <= 6, `run ${runs} made ${db.queries - before} queries`)
+    } while (!r.idle && ++runs < 100)
+    t.is(from(db).length, 6)
+  } finally { await web.close() }
+})
+
+test('queue: lag is how late the most overdue feed is', async t => {
+  const { web, db } = await setup(pals())
+  try {
+    await runQueue(db, { now: NOW, budget: 2 })
+    const r = await runQueue(db, { now: NOW + 7 * HOUR, budget: 2 })
+    t.is(r.lagMs, 7 * HOUR)
+    const runs = await drain(db, { now: NOW + 7 * HOUR })
+    t.is(runs.at(-1).lagMs, 0)
+  } finally { await web.close() }
+})
+
+test('queue: a home guessed as https moves to http when only http answers', async t => {
+  const web = await makeWeb(pals())
+  const db = makeDb()
+  try {
+    await register(db, web.home('alice').replace('http:', 'https:'), NOW)
+    await drain(db)
+    t.is(rows(db, 'SELECT home FROM blogs WHERE domain = ?', web.domain('alice'))[0].home, web.home('alice'))
+    t.deepEqual(from(db), [web.domain('bob'), web.domain('carol')])
+  } finally { await web.close() }
+})
+
+test('queue: each feed read leaves its status behind for the check page', async t => {
+  const full = '<p>' + 'word '.repeat(160) + '</p>'
+  const blogs = {
+    alice: { roll: ['good', 'excerpts', 'quiet', 'broken'] },
+    good: { posts: [{ text: full }] },
+    excerpts: { posts: [{ text: '<p>A teaser.</p>' }] },
+    quiet: { posts: [] },
+    broken: { status: { '/feed.xml': 500 } }
+  }
+  const { web, db } = await setup(blogs)
+  try {
+    await drain(db)
+    const got = Object.fromEntries(rows(db, 'SELECT domain, feed_status, feed_error FROM blogs WHERE feed_checked IS NOT NULL').map(r => [r.domain, [r.feed_status, r.feed_error]]))
+    t.deepEqual(got, {
+      [web.domain('good')]: ['ok', null],
+      [web.domain('excerpts')]: ['truncated', null],
+      [web.domain('quiet')]: ['empty', null],
+      [web.domain('broken')]: ['error', 'http 500']
+    })
+  } finally { await web.close() }
+})
+
+test('queue: a friend whose blog is a js app still mentions you, from their own feed', async t => {
+  const blogs = pals()
+  blogs.bob.posts = [{ slug: 'spa', links: [], feedLinks: ['alice'], page: '<html><body><div id="app">Loading…</div><script src="/app.js"></script></body></html>' }]
+  const { web, db } = await setup(blogs)
+  try {
+    await drain(db)
+    t.deepEqual(from(db), [web.domain('bob'), web.domain('carol')])
+  } finally { await web.close() }
+})
+
+// the operator's kill switch: assets/denied.txt
+
+test('queue: a denied blog is never fetched, never counted, and brings nobody in', async t => {
+  const { web, db } = await setup(pals())
+  try {
+    await drain(db, { denied: parseDenied(web.domain('bob')) })
+    t.deepEqual(web.hitsFor('bob'), [])
+    t.deepEqual(web.hitsFor('carol'), [])
+    t.deepEqual(mentions(db), [])
+  } finally { await web.close() }
+})
+
+test('queue: a denied owner is skipped entirely', async t => {
+  const { web, db } = await setup(pals())
+  try {
+    await drain(db, { denied: parseDenied(web.domain('alice')) })
+    t.deepEqual(web.hits, [])
+  } finally { await web.close() }
+})

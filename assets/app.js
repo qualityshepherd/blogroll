@@ -1,0 +1,149 @@
+// The submit page: type a domain, get the tag to add, or see your roll read
+// back with a status for every blog on it. All the work is /check.
+(() => {
+  const form = document.getElementById('check')
+  const input = document.getElementById('domain')
+  const result = document.getElementById('result')
+  const origin = location.origin
+
+  const el = (tag, attrs = {}, ...kids) => {
+    const node = document.createElement(tag)
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v)
+    for (const kid of kids) node.append(kid)
+    return node
+  }
+  // two overlapping pages, outline only
+  const COPY_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>'
+  const DONE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>'
+
+  const look = (btn, done) => {
+    btn.classList.toggle('copied', done)
+    btn.innerHTML = done ? DONE_ICON : COPY_ICON
+    btn.setAttribute('aria-label', done ? 'copied' : 'copy')
+  }
+
+  // copies whatever the box shows right now, so the data: tag box works too
+  const copyButton = code => {
+    const btn = el('button', { type: 'button', class: 'copy' })
+    look(btn, false)
+    btn.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(code.textContent) } catch { return }
+      look(btn, true)
+      setTimeout(() => look(btn, false), 1500)
+    })
+    return btn
+  }
+
+  const box = code => el('pre', {}, code, copyButton(code))
+  const snippet = text => box(el('code', {}, text))
+
+  // what people type: brine.dev, https://www.brine.dev/some/post
+  const domainOf = raw => {
+    let v = raw.trim().toLowerCase()
+    try { if (v.includes('://')) v = new URL(v).host } catch { return null }
+    v = v.split('/')[0].replace(/^www\./, '')
+    return /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]*[a-z0-9])?(:\d{1,5})?$/.test(v) ? v : null
+  }
+
+  // the dot's hover: a couple of plain words
+  const LABEL = { ok: 'full posts', truncated: 'excerpts only', error: 'broken', empty: 'no posts', unchecked: 'not checked' }
+
+  const howToShow = domain => el('section', { class: 'use' },
+    el('h2', {}, 'Your mentions'),
+    el('p', {}, 'Subscribe in your feed reader:'),
+    snippet(`${origin}/mentions/${domain}.xml`),
+    el('p', {}, 'Or show them under each post. The list appears right where the script sits, so put it in your post template after the post itself, just before </article> on most blogs:'),
+    snippet(`<script src="${origin}/embed.js" defer></script>`),
+    el('p', {}, 'Rather host the script yourself? ',
+      el('a', { href: '/embed.js', download: 'embed.js' }, 'Download embed.js'),
+      ', put it on your site, and point it back here for the data:'),
+    snippet(`<script src="/embed.js" data-api="${origin}" defer></script>`)
+  )
+
+  const dataTag = lines => {
+    const urls = lines.split('\n').map(l => l.trim()).filter(Boolean)
+    return urls.length
+      ? `<link rel="blogroll" href="data:text/plain,${encodeURIComponent(urls.join('\n'))}">`
+      : 'paste some urls above'
+  }
+
+  // paste blogs, get a tag with the list inside it
+  const listInTag = () => {
+    const list = el('textarea', { id: 'roll-list', rows: '4', placeholder: 'https://a-friend.blog\nhttps://another.blog/feed.xml', spellcheck: 'false' })
+    const tag = el('code', { id: 'data-tag' }, dataTag(''))
+    list.addEventListener('input', () => { tag.textContent = dataTag(list.value) })
+    return [list, box(tag)]
+  }
+
+  const noTag = r => {
+    return el('div', { class: 'no-tag' },
+      el('p', {}, `No blogroll tag on ${r.domain} yet. Add this to the <head> of your homepage:`),
+      snippet('<link rel="blogroll" type="text/x-opml" href="/blogroll.opml">'),
+      el('p', {}, 'Point it at an OPML file, or a plain text file with one url per line. Only the first 42 blogs count, in the order you list them.'),
+      el('p', {}, 'No way to host a file? Put the list inside the tag instead. Paste your blogs here, one per line:'),
+      ...listInTag(),
+      el('p', {}, 'Then check again.'),
+      howToShow(r.domain)
+    )
+  }
+
+  const rollItem = e => {
+    // the domain once when the title is just the domain, or missing
+    const titled = e.title && e.title.trim().toLowerCase() !== e.domain
+    const name = el('a', { href: e.url, target: '_blank', rel: 'noopener' }, titled ? e.title : e.domain)
+    // the dot says the status; only a broken feed says why
+    const why = e.status === 'error' ? ` · ${e.error}` : ''
+    const li = el('li', {}, el('span', { class: `status-dot status-${e.status}`, title: LABEL[e.status] }), ' ', name,
+      el('span', { class: 'muted' }, (titled ? ` · ${e.domain}` : '') + why))
+    return li
+  }
+
+  const found = r => el('div', { class: 'roll-found' },
+    el('p', {},
+      r.error
+        ? el('span', { class: 'mark mark-bad', 'aria-label': 'can\'t be read' }, '✗')
+        : el('span', { class: 'mark mark-ok', 'aria-label': 'readable' }, '✓'),
+      ` Found a blogroll for ${r.domain} at ${r.link.startsWith('data:') ? 'a data: url in the tag' : r.link}.`),
+    ...(r.error
+      ? [
+          el('p', { class: 'error' }, `But it couldn't be read: ${r.error}`),
+          el('p', {}, 'Or skip the file: paste your blogs here, one per line, and use this tag instead:'),
+          ...listInTag()
+        ]
+      : []),
+    r.roll.length
+      ? el('ul', { class: 'roll' }, ...r.roll.map(rollItem))
+      : el('p', {}, 'Your blogroll is empty, so nobody can mention you yet.'),
+    howToShow(r.domain)
+  )
+
+  const show = (...nodes) => result.replaceChildren(...nodes)
+
+  const check = async raw => {
+    const domain = domainOf(raw)
+    if (!domain) return show(el('p', { class: 'error' }, 'That doesn\'t look like a domain. Try something like example.com.'))
+    history.replaceState(null, '', `?domain=${encodeURIComponent(domain)}`)
+    show(el('p', { class: 'muted' }, `Checking ${domain}: reading your homepage, your blogroll and every feed on it...`))
+    try {
+      const res = await fetch(`/check?domain=${encodeURIComponent(domain)}`)
+      if (!res.ok) throw new Error(await res.text())
+      const r = await res.json()
+      if (r.link) return show(found(r))
+      if (r.error) return show(el('p', { class: 'error' }, `Couldn't check ${r.domain}: ${r.error}`))
+      show(noTag(r))
+    } catch (err) {
+      show(el('p', { class: 'error' }, `Something broke: ${err.message}`))
+    }
+  }
+
+  form.addEventListener('submit', e => {
+    e.preventDefault()
+    check(input.value)
+  })
+
+  const asked = new URLSearchParams(location.search).get('domain')
+  if (asked) {
+    input.value = asked
+    check(asked)
+  }
+})()

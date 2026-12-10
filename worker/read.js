@@ -1,0 +1,121 @@
+// The read side: an owner's mentions as rss, and one page's mentions as json
+// for the embed. Both go through the owner's circle as it is right now, so
+// dropping a friend hides their mentions without deleting anything.
+import { circleFor } from './circle.js'
+import { isDenied } from './denied.js'
+import { register } from './queue.js'
+import { bareHost, xmlAttr } from './utils.js'
+import { webHref } from './html.js'
+import { urlMatchKey } from './url-normalize.js'
+
+const DAY = 86400000
+// strangers asking about unknown blogs can only queue this many checks a day
+export const LAZY_PER_DAY = 20
+const FEED_ITEMS = 50
+
+const LABEL = '[a-z0-9](?:[a-z0-9-]*[a-z0-9])?'
+const DOMAIN_RE = new RegExp(`^(?:${LABEL}\\.)+${LABEL}(?::\\d{1,5})?$`)
+export const cleanDomain = raw => {
+  const d = String(raw || '').toLowerCase().replace(/^www\./, '')
+  return d.length <= 253 && DOMAIN_RE.test(d) ? d : null
+}
+
+// domain -> who vouched ([] for your own friends), or null if not set up
+// denied domains drop out of every roll first, so they show nowhere and
+// bring nobody in
+const circleOf = async (db, domain, denied) => {
+  const row = await db.prepare('SELECT registered, roll_link, roll, roll_checked FROM blogs WHERE domain = ?').bind(domain).first()
+  if (!row?.registered || !row.roll_link) return { row, circle: null }
+  const allowed = roll => roll.filter(e => !isDenied(e.domain, denied))
+  const roll = allowed(JSON.parse(row.roll || '[]'))
+  const rolls = new Map([[domain, roll]])
+  const friends = roll.map(e => e.domain)
+  if (friends.length) {
+    const { results } = await db.prepare(`SELECT domain, roll FROM blogs WHERE roll_link IS NOT NULL AND domain IN (${friends.map(() => '?').join(',')})`)
+      .bind(...friends).all()
+    for (const r of results) rolls.set(r.domain, allowed(JSON.parse(r.roll || '[]')))
+  }
+  return { row, circle: new Map(circleFor(domain, rolls).map(m => [m.domain, m.via])) }
+}
+
+// someone wants mentions for a blog we're not serving: check it soon. a blog
+// we checked in the last day and found no tag on waits; so does everyone
+// past today's cap
+const wake = async (db, domain, row, now) => {
+  if (row?.registered) return
+  if (row && !row.roll_link && row.roll_checked && now - row.roll_checked < DAY) return
+  const key = `lazy:${new Date(now).toISOString().slice(0, 10)}`
+  const count = Number((await db.prepare('SELECT value FROM state WHERE key = ?').bind(key).first())?.value || 0)
+  if (count >= LAZY_PER_DAY) return
+  await db.prepare('INSERT INTO state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(key, String(count + 1)).run()
+  await register(db, `https://${domain}/`, now)
+}
+
+const mentionsTo = async (db, domain, circle) => {
+  const { results } = await db.prepare(
+    'SELECT from_domain, from_post, from_title, from_date, to_url, found_at FROM mentions WHERE to_domain = ? ORDER BY COALESCE(from_date, found_at) DESC'
+  ).bind(domain).all()
+  return results.filter(m => circle.has(m.from_domain)).map(m => ({ ...m, via: circle.get(m.from_domain) }))
+}
+
+const pick = (o, keys) => Object.fromEntries(keys.map(k => [k, o[k]]))
+
+const headers = type => ({
+  'Content-Type': type,
+  'Cache-Control': 'public, max-age=1800',
+  'Access-Control-Allow-Origin': '*'
+})
+
+const rfc822 = m => new Date(m.from_date || `${m.found_at.replace(' ', 'T')}Z`).toUTCString()
+
+const item = m => '<item>' +
+  `<title>${xmlAttr(m.from_title || m.from_post)}</title>` +
+  `<link>${xmlAttr(m.from_post)}</link>` +
+  `<guid isPermaLink="false">${xmlAttr(`${m.from_post} ${m.to_url}`)}</guid>` +
+  `<pubDate>${rfc822(m)}</pubDate>` +
+  `<description>${xmlAttr(`<p>${xmlAttr(m.from_domain)} linked to <a href="${xmlAttr(m.to_url)}">${xmlAttr(m.to_url)}</a>` +
+    `${m.via.length ? `, via ${xmlAttr(m.via.join(', '))}` : ''}</p>`)}</description>` +
+  '</item>'
+
+const explainer = (domain, site) => '<item>' +
+  `<title>Set up mentions for ${xmlAttr(domain)}</title>` +
+  `<link>${xmlAttr(site)}</link>` +
+  `<guid isPermaLink="false">setup ${xmlAttr(domain)}</guid>` +
+  `<description><![CDATA[<p>No <code>&lt;link rel="blogroll"&gt;</code> on ${xmlAttr(domain)} yet. ` +
+  'Add one pointing at your blogroll and this feed fills with mentions from the blogs on it. ' +
+  `Just added it? It gets checked within the hour. More at <a href="${xmlAttr(site)}">${xmlAttr(site)}</a>.</p>]]></description>` +
+  '</item>'
+
+const rss = (domain, site, items) => '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>' +
+  `<title>Mentions of ${xmlAttr(domain)}</title><link>${xmlAttr(site)}</link>` +
+  `<description>Posts from ${xmlAttr(domain)}'s blogroll that link to it</description>` +
+  items.join('') + '</channel></rss>'
+
+export const mentionFeed = async (db, rawDomain, { site, now = Date.now(), denied }) => {
+  const domain = cleanDomain(rawDomain)
+  if (!domain || isDenied(domain, denied)) return new Response('not found', { status: 404 })
+  const { row, circle } = await circleOf(db, domain, denied)
+  if (!circle) {
+    await wake(db, domain, row, now)
+    return new Response(rss(domain, site, [explainer(domain, site)]), { headers: headers('application/rss+xml; charset=utf-8') })
+  }
+  const items = (await mentionsTo(db, domain, circle)).slice(0, FEED_ITEMS).map(item)
+  return new Response(rss(domain, site, items), { headers: headers('application/rss+xml; charset=utf-8') })
+}
+
+export const pageMentions = async (db, rawUrl, { now = Date.now(), denied } = {}) => {
+  const url = webHref(rawUrl)
+  const domain = cleanDomain(url && bareHost(url))
+  if (!domain) return new Response('need a url', { status: 400 })
+  if (isDenied(domain, denied)) return new Response('not found', { status: 404 })
+  const json = body => new Response(JSON.stringify(body), { headers: headers('application/json') })
+  const { row, circle } = await circleOf(db, domain, denied)
+  if (!circle) {
+    await wake(db, domain, row, now)
+    return json([])
+  }
+  const want = urlMatchKey(url)
+  return json((await mentionsTo(db, domain, circle))
+    .filter(m => urlMatchKey(m.to_url) === want)
+    .map(m => pick(m, ['from_domain', 'from_post', 'from_title', 'from_date', 'via'])))
+}

@@ -1,0 +1,216 @@
+import { unit as test } from '../testpup.js'
+import worker from '../../worker/index.js'
+import { register, runQueue, ROLL_EVERY } from '../../worker/queue.js'
+import { LAZY_PER_DAY } from '../../worker/read.js'
+import { parseFeed } from '../../worker/feedParser.js'
+import { makeWeb } from '../helpers/web.js'
+import { makeDb, rows } from '../helpers/db.js'
+import { assetsBinding } from '../helpers/app.js'
+
+const NOW = Date.parse('2026-12-10T12:00:00Z')
+
+const drain = async (db, now = NOW) => {
+  for (let i = 0; i < 100; i++) if ((await runQueue(db, { now, budget: 1000, queries: 1000 })).idle) return
+}
+
+const pals = () => ({
+  alice: { roll: ['bob'] },
+  bob: { roll: ['carol'], posts: [{ slug: 'hi-alice', title: 'Hi Alice', links: [{ to: 'alice', path: '/posts/1' }] }] },
+  carol: { posts: [{ slug: 'me-too', title: 'Me too', links: [{ to: 'alice', path: '/posts/1/' }, 'alice'] }] }
+})
+
+const setup = async (blogs = pals()) => {
+  const web = await makeWeb(blogs)
+  const db = makeDb()
+  await register(db, web.home('alice'), NOW)
+  await drain(db)
+  const env = { DB: db, DOMAIN_NAME: 'blogroll.example' }
+  const get = path => worker.fetch(new Request(`https://blogroll.example${path}`), env)
+  return { web, db, get }
+}
+
+const feedOf = async res => parseFeed(await res.text(), { url: 'https://blogroll.example/' })
+
+// the mention feed
+
+test('feed: an owner\'s mentions, newest first, as rss', async t => {
+  const { web, get } = await setup()
+  try {
+    const res = await get(`/mentions/${web.domain('alice')}.xml`)
+    t.is(res.status, 200)
+    t.match(res.headers.get('content-type'), /rss\+xml/)
+    const items = await feedOf(res)
+    t.deepEqual(items.map(i => i.url).sort(), [web.post('bob', 'hi-alice'), web.post('carol', 'me-too'), web.post('carol', 'me-too')].sort())
+  } finally { await web.close() }
+})
+
+test('feed: each item says who, what they linked, and who brought them in', async t => {
+  const { web, get } = await setup()
+  try {
+    const items = await feedOf(await get(`/mentions/${web.domain('alice')}.xml`))
+    const bob = items.find(i => i.url === web.post('bob', 'hi-alice'))
+    t.is(bob.title, 'Hi Alice')
+    t.contains(bob.content, web.domain('bob'))
+    t.contains(bob.content, `${web.home('alice')}posts/1`)
+    const carol = items.find(i => i.url === web.post('carol', 'me-too'))
+    t.contains(carol.content, `via ${web.domain('bob')}`)
+  } finally { await web.close() }
+})
+
+test('feed: drop a friend and their mentions vanish; add them back and they return', async t => {
+  const { web, db, get } = await setup()
+  const urls = async () => (await feedOf(await get(`/mentions/${web.domain('alice')}.xml`))).map(i => i.url)
+  try {
+    web.blogs.alice.roll = []
+    await drain(db, NOW + ROLL_EVERY)
+    t.deepEqual(await urls(), [])
+    t.is(rows(db, 'SELECT count(*) AS n FROM mentions')[0].n, 3)
+    web.blogs.alice.roll = ['bob']
+    await drain(db, NOW + 2 * ROLL_EVERY)
+    t.is((await urls()).length, 3)
+  } finally { await web.close() }
+})
+
+test('feed: a friend of a friend leaves when the friend drops them', async t => {
+  const { web, db, get } = await setup()
+  try {
+    web.blogs.bob.roll = []
+    await drain(db, NOW + ROLL_EVERY)
+    const items = await feedOf(await get(`/mentions/${web.domain('alice')}.xml`))
+    t.deepEqual(items.map(i => i.url), [web.post('bob', 'hi-alice')])
+  } finally { await web.close() }
+})
+
+test('feed: not on blogroll gets one item saying how, and a check is queued', async t => {
+  const db = makeDb()
+  const env = { DB: db, DOMAIN_NAME: 'blogroll.example' }
+  const res = await worker.fetch(new Request('https://blogroll.example/mentions/new.blog.xml'), env)
+  t.is(res.status, 200)
+  const [item] = parseFeed(await res.text(), { url: 'https://blogroll.example/' })
+  t.contains(item.content, 'rel="blogroll"')
+  t.contains(item.content, 'https://blogroll.example')
+  t.deepEqual(rows(db, 'SELECT domain, home, registered FROM blogs').map(r => ({ ...r })),
+    [{ domain: 'new.blog', home: 'https://new.blog/', registered: 1 }])
+})
+
+test('feed: an owner with no tag is let go by the queue, and not re-queued for a day', async t => {
+  const web = await makeWeb({ nobody: {} })
+  const db = makeDb()
+  const env = { DB: db, DOMAIN_NAME: 'blogroll.example' }
+  const get = () => worker.fetch(new Request(`https://blogroll.example/mentions/${web.domain('nobody')}.xml`), env)
+  try {
+    await get()
+    // the fake web is http; a stranger's home is guessed as https
+    db.sqlite.prepare('UPDATE blogs SET home = ?').run(web.home('nobody'))
+    // the handler uses the real clock, so the queue does too here
+    await drain(db, Date.now())
+    t.is(rows(db, 'SELECT registered FROM blogs')[0].registered, 0)
+    await get()
+    t.is(rows(db, 'SELECT registered FROM blogs')[0].registered, 0)
+  } finally { await web.close() }
+})
+
+test('feed: strangers can only queue so many checks a day', async t => {
+  const db = makeDb()
+  const env = { DB: db, DOMAIN_NAME: 'blogroll.example' }
+  for (let i = 0; i <= LAZY_PER_DAY; i++) {
+    await worker.fetch(new Request(`https://blogroll.example/mentions/blog${i}.example.xml`), env)
+  }
+  t.is(rows(db, 'SELECT count(*) AS n FROM blogs')[0].n, LAZY_PER_DAY)
+})
+
+test('feed: a bad domain is a 404', async t => {
+  const env = { DB: makeDb() }
+  for (const path of ['/mentions/.xml', '/mentions/no%20way.xml', '/mentions/a..b.xml', '/mentions/x.xml?']) {
+    const res = await worker.fetch(new Request(`https://blogroll.example${path}`), env)
+    t.is(res.status, 404, path)
+  }
+})
+
+test('feed: cached at the edge for a while, readable from anywhere', async t => {
+  const { web, get } = await setup()
+  try {
+    const res = await get(`/mentions/${web.domain('alice')}.xml`)
+    t.match(res.headers.get('cache-control'), /max-age=\d+/)
+    t.is(res.headers.get('access-control-allow-origin'), '*')
+  } finally { await web.close() }
+})
+
+// the embed's json: one page's mentions
+
+test('for: one page\'s mentions, matched however the url is spelled', async t => {
+  const { web, get } = await setup()
+  try {
+    const page = encodeURIComponent(`${web.home('alice').replace('http:', 'https:')}posts/1/?utm_source=x#top`)
+    const res = await get(`/mentions/for?url=${page}`)
+    t.is(res.status, 200)
+    t.is(res.headers.get('access-control-allow-origin'), '*')
+    const body = await res.json()
+    t.deepEqual(body.map(m => m.from_post).sort(), [web.post('bob', 'hi-alice'), web.post('carol', 'me-too')].sort())
+    t.deepEqual(Object.keys(body[0]).sort(), ['from_date', 'from_domain', 'from_post', 'from_title', 'via'])
+  } finally { await web.close() }
+})
+
+test('for: only that page, only the current circle', async t => {
+  const { web, db, get } = await setup()
+  try {
+    const home = await (await get(`/mentions/for?url=${encodeURIComponent(web.home('alice'))}`)).json()
+    t.deepEqual(home.map(m => m.from_post), [web.post('carol', 'me-too')])
+    web.blogs.bob.roll = []
+    await drain(db, NOW + ROLL_EVERY)
+    t.deepEqual(await (await get(`/mentions/for?url=${encodeURIComponent(web.home('alice'))}`)).json(), [])
+  } finally { await web.close() }
+})
+
+test('for: a page on a blog we do not know is an empty list, and queues a check', async t => {
+  const db = makeDb()
+  const res = await worker.fetch(new Request('https://blogroll.example/mentions/for?url=https%3A%2F%2Fnew.blog%2Fpost'), { DB: db })
+  t.deepEqual(await res.json(), [])
+  t.is(rows(db, 'SELECT domain FROM blogs')[0].domain, 'new.blog')
+})
+
+test('for: no url or a junk one is a 400', async t => {
+  const env = { DB: makeDb() }
+  for (const q of ['', '?url=', '?url=nope', '?url=javascript%3Aalert(1)']) {
+    t.is((await worker.fetch(new Request(`https://blogroll.example/mentions/for${q}`), env)).status, 400, q)
+  }
+})
+
+test('fetch: anything else is a 404', async t => {
+  t.is((await worker.fetch(new Request('https://blogroll.example/nope'), { DB: makeDb() })).status, 404)
+})
+
+// the operator's kill switch: assets/denied.txt
+
+const deniedEnv = (db, list) => ({ DB: db, DOMAIN_NAME: 'blogroll.example', ASSETS: assetsBinding({ '/denied.txt': list }) })
+
+test('denied: their mentions vanish from feeds and embeds on the next read, rows stay', async t => {
+  const { web, db } = await setup()
+  try {
+    const env = deniedEnv(db, `${web.domain('carol')}  # test`)
+    const feed = parseFeed(await (await worker.fetch(new Request(`https://blogroll.example/mentions/${web.domain('alice')}.xml`), env)).text(), { url: 'x' })
+    t.deepEqual(feed.map(i => i.url), [web.post('bob', 'hi-alice')])
+    const page = encodeURIComponent(`${web.home('alice')}posts/1`)
+    const json = await (await worker.fetch(new Request(`https://blogroll.example/mentions/for?url=${page}`), env)).json()
+    t.deepEqual(json.map(m => m.from_domain), [web.domain('bob')])
+    t.is(rows(db, 'SELECT count(*) AS n FROM mentions')[0].n, 3)
+  } finally { await web.close() }
+})
+
+test('denied: a denied friend brings nobody in at hop 1', async t => {
+  const { web, db } = await setup()
+  try {
+    const env = deniedEnv(db, web.domain('bob'))
+    const feed = parseFeed(await (await worker.fetch(new Request(`https://blogroll.example/mentions/${web.domain('alice')}.xml`), env)).text(), { url: 'x' })
+    t.deepEqual(feed, [])
+  } finally { await web.close() }
+})
+
+test('denied: no feed, no embed data, no check, and nothing queued for them', async t => {
+  const db = makeDb()
+  const env = deniedEnv(db, 'awful.example')
+  t.is((await worker.fetch(new Request('https://blogroll.example/mentions/awful.example.xml'), env)).status, 404)
+  t.is((await worker.fetch(new Request('https://blogroll.example/mentions/for?url=https%3A%2F%2Fblog.awful.example%2Fp'), env)).status, 404)
+  t.is((await worker.fetch(new Request('https://blogroll.example/check?domain=awful.example'), env)).status, 404)
+  t.deepEqual(rows(db, 'SELECT * FROM blogs'), [])
+})

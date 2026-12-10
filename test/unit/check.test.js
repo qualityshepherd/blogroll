@@ -1,0 +1,181 @@
+import { unit as test } from '../testpup.js'
+import { checkDomain, CHECK_EVERY, CHECKS_PER_DAY } from '../../worker/check.js'
+import { FEED_EVERY } from '../../worker/queue.js'
+import worker from '../../worker/index.js'
+import { makeWeb } from '../helpers/web.js'
+import { makeDb, rows } from '../helpers/db.js'
+
+const NOW = Date.parse('2026-12-10T12:00:00Z')
+const HOUR = 3600000
+const full = '<p>' + 'word '.repeat(160) + '</p>'
+const check = (db, web, name, opts = {}) => checkDomain(db, web.home(name), { now: NOW, budget: 45, ...opts })
+
+test('check: no tag, so nothing to read and nobody registered', async t => {
+  const web = await makeWeb({ alice: {} })
+  const db = makeDb()
+  try {
+    const r = await check(db, web, 'alice')
+    t.deepEqual({ ...r, checkedAt: 0 }, { domain: web.domain('alice'), home: web.home('alice'), link: null, error: null, roll: [], checkedAt: 0 })
+    t.deepEqual(rows(db, 'SELECT * FROM blogs'), [])
+  } finally { await web.close() }
+})
+
+test('check: homepage down says so', async t => {
+  const web = await makeWeb({ alice: { status: { '/': 503 } } })
+  try {
+    t.is((await check(makeDb(), web, 'alice')).error, 'homepage: http 503')
+  } finally { await web.close() }
+})
+
+test('check: tag found, every entry gets a status, in roll order', async t => {
+  const web = await makeWeb({
+    alice: { roll: ['good', 'broken', 'excerpts', 'quiet'] },
+    good: { posts: [{ text: full }, { text: full }] },
+    broken: { status: { '/feed.xml': 500 } },
+    excerpts: { posts: [{ text: '<p>A teaser.</p>' }, { text: '<p>Another.</p>' }] },
+    quiet: { posts: [] }
+  })
+  try {
+    const r = await check(makeDb(), web, 'alice')
+    t.is(r.link, `${web.home('alice')}blogroll.opml`)
+    t.deepEqual(r.roll.map(e => [e.domain, e.status, e.error]), [
+      [web.domain('good'), 'ok', null],
+      [web.domain('broken'), 'error', 'http 500'],
+      [web.domain('excerpts'), 'truncated', null],
+      [web.domain('quiet'), 'empty', null]
+    ])
+    t.deepEqual(Object.keys(r.roll[0]).sort(), ['domain', 'error', 'status', 'title', 'url'])
+  } finally { await web.close() }
+})
+
+test('check: a roll of homepages finds the feeds', async t => {
+  const web = await makeWeb({ alice: { roll: ['good'], rollFormat: 'text' }, good: { posts: [{ text: full }] } })
+  try {
+    t.is((await check(makeDb(), web, 'alice')).roll[0].status, 'ok')
+  } finally { await web.close() }
+})
+
+// the tag is what does it; the check never announces anything
+test('check: tag found queues the blog quietly, due now', async t => {
+  const web = await makeWeb({ alice: { roll: [] } })
+  const db = makeDb()
+  try {
+    await check(db, web, 'alice')
+    t.deepEqual(rows(db, 'SELECT domain, registered, roll_due FROM blogs').map(r => ({ ...r })),
+      [{ domain: web.domain('alice'), registered: 1, roll_due: NOW }])
+  } finally { await web.close() }
+})
+
+test('check: never more fetches than the budget, the rest say unchecked', async t => {
+  const names = Array.from({ length: 10 }, (_, i) => `b${i}`)
+  const blogs = { alice: { roll: names } }
+  for (const n of names) blogs[n] = { posts: [{ text: full }] }
+  const web = await makeWeb(blogs)
+  try {
+    const r = await check(makeDb(), web, 'alice', { budget: 6 })
+    t.ok(web.hits.length <= 6)
+    t.is(r.roll.filter(e => e.status === 'ok').length, 4)
+    t.ok(r.roll.slice(4).every(e => e.status === 'unchecked'))
+  } finally { await web.close() }
+})
+
+test('check: asking again within a few minutes gets the same answer, no fetches', async t => {
+  const web = await makeWeb({ alice: { roll: ['bob'] }, bob: { posts: [{ text: full }] } })
+  const db = makeDb()
+  try {
+    const first = await check(db, web, 'alice')
+    const hits = web.hits.length
+    t.deepEqual(await check(db, web, 'alice', { now: NOW + CHECK_EVERY - 1 }), first)
+    t.is(web.hits.length, hits)
+    await check(db, web, 'alice', { now: NOW + CHECK_EVERY })
+    t.ok(web.hits.length > hits)
+  } finally { await web.close() }
+})
+
+test('check: only so many fresh checks a day', async t => {
+  const web = await makeWeb({ alice: {} })
+  const db = makeDb()
+  try {
+    for (let i = 0; i < CHECKS_PER_DAY; i++) await check(db, web, 'alice', { now: NOW + i * CHECK_EVERY })
+    const hits = web.hits.length
+    const r = await check(db, web, 'alice', { now: NOW + CHECKS_PER_DAY * CHECK_EVERY })
+    t.is(r.error, 'too many checks today, try tomorrow')
+    t.is(web.hits.length, hits)
+  } finally { await web.close() }
+})
+
+// the route
+
+const ask = (q, env = { DB: makeDb() }) => worker.fetch(new Request(`https://blogroll.example/check${q}`), env)
+
+test('GET /check: json, and a domain however it is typed', async t => {
+  const db = makeDb()
+  const res = await ask('?domain=' + encodeURIComponent('https://WWW.Nobody.Invalid/some/post'), { DB: db })
+  t.is(res.status, 200)
+  t.match(res.headers.get('content-type'), /json/)
+  const r = await res.json()
+  t.is(r.domain, 'nobody.invalid')
+  t.is(r.home, 'https://nobody.invalid/')
+  t.ok(r.error)
+})
+
+test('GET /check: no domain or junk is a 400', async t => {
+  for (const q of ['', '?domain=', '?domain=no%20way', '?domain=javascript%3Aalert(1)']) {
+    t.is((await ask(q)).status, 400, q)
+  }
+})
+
+test('check: an https guess at an http-only blog still works, and registers the http home', async t => {
+  const web = await makeWeb({ alice: { roll: [] } })
+  const db = makeDb()
+  try {
+    const r = await checkDomain(db, web.home('alice').replace('http:', 'https:'), { now: NOW })
+    t.is(r.home, web.home('alice'))
+    t.is(rows(db, 'SELECT home FROM blogs')[0].home, web.home('alice'))
+  } finally { await web.close() }
+})
+
+// the cheap re-check: what the cron already read recently isn't fetched again
+
+const seed = (db, web, name, status, error, checked) => db.sqlite.prepare(
+  'INSERT INTO blogs (domain, home, feed_status, feed_error, feed_checked, added) VALUES (?, ?, ?, ?, ?, 0)'
+).run(web.domain(name), web.home(name), status, error, checked)
+
+test('check: feeds the cron read in the last few hours come from the cron, not a fetch', async t => {
+  const web = await makeWeb({ alice: { roll: ['bob', 'carol'] }, bob: { posts: [{ text: full }] }, carol: { posts: [{ text: full }] } })
+  const db = makeDb()
+  try {
+    seed(db, web, 'bob', 'ok', null, NOW - HOUR)
+    seed(db, web, 'carol', 'error', 'http 500', NOW - 2 * HOUR)
+    const r = await check(db, web, 'alice')
+    t.deepEqual(r.roll.map(e => [e.status, e.error]), [['ok', null], ['error', 'http 500']])
+    t.deepEqual(web.hitsFor('bob'), [])
+    t.deepEqual(web.hitsFor('carol'), [])
+    t.is(web.hits.length, 2)
+  } finally { await web.close() }
+})
+
+test('check: an old reading is fetched fresh', async t => {
+  const web = await makeWeb({ alice: { roll: ['bob'] }, bob: { posts: [{ text: full }] } })
+  const db = makeDb()
+  try {
+    seed(db, web, 'bob', 'error', 'http 500', NOW - FEED_EVERY - 1)
+    const r = await check(db, web, 'alice')
+    t.deepEqual([r.roll[0].status, r.roll[0].error], ['ok', null])
+    t.is(web.hitsFor('bob').length, 1)
+  } finally { await web.close() }
+})
+
+test('check: a big roll the cron has read costs two fetches, nothing unchecked', async t => {
+  const names = Array.from({ length: 42 }, (_, i) => `b${i}`)
+  const blogs = { alice: { roll: names } }
+  for (const n of names) blogs[n] = {}
+  const web = await makeWeb(blogs)
+  const db = makeDb()
+  try {
+    for (const n of names) seed(db, web, n, 'ok', null, NOW - HOUR)
+    const r = await check(db, web, 'alice', { budget: 45 })
+    t.is(web.hits.length, 2)
+    t.ok(r.roll.every(e => e.status === 'ok'))
+  } finally { await web.close() }
+})

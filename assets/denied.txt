@@ -1,0 +1,3 @@
+# domains blogroll never fetches, never shows, and never lets bring anyone in.
+# one per line; subdomains are covered. not curation: a kill switch for legal
+# notices and the truly awful. remove a line to undo, nothing gets deleted.

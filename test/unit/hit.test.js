@@ -1,0 +1,116 @@
+import { unit as test } from '../testpup.js'
+import { createServer } from 'node:http'
+import { tracked, trackHit } from '../../worker/hit.js'
+import worker from '../../worker/index.js'
+import { makeDb } from '../helpers/db.js'
+import { assetsBinding } from '../helpers/app.js'
+
+// what goes to chalk: the homepage and the mention feeds, nothing else.
+// the embed runs on other people's blogs and promises no tracking
+
+test('tracked: the homepage, shared check links too', t => {
+  t.deepEqual(tracked('/'), { rssFeed: null })
+  t.deepEqual(tracked('/?domain=brine.dev'), { rssFeed: null })
+})
+
+test('tracked: mention feeds, labeled by whose they are', t => {
+  t.deepEqual(tracked('/mentions/brine.dev.xml'), { rssFeed: 'mentions:brine.dev' })
+})
+
+test('tracked: never the embed, its data, the check api, or files', t => {
+  for (const path of ['/embed.js', '/mentions/for?url=https%3A%2F%2Fbrine.dev%2F', '/check?domain=brine.dev', '/app.js', '/style.css', '/fonts/Inter.var.woff2', '/nope']) {
+    t.is(tracked(path), null, path)
+  }
+})
+
+// a real server standing in for chalk, keeping what it was sent
+const chalk = async () => {
+  const hits = []
+  const server = createServer((req, res) => {
+    let body = ''
+    req.on('data', c => { body += c })
+    req.on('end', () => {
+      hits.push({ secret: req.headers['x-hit-secret'], ...JSON.parse(body) })
+      res.end('ok')
+    })
+  })
+  await new Promise(resolve => server.listen(0, resolve))
+  return { hits, url: `http://127.0.0.1:${server.address().port}/hit`, close: () => new Promise(resolve => server.close(resolve)) }
+}
+
+const visit = (path, headers = {}) => new Request(`https://blogroll.example${path}`, {
+  headers: { 'cf-connecting-ip': '203.0.113.9', 'user-agent': 'Feedbin', ...headers }
+})
+
+test('trackHit: sends chalk the raw signal, chalk does the classifying', async t => {
+  const c = await chalk()
+  try {
+    const env = { CHALK_URL: c.url, CHALK_HIT_SECRET: 's3cret', DOMAIN_NAME: 'blogroll.example' }
+    await trackHit(visit('/mentions/brine.dev.xml', { referer: 'https://elsewhere.example/x' }), env, 200)
+    const [hit] = c.hits
+    t.is(hit.secret, 's3cret')
+    t.is(hit.domain, 'blogroll.example')
+    t.is(hit.path, '/mentions/brine.dev.xml')
+    t.is(hit.rss_feed, 'mentions:brine.dev')
+    t.is(hit.ip, '203.0.113.9')
+    t.is(hit.ua, 'Feedbin')
+    t.is(hit.referrer, 'https://elsewhere.example/x')
+    t.is(hit.status, 200)
+  } finally { await c.close() }
+})
+
+test('trackHit: our own pages are not a referrer', async t => {
+  const c = await chalk()
+  try {
+    await trackHit(visit('/', { referer: 'https://blogroll.example/?domain=x' }), { CHALK_URL: c.url, CHALK_HIT_SECRET: 's' }, 200)
+    t.is(c.hits[0].referrer, '')
+  } finally { await c.close() }
+})
+
+test('trackHit: the embed\'s data is never sent', async t => {
+  const c = await chalk()
+  try {
+    await trackHit(visit('/mentions/for?url=https%3A%2F%2Fbrine.dev%2F'), { CHALK_URL: c.url, CHALK_HIT_SECRET: 's' }, 200)
+    t.deepEqual(c.hits, [])
+  } finally { await c.close() }
+})
+
+test('trackHit: a mirror with no chalk set, or no secret, sends nothing', async t => {
+  const c = await chalk()
+  try {
+    await trackHit(visit('/'), { CHALK_HIT_SECRET: 's' }, 200)
+    await trackHit(visit('/'), { CHALK_URL: c.url }, 200)
+    t.deepEqual(c.hits, [])
+  } finally { await c.close() }
+})
+
+test('trackHit: chalk being down never breaks a page', async t => {
+  await trackHit(visit('/'), { CHALK_URL: 'http://127.0.0.1:1/hit', CHALK_HIT_SECRET: 's' }, 200)
+  t.pass()
+})
+
+// through the worker: the homepage runs the worker first so it can be counted
+
+test('fetch: the homepage is served from assets and counted', async t => {
+  const c = await chalk()
+  const waits = []
+  try {
+    const env = { DB: makeDb(), ASSETS: assetsBinding(), CHALK_URL: c.url, CHALK_HIT_SECRET: 's' }
+    const res = await worker.fetch(visit('/'), env, { waitUntil: p => waits.push(p) })
+    t.is(res.status, 200)
+    t.contains(await res.text(), '<title>blogroll</title>')
+    await Promise.all(waits)
+    t.deepEqual(c.hits.map(h => h.path), ['/'])
+  } finally { await c.close() }
+})
+
+test('fetch: the embed\'s json is served and not counted', async t => {
+  const c = await chalk()
+  const waits = []
+  try {
+    const env = { DB: makeDb(), ASSETS: assetsBinding(), CHALK_URL: c.url, CHALK_HIT_SECRET: 's' }
+    await worker.fetch(visit('/mentions/for?url=https%3A%2F%2Fnew.blog%2F'), env, { waitUntil: p => waits.push(p) })
+    await Promise.all(waits)
+    t.deepEqual(c.hits, [])
+  } finally { await c.close() }
+})

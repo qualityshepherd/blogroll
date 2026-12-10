@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>Aether Mug Blogroll</title>
+  </head>
+  <body>
+    <outline text="Escaping Flatland" htmlUrl="https://www.henrikkarlsson.xyz/" description="Henrik Karlsson's essays on relationships, philosophy, and living a more deliberate life" />
+    <outline text="Superb Owl" htmlUrl="https://superbowl.substack.com/" description="Max Goodbird on the intersection of science and spirituality, rescuing ideas from magical thinking" />
+    <outline text="Experience.Computer" htmlUrl="https://experience.computer/" description="Jay Springett's podcast exploring aphantasia, creativity, and the imagination" />
+    <outline text="Existential Comics" htmlUrl="https://existentialcomics.com/" description="A philosophy webcomic about the inevitable anguish of living a brief life in an absurd world" />
+    <outline text="Complexity Thoughts" htmlUrl="https://manlius.substack.com/" description="Manlio De Domenico on networks, complex systems, and emergent behavior from cells to societies" />
+    <outline text="Moneyness" htmlUrl="https://www.moneyness.ca/" description="JP Koning's analysis of financial systems, monetary policy, and the infrastructure of money" />
+    <outline text="Untitled Thought Project" htmlUrl="https://catherinelacey.substack.com/" description="Novelist Catherine Lacey's 144-word essays on writing, reading, and living" />
+    <outline text="Contemporary Japanese Literature" htmlUrl="https://japaneselit.net/" description="Kathryn's reviews and analysis of modern Japanese literature in translation" />
+  </body>
+</opml>

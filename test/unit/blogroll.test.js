@@ -1,0 +1,311 @@
+import { unit as test } from '../testpup.js'
+import { readFileSync } from 'node:fs'
+import { parseBlogroll, findBlogrollLink, decodeDataUrl, loadRoll, MAX_ENTRIES } from '../../worker/blogroll.js'
+import { makeWeb } from '../helpers/web.js'
+
+// real blogrolls, fetched once from sites with <link rel="blogroll">
+const fixture = name => readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8')
+
+const opml = outlines => `<?xml version="1.0"?><opml version="2.0"><body>${outlines}</body></opml>`
+const outline = (n, host = `blog${n}.com`) =>
+  `<outline text="Blog ${n}" type="rss" xmlUrl="https://${host}/feed.xml" htmlUrl="https://${host}"/>`
+
+test('parseBlogroll: coryd.dev, folder outlines are not blogs', t => {
+  const roll = parseBlogroll(fixture('coryd.opml'))
+  t.is(roll.length, 29)
+  t.deepEqual(roll[0], { url: 'https://notes.neatnik.net/rss.xml', home: 'https://notes.neatnik.net', domain: 'notes.neatnik.net', title: 'Adam Newbold' })
+  t.is(roll[28].domain, 'zachleat.com')
+})
+
+test('parseBlogroll: rknight.me serves opml inside an html layout, still parses', t => {
+  const roll = parseBlogroll(fixture('rknight.opml'))
+  t.is(roll.length, 17)
+  t.deepEqual(roll[0], { url: 'https://feedpress.me/coryd', home: 'https://coryd.dev', domain: 'coryd.dev', title: 'Cory Dransfeldt' })
+  t.is(roll[10].domain, 'iwader.co.uk')
+})
+
+// found by scanning discover's 172 blogs for the tag, 2026-12-10
+
+test('parseBlogroll: shellsharks.com lists 58, the first 42 count', t => {
+  const roll = parseBlogroll(fixture('shellsharks.opml'))
+  t.is(roll.length, 42)
+  t.ok(roll.some(e => e.domain === 'coryd.dev'))
+})
+
+test('parseBlogroll: ethanmarcotte.com and aethermug.com', t => {
+  t.is(parseBlogroll(fixture('ethanmarcotte.opml')).length, 35)
+  t.is(parseBlogroll(fixture('aethermug.opml')).length, 8)
+})
+
+test('parseBlogroll: document order is kept', t => {
+  const roll = parseBlogroll(opml(outline(3) + outline(1) + outline(2)))
+  t.deepEqual(roll.map(e => e.domain), ['blog3.com', 'blog1.com', 'blog2.com'])
+})
+
+test('parseBlogroll: one blog per domain, first one wins', t => {
+  const roll = parseBlogroll(opml(
+    outline(1) +
+    '<outline text="again" xmlUrl="https://WWW.blog1.com/rss" htmlUrl="http://www.blog1.com/"/>' +
+    outline(2)
+  ))
+  t.deepEqual(roll.map(e => e.url), ['https://blog1.com/feed.xml', 'https://blog2.com/feed.xml'])
+})
+
+test('parseBlogroll: htmlUrl only still counts, the fetch finds the feed', t => {
+  const roll = parseBlogroll(opml('<outline text="Homepage" htmlUrl="https://home.page/"/>'))
+  t.deepEqual(roll, [{ url: 'https://home.page/', home: 'https://home.page/', domain: 'home.page', title: 'Homepage' }])
+})
+
+test('parseBlogroll: entities in attributes are decoded', t => {
+  const roll = parseBlogroll(opml('<outline text="Tom &amp; Jerry" xmlUrl="https://tj.com/feed?a=1&amp;b=2"/>'))
+  t.deepEqual(roll, [{ url: 'https://tj.com/feed?a=1&b=2', home: 'https://tj.com/', domain: 'tj.com', title: 'Tom & Jerry' }])
+})
+
+test('parseBlogroll: caps at the first 42, junk never takes a slot', t => {
+  const outlines = Array.from({ length: 50 }, (_, i) => outline(i + 1)).join('')
+  const junk = '<outline text="nope" xmlUrl="javascript:alert(1)"/><outline text="nope" xmlUrl="not a url"/>'
+  const roll = parseBlogroll(opml(junk + outlines))
+  t.is(MAX_ENTRIES, 42)
+  t.is(roll.length, 42)
+  t.is(roll[0].domain, 'blog1.com')
+  t.is(roll[41].domain, 'blog42.com')
+})
+
+test('parseBlogroll: plain text, one url per line', t => {
+  const roll = parseBlogroll('https://one.blog/feed.xml\n\n  https://two.blog  \n# my pals\nnot a url\nhttps://one.blog/other\n')
+  t.deepEqual(roll, [
+    { url: 'https://one.blog/feed.xml', home: 'https://one.blog/', domain: 'one.blog', title: '' },
+    { url: 'https://two.blog', home: 'https://two.blog/', domain: 'two.blog', title: '' }
+  ])
+})
+
+test('parseBlogroll: ports are part of the domain', t => {
+  const roll = parseBlogroll('http://alice.localhost:8787/\nhttp://alice.localhost:9999/')
+  t.deepEqual(roll.map(e => e.domain), ['alice.localhost:8787', 'alice.localhost:9999'])
+})
+
+test('parseBlogroll: an html page with no outlines is an empty roll', t => {
+  t.deepEqual(parseBlogroll('<!doctype html><html><body><a href="https://x.com">x</a></body></html>'), [])
+  t.deepEqual(parseBlogroll(''), [])
+  t.deepEqual(parseBlogroll(undefined), [])
+})
+
+// findBlogrollLink: the <link rel="blogroll"> on a homepage, as a url
+
+test('findBlogrollLink: coryd.dev, unquoted attributes and a relative href', t => {
+  t.is(findBlogrollLink(fixture('coryd.dev.head.html'), 'https://coryd.dev/'), 'https://coryd.dev/blogroll.opml')
+})
+
+test('findBlogrollLink: rknight.me, type is text/xml and that is fine', t => {
+  t.is(findBlogrollLink(fixture('rknight.me.head.html'), 'https://rknight.me/'), 'https://rknight.me/blog/roll/opml.xml')
+})
+
+test('findBlogrollLink: aethermug.com, self-closing with extra attributes', t => {
+  t.is(findBlogrollLink(fixture('aethermug.com.head.html'), 'https://aethermug.com/'), 'https://aethermug.com/blogroll.opml')
+})
+
+test('findBlogrollLink: shellsharks.com, an absolute href', t => {
+  t.is(findBlogrollLink(fixture('shellsharks.com.head.html'), 'https://shellsharks.com/'), 'https://shellsharks.com/assets/rsrc/shellsharks-blogroll.opml')
+})
+
+test('findBlogrollLink: rel is a list of words, any case', t => {
+  t.is(findBlogrollLink('<link rel="me Blogroll" href="/r.txt">', 'https://a.com/x/'), 'https://a.com/r.txt')
+  t.is(findBlogrollLink("<link href='/r.opml' rel='blogroll'>", 'https://a.com/'), 'https://a.com/r.opml')
+  t.is(findBlogrollLink('<LINK REL=BLOGROLL HREF=r.opml>', 'https://a.com/blog/'), 'https://a.com/blog/r.opml')
+})
+
+test('findBlogrollLink: only a link tag with exactly that rel word', t => {
+  t.is(findBlogrollLink('<a rel="blogroll" href="/r.opml">my roll</a>', 'https://a.com/'), null)
+  t.is(findBlogrollLink('<link rel="blogrolls" href="/r.opml">', 'https://a.com/'), null)
+  t.is(findBlogrollLink('<link rel="stylesheet" href="/blogroll.css">', 'https://a.com/'), null)
+})
+
+test('findBlogrollLink: a commented out tag is off', t => {
+  t.is(findBlogrollLink('<!-- <link rel="blogroll" href="/r.opml"> -->', 'https://a.com/'), null)
+})
+
+test('findBlogrollLink: first one wins', t => {
+  const html = '<link rel="blogroll" href="/one.opml"><link rel="blogroll" href="/two.opml">'
+  t.is(findBlogrollLink(html, 'https://a.com/'), 'https://a.com/one.opml')
+})
+
+test('findBlogrollLink: the roll can live on another host', t => {
+  t.is(findBlogrollLink('<link rel="blogroll" href="https://gist.example/me/roll.txt">', 'https://a.com/'), 'https://gist.example/me/roll.txt')
+})
+
+test('findBlogrollLink: entities in the href are decoded', t => {
+  t.is(findBlogrollLink('<link rel="blogroll" href="/roll?a=1&amp;b=2">', 'https://a.com/'), 'https://a.com/roll?a=1&b=2')
+})
+
+test('findBlogrollLink: a data: href comes back as written', t => {
+  t.is(findBlogrollLink('<link rel="blogroll" href="data:,https://b.blog">', 'https://a.com/'), 'data:,https://b.blog')
+})
+
+test('findBlogrollLink: no tag, no href, or not a web url is null', t => {
+  t.is(findBlogrollLink('<html><head></head></html>', 'https://a.com/'), null)
+  t.is(findBlogrollLink('<link rel="blogroll">', 'https://a.com/'), null)
+  t.is(findBlogrollLink('<link rel="blogroll" href="">', 'https://a.com/'), null)
+  t.is(findBlogrollLink('<link rel="blogroll" href="javascript:alert(1)">', 'https://a.com/'), null)
+  t.is(findBlogrollLink('<link rel="blogroll" href="mailto:me@a.com">', 'https://a.com/'), null)
+  t.is(findBlogrollLink(undefined, 'https://a.com/'), null)
+})
+
+// decodeDataUrl: a blogroll inside the link tag, no file to host
+
+test('decodeDataUrl: percent encoded plain text', t => {
+  t.is(decodeDataUrl('data:text/plain,https://a.blog%0Ahttps://b.blog'), 'https://a.blog\nhttps://b.blog')
+  t.is(decodeDataUrl('data:,https://a.blog'), 'https://a.blog')
+  t.is(decodeDataUrl('data:text/plain;charset=utf-8,https://a.blog'), 'https://a.blog')
+})
+
+test('decodeDataUrl: base64 opml, utf-8 names survive', t => {
+  const xml = opml('<outline text="Łukasz" xmlUrl="https://l.blog/feed"/>')
+  const url = `data:text/x-opml;base64,${Buffer.from(xml).toString('base64')}`
+  t.is(decodeDataUrl(url), xml)
+  t.deepEqual(parseBlogroll(decodeDataUrl(url)), [{ url: 'https://l.blog/feed', home: 'https://l.blog/', domain: 'l.blog', title: 'Łukasz' }])
+})
+
+test('decodeDataUrl: xml types are text too', t => {
+  t.is(decodeDataUrl('data:text/xml,%3Copml%2F%3E'), '<opml/>')
+  t.is(decodeDataUrl('data:application/xml,%3Copml%2F%3E'), '<opml/>')
+})
+
+test('decodeDataUrl: anything that is not text is null', t => {
+  t.is(decodeDataUrl('data:image/png;base64,iVBORw0KGgo='), null)
+  t.is(decodeDataUrl('data:application/javascript,alert(1)'), null)
+})
+
+test('decodeDataUrl: too big is null', t => {
+  t.is(decodeDataUrl(`data:,${'a'.repeat(100)}`, 10), null)
+  t.is(decodeDataUrl(`data:;base64,${Buffer.from('a'.repeat(100)).toString('base64')}`, 10), null)
+})
+
+test('decodeDataUrl: broken encodings and non data urls are null', t => {
+  t.is(decodeDataUrl('data:,%E0%A4%A'), null)
+  t.is(decodeDataUrl('data:;base64,not base64!'), null)
+  t.is(decodeDataUrl('data:text/plain'), null)
+  t.is(decodeDataUrl('https://a.blog'), null)
+  t.is(decodeDataUrl(undefined), null)
+})
+
+// loadRoll: homepage, to tag, to roll. against the fake web
+
+test('loadRoll: a blog on blogroll, its roll in order', async t => {
+  const web = await makeWeb({ alice: { roll: ['carol', 'bob'] }, bob: {}, carol: {} })
+  try {
+    const r = await loadRoll(web.home('alice'))
+    t.is(r.link, `${web.home('alice')}blogroll.opml`)
+    t.deepEqual(r.roll.map(e => e.domain), [web.domain('carol'), web.domain('bob')])
+    t.is(r.error, null)
+  } finally { await web.close() }
+})
+
+test('loadRoll: plain text roll', async t => {
+  const web = await makeWeb({ alice: { roll: ['bob'], rollFormat: 'text' }, bob: {} })
+  try {
+    t.deepEqual((await loadRoll(web.home('alice'))).roll.map(e => e.domain), [web.domain('bob')])
+  } finally { await web.close() }
+})
+
+test('loadRoll: no tag means not on blogroll, and that is not an error', async t => {
+  const web = await makeWeb({ alice: {} })
+  try {
+    t.deepEqual(await loadRoll(web.home('alice')), { home: web.home('alice'), link: null, roll: [], error: null })
+  } finally { await web.close() }
+})
+
+test('loadRoll: a data: roll needs no second fetch', async t => {
+  const web = await makeWeb({ alice: { rollLink: 'data:,https://x.blog%0Ahttps://y.blog' } })
+  try {
+    const r = await loadRoll(web.home('alice'))
+    t.deepEqual(r.roll.map(e => e.domain), ['x.blog', 'y.blog'])
+    t.is(web.hits.length, 1)
+  } finally { await web.close() }
+})
+
+test('loadRoll: a data: roll we cannot read is an error', async t => {
+  const web = await makeWeb({ alice: { rollLink: 'data:image/png;base64,iVBORw0KGgo=' } })
+  try {
+    const r = await loadRoll(web.home('alice'))
+    t.is(r.link, 'data:image/png;base64,iVBORw0KGgo=')
+    t.deepEqual(r.roll, [])
+    t.is(r.error, 'unreadable data: url')
+  } finally { await web.close() }
+})
+
+test('loadRoll: homepage down, we cannot tell, so it is an error', async t => {
+  const web = await makeWeb({ alice: { roll: ['bob'], status: { '/': 503 } } })
+  try {
+    t.deepEqual(await loadRoll(web.home('alice')), { home: web.home('alice'), link: null, roll: [], error: 'homepage: http 503' })
+  } finally { await web.close() }
+})
+
+test('loadRoll: tag is there but the roll is broken', async t => {
+  const web = await makeWeb({ alice: { roll: ['bob'], status: { '/blogroll.opml': 404 } } })
+  try {
+    const r = await loadRoll(web.home('alice'))
+    t.is(r.link, `${web.home('alice')}blogroll.opml`)
+    t.deepEqual(r.roll, [])
+    t.is(r.error, 'blogroll: http 404')
+  } finally { await web.close() }
+})
+
+test('loadRoll: a roll on another host', async t => {
+  const web = await makeWeb({ alice: {}, bob: {}, files: { roll: ['bob'] } })
+  web.blogs.alice.rollLink = `${web.home('files')}blogroll.opml`
+  try {
+    const r = await loadRoll(web.home('alice'))
+    t.deepEqual(r.roll.map(e => e.domain), [web.domain('bob')])
+  } finally { await web.close() }
+})
+
+test('loadRoll: https that cannot connect falls back to http once, and says which worked', async t => {
+  const web = await makeWeb({ alice: { roll: ['bob'] }, bob: {} })
+  try {
+    const r = await loadRoll(web.home('alice').replace('http:', 'https:'))
+    t.is(r.home, web.home('alice'))
+    t.deepEqual(r.roll.map(e => e.domain), [web.domain('bob')])
+  } finally { await web.close() }
+})
+
+test('loadRoll: an https error page is an answer, no http retry', async t => {
+  const web = await makeWeb({ alice: { status: { '/': 500 } } })
+  try {
+    const r = await loadRoll(web.home('alice'))
+    t.is(r.error, 'homepage: http 500')
+    t.is(web.hits.length, 1)
+  } finally { await web.close() }
+})
+
+test('loadRoll: a tag pointing at a web page is a clear error, not an empty roll', async t => {
+  const web = await makeWeb({ alice: { rollLink: '/', posts: [{ links: ['https://friend.blog/'] }] } })
+  try {
+    const r = await loadRoll(web.home('alice'))
+    t.is(r.link, web.home('alice'))
+    t.deepEqual(r.roll, [])
+    t.is(r.error, 'blogroll: that link is a web page, not OPML or a list of urls')
+  } finally { await web.close() }
+})
+
+test('loadRoll: opml inside an html layout still reads (rknight.me)', async t => {
+  const web = await makeWeb({ alice: { rollLink: 'data:text/html;base64,' + Buffer.from(fixture('rknight.opml')).toString('base64') } })
+  try {
+    const r = await loadRoll(web.home('alice'))
+    t.is(r.error, null)
+    t.is(r.roll.length, 17)
+  } finally { await web.close() }
+})
+
+test('loadRoll: an empty roll file is just empty', async t => {
+  const web = await makeWeb({ alice: { roll: [] } })
+  try {
+    const r = await loadRoll(web.home('alice'))
+    t.deepEqual([r.roll, r.error], [[], null])
+  } finally { await web.close() }
+})
+
+// shellsharks.com lists "&lt;span&gt;Songs&lt;/span&gt; on the Security of Networks"
+test('parseBlogroll: html in a title is stripped', t => {
+  const roll = parseBlogroll(opml('<outline text="&lt;span&gt;Songs&lt;/span&gt; on the Security of Networks" xmlUrl="https://rys.io/en/feed.rss" htmlUrl="https://rys.io/"/>'))
+  t.is(roll[0].title, 'Songs on the Security of Networks')
+})

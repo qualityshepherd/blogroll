@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>blogroll</title>
+  <meta name="description" content="A social network without social media. Your blogroll decides who can mention you.">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="container">
+    <header>
+      <h1 class="logo">blogroll</h1>
+    </header>
+
+    <section class="intro">
+      <p class="lede">What if blogrolls were infrastructure?</p>
+      <p>Blogroll shows you mentions from your circle. It turns your blogroll (the list of blogs you read) into a <strong>social network without social media</strong>. When a blog on your roll links one of your posts, it shows up under that post and in your own mentions feed.</p>
+    </section>
+
+    <form id="check" autocomplete="off">
+      <label for="domain">your blog</label>
+      <div class="row">
+        <input id="domain" name="domain" placeholder="example.com" spellcheck="false" autocapitalize="off">
+        <button class="btn" type="submit">check</button>
+      </div>
+      <p class="try">or try <a href="/?domain=brine.dev">brine.dev</a></p>
+    </form>
+
+    <div id="result" aria-live="polite"></div>
+
+    <section class="about">
+      <p>The blogs <em>they</em> read count too. One hop tho, never two. You can't push your way into someone's attention; you have to give them something worth reading.</p>
+
+      <h2>Why not let everyone mention?</h2>
+      <p>Because that's <a href="https://en.wikipedia.org/wiki/Pingback">pingbacks</a>, but with spam at <em>AI speed</em>. Someone gets on your nerves? Take them off your blogroll and their mentions are gone. Someone outside your circle can still introduce themselves the old way: email you a thoughtful reply.</p>
+
+      <h2>How it works</h2>
+      <ol>
+        <li>Publish your blogroll: an OPML file, or a plain text file with one https:// url per line. Only the first 42 count, in order.</li>
+        <li>Point to it from the <code>&lt;head&gt;</code> of your homepage: <code>&lt;link rel="blogroll" type="text/x-opml" href="/blogroll.opml"&gt;</code></li>
+        <li>Subscribe to your mentions feed, or drop the zero-tracking script onto your posts. New mentions show up within a few hours. Then keep blogging.</li>
+      </ol>
+      <p class="muted">Every mention is validated against its original post. No accounts, no cookies, no tracking. Communication at blog speed.</p>
+    </section>
+  </main>
+  <footer>
+    <em>by <a href="https://brine.dev">brine</a> · <a href="mailto:blogroll@brine.dev">blogroll@brine.dev</a></em>
+  </footer>
+  <script src="/app.js" defer></script>
+</body>
+</html>
