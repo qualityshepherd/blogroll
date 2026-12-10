@@ -11,6 +11,7 @@
 //   the feed only. url, if set, is what the feed claims the post's url is.
 //   page, if set, is the post page's whole html
 // truncated: feed carries no post bodies. status: { path: code }
+// redirect: { path: [to, code] }
 import { createServer } from 'node:http'
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
@@ -83,6 +84,11 @@ export const makeWeb = async (blogs) => {
     hits.push(`${req.headers.host}${path}`)
     const name = req.headers.host.split('.localhost')[0]
     const blog = Object.hasOwn(blogs, name) ? blogs[name] : null
+    const redirect = blog?.redirect?.[path]
+    if (redirect) {
+      res.writeHead(redirect[1], { location: redirect[0] })
+      return res.end()
+    }
     const status = blog?.status?.[path]
     const found = blog && !status && page(name, blog, path)
     if (!found) {

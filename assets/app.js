@@ -45,9 +45,6 @@
     return /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]*[a-z0-9])?(:\d{1,5})?$/.test(v) ? v : null
   }
 
-  // the dot's hover: a couple of plain words
-  const LABEL = { ok: 'full posts', truncated: 'excerpts only', error: 'broken', empty: 'no posts', unchecked: 'not checked' }
-
   const howToShow = domain => el('section', { class: 'use' },
     el('h2', {}, 'Your mentions'),
     el('p', {}, 'Subscribe in your feed reader:'),
@@ -87,16 +84,13 @@
     )
   }
 
-  const rollItem = e => {
-    // the domain once when the title is just the domain, or missing
-    const titled = e.title && e.title.trim().toLowerCase() !== e.domain
-    const name = el('a', { href: e.url, target: '_blank', rel: 'noopener' }, titled ? e.title : e.domain)
-    // the dot says the status; only a broken feed says why
-    const why = e.status === 'error' ? ` · ${e.error}` : ''
-    const li = el('li', {}, el('span', { class: `status-dot status-${e.status}`, title: LABEL[e.status] }), ' ', name,
-      el('span', { class: 'muted' }, (titled ? ` · ${e.domain}` : '') + why))
-    return li
-  }
+  // the dot is the status, its hover the http code, or why there isn't one;
+  // the domain links the blog
+  const hover = e => e.code ? String(e.code) : e.status === 'unchecked' ? 'not checked' : 'no answer'
+  const rollItem = e => el('li', {},
+    el('span', { class: `status-dot status-${e.status}`, title: hover(e) }),
+    ' ',
+    el('a', { href: e.home, target: '_blank', rel: 'noopener' }, e.domain))
 
   const found = r => el('div', { class: 'roll-found' },
     el('p', {},
@@ -126,13 +120,14 @@
     show(el('p', { class: 'muted' }, `Checking ${domain}: reading your homepage, your blogroll and every feed on it...`))
     try {
       const res = await fetch(`/check?domain=${encodeURIComponent(domain)}`)
-      if (!res.ok) throw new Error(await res.text())
+      // a cloudflare error page is a whole html document; the status is enough
+      if (!res.ok) throw new Error(`${res.status}`)
       const r = await res.json()
       if (r.link) return show(found(r))
       if (r.error) return show(el('p', { class: 'error' }, `Couldn't check ${r.domain}: ${r.error}`))
       show(noTag(r))
     } catch (err) {
-      show(el('p', { class: 'error' }, `Something broke: ${err.message}`))
+      show(el('p', { class: 'error' }, `Something broke (${err.message}). Try again in a minute.`))
     }
   }
 

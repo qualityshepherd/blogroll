@@ -40,7 +40,7 @@ const serve = async (routes) => {
 test('fetchText: the body, status and final url', async t => {
   const s = await serve({ '/': { body: 'hi' } })
   try {
-    t.deepEqual(await fetchText(`${s.base}/`), { ok: true, status: 200, url: `${s.base}/`, text: 'hi', error: null })
+    t.deepEqual(await fetchText(`${s.base}/`), { ok: true, status: 200, url: `${s.base}/`, text: 'hi', error: null, moved: null })
   } finally { await s.close() }
 })
 
@@ -159,5 +159,20 @@ test('fetchText: a mirror with no domain set names no one', async t => {
     await fetchText(`${s.base}/`)
     t.is(s.seen[0].headers['user-agent'], 'blogroll/0.1')
     t.is(userAgent(), 'blogroll/0.1')
+  } finally { await s.close() }
+})
+
+test('fetchText: a permanent redirect on the way is noted, a temporary one is not', async t => {
+  const s = await serve({
+    '/old': { status: 301, headers: { location: '/new' } },
+    '/also-old': { status: 308, headers: { location: '/new' } },
+    '/for-now': { status: 302, headers: { location: '/new' } },
+    '/new': { body: 'here' }
+  })
+  try {
+    t.is((await fetchText(`${s.base}/old`)).moved, 301)
+    t.is((await fetchText(`${s.base}/also-old`)).moved, 308)
+    t.is((await fetchText(`${s.base}/for-now`)).moved, null)
+    t.is((await fetchText(`${s.base}/new`)).moved, null)
   } finally { await s.close() }
 })

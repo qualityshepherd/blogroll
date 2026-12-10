@@ -6,7 +6,10 @@
 import { loadRoll } from './blogroll.js'
 import { circleFor } from './circle.js'
 import { loadFeed } from './feeds.js'
-import { mentionCandidates, verifyMention, knownMentions, saveMentions } from './mentions.js'
+import { mentionCandidates, verifyMention, knownMentions, saveMentions, postBody } from './mentions.js'
+import { isFullText } from './fulltext.js'
+import { fetchText } from './fetch.js'
+import { webHref } from './html.js'
 import { bareHost } from './utils.js'
 import { feedStatus } from './feed-status.js'
 import { isDenied } from './denied.js'
@@ -22,7 +25,7 @@ export const register = (db, home, now = Date.now()) => db.prepare(
 
 const loadBlogs = async db => {
   const { results } = await db.prepare('SELECT * FROM blogs').all()
-  return new Map(results.map(r => [r.domain, { ...r, roll: r.roll ? JSON.parse(r.roll) : [] }]))
+  return new Map(results.map(r => [r.domain, { ...r, roll: r.roll ? JSON.parse(r.roll) : [], seen: r.seen ? JSON.parse(r.seen) : [] }]))
 }
 
 // new friends and circle members are due from when we first heard of them
@@ -95,7 +98,9 @@ const metered = (db, meter) => {
 // a roll job is at most an update and a batch; a feed job a lookup per owner,
 // a save and an update
 const ROLL_QUERIES = 2
-const feedQueries = f => f.owners.length + 2
+const feedQueries = f => f.owners.length + 3
+// post pages already read, per excerpt blog. a feed holds 10 or 20 posts
+const SEEN_KEEP = 200
 
 export const runQueue = async (realDb, { now = Date.now(), budget = 45, queries = 45, deadline = Infinity, domain, denied = new Set() } = {}) => {
   const meter = { used: 0, limit: budget, queries: 0 }
@@ -154,8 +159,33 @@ export const runQueue = async (realDb, { now = Date.now(), budget = 45, queries 
 
     const verified = []
     let finished = true
+    const blog = blogs.get(f.domain)
+    const seen = new Set(blog.seen || [])
     if (feed.error) {
       stats.errors.push({ domain: f.domain, error: `feed: ${feed.error}` })
+    } else if (!isFullText(feed.posts)) {
+      // excerpts hide their links: read each new post from its own page, once.
+      // a link found there is already verified
+      for (const p of feed.posts) {
+        const url = webHref(p.url, feed.url)
+        if (!url || bareHost(url) !== f.domain || seen.has(url)) continue
+        const page = await fetchText(url, opts)
+        if (meter.refused) { finished = false; break }
+        // a server error or no answer gets another go next pass
+        if (!page.ok && (!page.status || page.status >= 500)) {
+          stats.errors.push({ domain: f.domain, error: `post: ${page.error}` })
+          continue
+        }
+        seen.add(url)
+        const body = page.ok && postBody(page.text)
+        if (!body) continue
+        for (const owner of f.owners) {
+          const known = await knownFor(owner)
+          for (const c of mentionCandidates(f.domain, [{ ...p, url, content: body }], owner, feed.url)) {
+            if (!known.has(c)) verified.push(c)
+          }
+        }
+      }
     } else {
       for (const owner of f.owners) {
         const seen = await knownFor(owner)
@@ -176,13 +206,19 @@ export const runQueue = async (realDb, { now = Date.now(), budget = 45, queries 
     stats.verified += verified.length
     stats.saved += saved
     for (const c of verified) (await knownFor(c.toDomain)).add(c)
-    if (!finished) return done()
+    const seenList = [...seen].slice(-SEEN_KEEP)
+    blog.seen = seenList
+    if (!finished) {
+      // the pages read so far stay read
+      await db.prepare('UPDATE blogs SET seen = ? WHERE domain = ?').bind(JSON.stringify(seenList), f.domain).run()
+      return done()
+    }
 
     stats.feeds++
-    const { status, error } = feedStatus(feed)
-    Object.assign(blogs.get(f.domain), { feed_status: status, feed_error: error, feed_checked: now, feed_due: now + FEED_EVERY })
-    await db.prepare('UPDATE blogs SET feed_status = ?, feed_error = ?, feed_checked = ?, feed_due = ? WHERE domain = ?')
-      .bind(status, error, now, now + FEED_EVERY, f.domain).run()
+    const { status, error, code } = feedStatus(feed)
+    Object.assign(blog, { feed_status: status, feed_error: error, feed_code: code ?? 0, feed_checked: now, feed_due: now + FEED_EVERY })
+    await db.prepare('UPDATE blogs SET feed_status = ?, feed_error = ?, feed_code = ?, seen = ?, feed_checked = ?, feed_due = ? WHERE domain = ?')
+      .bind(status, error, code ?? 0, JSON.stringify(seenList), now, now + FEED_EVERY, f.domain).run()
   }
 
   stats.idle = true

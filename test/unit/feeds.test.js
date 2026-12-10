@@ -1,5 +1,5 @@
 import { unit as test } from '../testpup.js'
-import { findFeedLink, looksLikeFeed, loadFeed } from '../../worker/feeds.js'
+import { findFeedLink, looksLikeFeed, loadFeed, probeFeed } from '../../worker/feeds.js'
 import { makeWeb } from '../helpers/web.js'
 
 test('findFeedLink: rss or atom alternate, resolved', t => {
@@ -56,7 +56,7 @@ test('loadFeed: a homepage finds its feed, one extra fetch', async t => {
 test('loadFeed: errors say what broke', async t => {
   const web = await makeWeb({ bob: { status: { '/feed.xml': 500 } }, carol: { status: { '/': 404 } } })
   try {
-    t.deepEqual(await loadFeed(web.feed('bob')), { url: web.feed('bob'), posts: [], error: 'http 500' })
+    t.deepEqual(await loadFeed(web.feed('bob')), { url: web.feed('bob'), posts: [], error: 'http 500', code: 500, moved: null })
     t.is((await loadFeed(web.home('bob'))).error, 'http 500')
     t.is((await loadFeed(web.home('carol'))).error, 'http 404')
   } finally { await web.close() }
@@ -66,5 +66,28 @@ test('loadFeed: a page with no feed link', async t => {
   const web = await makeWeb({ bob: { posts: [{ slug: 'x' }] } })
   try {
     t.is((await loadFeed(web.post('bob', 'x'))).error, 'no feed found')
+  } finally { await web.close() }
+})
+
+test('loadFeed: the http code, and whether the address has moved', async t => {
+  const web = await makeWeb({ bob: { posts: [{}], redirect: { '/old.xml': ['/feed.xml', 301] } } })
+  try {
+    const now = await loadFeed(web.feed('bob'))
+    t.deepEqual([now.code, now.moved], [200, null])
+    const old = await loadFeed(`${web.home('bob')}old.xml`)
+    t.deepEqual([old.code, old.moved, old.posts.length], [200, 301, 1])
+  } finally { await web.close() }
+})
+
+// the check page only needs to know a feed works, not what's in it: a full
+// parse of 40 feeds blows the free plan's per-request cpu
+test('probeFeed: code, moved and a post count, without parsing posts', async t => {
+  const web = await makeWeb({ bob: { posts: [{}, {}, {}], redirect: { '/old.xml': ['/feed.xml', 301] } }, carol: {}, dan: { status: { '/feed.xml': 500 } } })
+  try {
+    t.deepEqual(await probeFeed(web.feed('bob')), { url: web.feed('bob'), count: 3, error: null, code: 200, moved: null })
+    t.deepEqual((await probeFeed(`${web.home('bob')}old.xml`)).moved, 301)
+    t.is((await probeFeed(web.home('bob'))).count, 3)
+    t.is((await probeFeed(web.feed('carol'))).count, 0)
+    t.deepEqual(await probeFeed(web.feed('dan')), { url: web.feed('dan'), count: 0, error: 'http 500', code: 500, moved: null })
   } finally { await web.close() }
 })

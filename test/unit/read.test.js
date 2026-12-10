@@ -6,6 +6,7 @@ import { parseFeed } from '../../worker/feedParser.js'
 import { makeWeb } from '../helpers/web.js'
 import { makeDb, rows } from '../helpers/db.js'
 import { assetsBinding } from '../helpers/app.js'
+import { makeCache, withCache } from '../helpers/cache.js'
 
 const NOW = Date.parse('2026-12-10T12:00:00Z')
 
@@ -213,4 +214,55 @@ test('denied: no feed, no embed data, no check, and nothing queued for them', as
   t.is((await worker.fetch(new Request('https://blogroll.example/mentions/for?url=https%3A%2F%2Fblog.awful.example%2Fp'), env)).status, 404)
   t.is((await worker.fetch(new Request('https://blogroll.example/check?domain=awful.example'), env)).status, 404)
   t.deepEqual(rows(db, 'SELECT * FROM blogs'), [])
+})
+
+// busy embeds: cached per data center so a page view doesn't read D1
+
+const ctx = () => { const waits = []; return { waits, waitUntil: p => waits.push(p) } }
+
+test('cache: the same embed request twice reads D1 once', async t => {
+  const { web, db } = await setup()
+  const cache = makeCache()
+  try {
+    await withCache(cache, async () => {
+      const page = `https://blogroll.example/mentions/for?url=${encodeURIComponent(`${web.home('alice')}posts/1`)}`
+      const env = { DB: db, DOMAIN_NAME: 'blogroll.example' }
+      const c1 = ctx()
+      const first = await (await worker.fetch(new Request(page), env, c1)).json()
+      await Promise.all(c1.waits)
+      const queries = db.queries
+      const second = await (await worker.fetch(new Request(page), env, ctx())).json()
+      t.deepEqual(second, first)
+      t.is(db.queries, queries)
+    })
+  } finally { await web.close() }
+})
+
+test('cache: the mentions feed is cached too, each url on its own', async t => {
+  const { web, db } = await setup()
+  const cache = makeCache()
+  try {
+    await withCache(cache, async () => {
+      const env = { DB: db, DOMAIN_NAME: 'blogroll.example' }
+      for (const path of [`/mentions/${web.domain('alice')}.xml`, `/mentions/${web.domain('bob')}.xml`]) {
+        const c = ctx()
+        await worker.fetch(new Request(`https://blogroll.example${path}`), env, c)
+        await Promise.all(c.waits)
+      }
+      t.is(cache.store.size, 2)
+    })
+  } finally { await web.close() }
+})
+
+test('cache: errors and the check are never cached', async t => {
+  const cache = makeCache()
+  await withCache(cache, async () => {
+    const env = { DB: makeDb() }
+    for (const path of ['/mentions/for?url=nope', '/mentions/a..b.xml', '/check?domain=nope']) {
+      const c = ctx()
+      await worker.fetch(new Request(`https://blogroll.example${path}`), env, c)
+      await Promise.all(c.waits)
+    }
+    t.is(cache.store.size, 0)
+  })
 })

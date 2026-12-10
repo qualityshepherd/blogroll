@@ -33,9 +33,12 @@ export const readLimitedText = async (res, maxBytes) => {
 const fail = (url, status, error) => ({ ok: false, status, url, text: null, error })
 
 // redirects by hand: each hop is a subrequest, so they're counted. meter.used
-// goes up once per request actually sent
+// goes up once per request actually sent. moved is the first permanent
+// redirect on the way (301/308): it still works, but the address is old
+const PERMANENT = new Set([301, 308])
 export const fetchText = async (url, { domain, maxBytes = MAX_BYTES, meter = { used: 0 } } = {}) => {
   let current = url
+  let moved = null
   try {
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
       if (!/^https?:$/.test(new URL(current).protocol)) return fail(current, 0, 'not a web url')
@@ -52,13 +55,14 @@ export const fetchText = async (url, { domain, maxBytes = MAX_BYTES, meter = { u
       if (res.status >= 300 && res.status < 400) {
         const loc = res.headers.get('location')
         if (!loc) return fail(current, res.status, 'redirect without a location')
+        if (!moved && PERMANENT.has(res.status)) moved = res.status
         current = new URL(loc, current).href
         continue
       }
       if (!res.ok) return fail(current, res.status, `http ${res.status}`)
       const text = await readLimitedText(res, maxBytes)
       if (text === null) return fail(current, res.status, 'response too large')
-      return { ok: true, status: res.status, url: current, text, error: null }
+      return { ok: true, status: res.status, url: current, text, error: null, moved }
     }
     return fail(current, 0, 'too many redirects')
   } catch (err) {

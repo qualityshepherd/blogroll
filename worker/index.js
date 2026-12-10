@@ -7,6 +7,7 @@ import { checkDomain } from './check.js'
 import { bareHost } from './utils.js'
 import { trackHit } from './hit.js'
 import { loadDenied, isDenied } from './denied.js'
+import { cached } from './edge.js'
 
 // cron gets 15 min of wall clock; stop starting work well before that
 const RUN_FOR_MS = 10 * 60000
@@ -30,14 +31,14 @@ const check = async (env, raw) => {
   return new Response(JSON.stringify(report), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
 }
 
-const route = (req, env) => {
+const route = (req, env, ctx) => {
   const url = new URL(req.url)
   const site = env.DOMAIN_NAME ? `https://${env.DOMAIN_NAME}` : url.origin
   if (req.method !== 'GET') return new Response('not found', { status: 404 })
-  if (url.pathname === '/mentions/for') return loadDenied(env).then(denied => pageMentions(env.DB, url.searchParams.get('url'), { denied }))
+  if (url.pathname === '/mentions/for') return cached(req, ctx, () => loadDenied(env).then(denied => pageMentions(env.DB, url.searchParams.get('url'), { denied })))
   if (url.pathname === '/check') return check(env, url.searchParams.get('domain'))
   const feed = url.pathname.match(/^\/mentions\/(.+)\.xml$/)
-  if (feed) return loadDenied(env).then(denied => mentionFeed(env.DB, decodeURIComponent(feed[1]), { site, denied }))
+  if (feed) return cached(req, ctx, () => loadDenied(env).then(denied => mentionFeed(env.DB, decodeURIComponent(feed[1]), { site, denied })))
   // the homepage runs the worker first (run_worker_first) only to be counted
   if (env.ASSETS) return env.ASSETS.fetch(req)
   return new Response('not found', { status: 404 })
@@ -45,7 +46,7 @@ const route = (req, env) => {
 
 export default {
   async fetch (req, env, ctx) {
-    const res = await route(req, env)
+    const res = await route(req, env, ctx)
     ctx?.waitUntil(trackHit(req, env, res.status))
     return res
   },

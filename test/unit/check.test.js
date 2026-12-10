@@ -41,10 +41,16 @@ test('check: tag found, every entry gets a status, in roll order', async t => {
     t.deepEqual(r.roll.map(e => [e.domain, e.status, e.error]), [
       [web.domain('good'), 'ok', null],
       [web.domain('broken'), 'error', 'http 500'],
-      [web.domain('excerpts'), 'truncated', null],
+      [web.domain('excerpts'), 'ok', null],
       [web.domain('quiet'), 'empty', null]
     ])
-    t.deepEqual(Object.keys(r.roll[0]).sort(), ['domain', 'error', 'status', 'title', 'url'])
+    // the http code behind each status, and where the blog itself lives
+    t.deepEqual(r.roll.map(e => [e.code, e.home]), [
+      [200, web.home('good')],
+      [500, web.home('broken')],
+      [200, web.home('excerpts')],
+      [200, web.home('quiet')]
+    ])
   } finally { await web.close() }
 })
 
@@ -137,16 +143,16 @@ test('check: an https guess at an http-only blog still works, and registers the 
 
 // the cheap re-check: what the cron already read recently isn't fetched again
 
-const seed = (db, web, name, status, error, checked) => db.sqlite.prepare(
-  'INSERT INTO blogs (domain, home, feed_status, feed_error, feed_checked, added) VALUES (?, ?, ?, ?, ?, 0)'
-).run(web.domain(name), web.home(name), status, error, checked)
+const seed = (db, web, name, status, error, checked, code = 200) => db.sqlite.prepare(
+  'INSERT INTO blogs (domain, home, feed_status, feed_error, feed_checked, feed_code, added) VALUES (?, ?, ?, ?, ?, ?, 0)'
+).run(web.domain(name), web.home(name), status, error, checked, code)
 
 test('check: feeds the cron read in the last few hours come from the cron, not a fetch', async t => {
   const web = await makeWeb({ alice: { roll: ['bob', 'carol'] }, bob: { posts: [{ text: full }] }, carol: { posts: [{ text: full }] } })
   const db = makeDb()
   try {
     seed(db, web, 'bob', 'ok', null, NOW - HOUR)
-    seed(db, web, 'carol', 'error', 'http 500', NOW - 2 * HOUR)
+    seed(db, web, 'carol', 'error', 'http 500', NOW - 2 * HOUR, 500)
     const r = await check(db, web, 'alice')
     t.deepEqual(r.roll.map(e => [e.status, e.error]), [['ok', null], ['error', 'http 500']])
     t.deepEqual(web.hitsFor('bob'), [])
@@ -177,5 +183,57 @@ test('check: a big roll the cron has read costs two fetches, nothing unchecked',
     const r = await check(db, web, 'alice', { budget: 45 })
     t.is(web.hits.length, 2)
     t.ok(r.roll.every(e => e.status === 'ok'))
+  } finally { await web.close() }
+})
+
+test('check: a missing feed shows its 404', async t => {
+  const web = await makeWeb({ alice: { roll: ['gone'] } })
+  try {
+    const r = await check(makeDb(), web, 'alice')
+    t.is(r.roll[0].status, 'error')
+    t.is(r.roll[0].code, 404)
+  } finally { await web.close() }
+})
+
+test('check: a feed the cron read recently keeps its code too', async t => {
+  const web = await makeWeb({ alice: { roll: ['bob', 'carol'] }, bob: {}, carol: {} })
+  const db = makeDb()
+  try {
+    seed(db, web, 'bob', 'ok', null, NOW - HOUR)
+    seed(db, web, 'carol', 'error', 'fetch failed', NOW - HOUR, 0)
+    const r = await check(db, web, 'alice')
+    t.deepEqual(r.roll.map(e => e.code), [200, null])
+  } finally { await web.close() }
+})
+
+// a deploy can change what a check returns; a cached one from before is stale
+test('check: a cached report in an older shape is checked fresh', async t => {
+  const web = await makeWeb({ alice: { roll: ['bob'] }, bob: { posts: [{ text: full }] } })
+  const db = makeDb()
+  try {
+    const old = { at: NOW, report: { domain: web.domain('alice'), roll: [{ domain: web.domain('bob'), status: 'ok' }] } }
+    db.sqlite.prepare('INSERT INTO state (key, value) VALUES (?, ?)').run(`check:${web.domain('alice')}`, JSON.stringify(old))
+    const r = await check(db, web, 'alice')
+    t.is(r.roll[0].code, 200)
+    t.ok(web.hits.length > 0)
+  } finally { await web.close() }
+})
+
+test('check: a feed whose address moved is its own status, with its code', async t => {
+  const web = await makeWeb({ alice: {}, bob: { posts: [{ text: full }], redirect: { '/old.xml': ['/feed.xml', 301] } } })
+  try {
+    web.blogs.alice.rollLink = `data:,${encodeURIComponent(`${web.home('bob')}old.xml`)}`
+    const r = await check(makeDb(), web, 'alice')
+    t.deepEqual([r.roll[0].status, r.roll[0].code], ['moved', 301])
+  } finally { await web.close() }
+})
+
+test('check: a cron reading from before codes were stored is fetched fresh', async t => {
+  const web = await makeWeb({ alice: { roll: ['bob'] }, bob: { posts: [{ text: full }] } })
+  const db = makeDb()
+  try {
+    seed(db, web, 'bob', 'ok', null, NOW - HOUR, null)
+    await check(db, web, 'alice')
+    t.is(web.hitsFor('bob').length, 1)
   } finally { await web.close() }
 })

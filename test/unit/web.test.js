@@ -163,3 +163,12 @@ test('makeWeb: a post page can be any html, like a js app shell', async t => {
     t.contains((await get(web.post('bob', 'p'))).body, '<div id="app">Loading…</div>')
   } finally { await web.close() }
 })
+
+test('makeWeb: a path can redirect, permanently or not', async t => {
+  const web = await makeWeb({ bob: { redirect: { '/old.xml': ['/feed.xml', 301] } } })
+  try {
+    const res = await fetch(`${web.home('bob')}old.xml`, { redirect: 'manual' })
+    t.is(res.status, 301)
+    t.is(res.headers.get('location'), '/feed.xml')
+  } finally { await web.close() }
+})

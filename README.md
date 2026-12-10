@@ -4,7 +4,7 @@
 
 Blogrolls already say who we read. Now they also say who can reach us. If a blog on your roll links one of your posts, you see it: under that post, and in a mentions feed you subscribe to like any other. If a blog on *their* roll links you, you see that too. That's it. Nobody else gets in, so there's nothing to moderate.
 
-The idea is written up on [brine.dev](https://brine.dev) ("What If Blogrolls Were Infrastructure?"). This is the working version. Runs on Cloudflare Workers + D1, free tier.
+The idea is written up on brine.dev: [What If Blogrolls Were Infrastructure?](https://brine.dev/posts/what-if-blogrolls-were-infrastructure). This is the working version. Runs on Cloudflare Workers + D1, free tier.
 
 ## How it works
 
@@ -30,7 +30,9 @@ A mention is a fact: on some day, this post linked that page. Once it's verified
 
 What you *see* is different. Your feed and the embed run every mention through your roll as it is right now. Drop a blog and its mentions disappear from your view, but the records stay. Add the blog back and they're back.
 
-A link only gets caught if it's still in the feed when the cron comes around. Mentions from before you joined are mostly gone already, since feeds only keep their last 10 or 20 posts. Excerpt-only feeds hide their links, so they rarely mention anyone.
+A link only gets caught if it's still in the feed when the cron comes around. Mentions from before you joined are mostly gone already, since feeds only keep their last 10 or 20 posts.
+
+Excerpt-only feeds hide their links, so for those the cron reads each new post from its own page instead, once. Only the post itself counts (the `<article>`, or `<main>`), never the sidebar, so a blogroll widget doesn't mention everyone on every post.
 
 ## Verifying
 
@@ -75,6 +77,8 @@ No accounts, no cookies. The embed and `/mentions/for` are never tracked: they r
 Mirrors, not federation. Your copy reads the same public blogrolls and checks every link itself, so there's nothing to trust between mirrors and nothing to sync.
 
 ```bash
+git clone https://github.com/qualityshepherd/blogroll
+cd blogroll
 npm install
 cp wrangler.example.toml wrangler.toml
 npx wrangler d1 create blogroll

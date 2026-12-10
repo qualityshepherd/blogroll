@@ -43,6 +43,18 @@ export const isAppShell = html => {
   return words.length < SHELL_MAX_CHARS
 }
 
+// the post itself, out of a whole page: the <article>, else <main>. never the
+// sidebar, where a blogroll widget would mention everyone on every post. no
+// article or main, no links counted
+export const postBody = html => {
+  const page = String(html || '')
+  for (const tag of ['article', 'main']) {
+    const m = new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*)</${tag}>`, 'i').exec(page)
+    if (m) return m[1]
+  }
+  return null
+}
+
 // the link has to be on the real post page. a page that's an empty js app
 // can't show it, so the blog's own feed (on its own domain, not feedpress)
 // speaks for it

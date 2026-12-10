@@ -62,13 +62,14 @@ test('submit: tag found, every blog on the roll with a status dot', async t => {
       dot: [...li.querySelector('.status-dot').classList].find(c => c.startsWith('status-') && c !== 'status-dot'),
       text: li.textContent
     })))
-    t.deepEqual(items.map(i => i.dot), ['status-ok', 'status-error', 'status-truncated'])
-    // the dot says the status; only a broken feed says why
-    t.is(items[0].text.trim(), `good · ${s.web.domain('good')}`)
-    t.is(items[2].text.trim(), `excerpts · ${s.web.domain('excerpts')}`)
+    t.deepEqual(items.map(i => i.dot), ['status-ok', 'status-error', 'status-ok'])
+    // just the domain, linked to the blog; the dot's hover is the http code
+    t.deepEqual(items.map(i => i.text.trim()), [s.web.domain('good'), s.web.domain('broken'), s.web.domain('excerpts')])
+    t.deepEqual(await t.eval(() => [...document.querySelectorAll('#result .roll li a')].map(a => a.getAttribute('href'))),
+      [s.web.home('good'), s.web.home('broken'), s.web.home('excerpts')])
+    t.deepEqual(await t.eval(() => [...document.querySelectorAll('#result .roll .status-dot')].map(d => d.title)), ['200', '500', '200'])
     t.ok(await t.exists('#result .roll-found .mark-ok'))
     t.falsy(await t.exists('#result .roll-found .mark-bad'))
-    t.contains(items[1].text, 'http 500')
     t.is(rows(s.db, 'SELECT registered FROM blogs WHERE domain = ?', s.web.domain('alice'))[0].registered, 1)
   } finally { await s.close() }
 })
@@ -103,16 +104,6 @@ test('submit: junk in the box is a nudge, not a request', async t => {
     await submit(t, 'not a domain')
     await t.waitFor('#result .error')
     t.is(t.url(), s.home)
-  } finally { await s.close() }
-})
-
-test('submit: no title, or a title that is just the domain, shows the domain once', async t => {
-  const s = await setup({ alice: { roll: ['good'], rollFormat: 'text' }, good: { posts: [{ text: '<p>' + 'word '.repeat(160) + '</p>' }] } })
-  try {
-    await t.goto(s.home)
-    await submit(t, s.web.domain('alice'))
-    await t.waitFor('#result .roll li')
-    t.is((await t.getText('#result .roll li')).trim(), s.web.domain('good'))
   } finally { await s.close() }
 })
 
@@ -168,5 +159,17 @@ test('submit: the self-host tag points back at this site', async t => {
     await t.waitFor('#result .use')
     t.contains(await t.getText('#result .use'), `<script src="/embed.js" data-api="${origin}" defer></script>`)
     t.ok(await t.exists('#result .use a[href="/embed.js"][download]'))
+  } finally { await s.close() }
+})
+
+test('submit: every dot says something on hover, even with no http answer', async t => {
+  const s = await setup({ alice: { roll: ['good'] }, good: { posts: [{ text: full }] } })
+  try {
+    // a roll entry nobody answers for: a closed port
+    s.web.blogs.alice.rollLink = `data:,${encodeURIComponent(`${s.web.home('good')}\nhttp://127.0.0.1:1/feed.xml`)}`
+    await t.goto(s.home)
+    await submit(t, s.web.domain('alice'))
+    await t.waitFor('#result .roll li')
+    t.deepEqual(await t.eval(() => [...document.querySelectorAll('#result .roll .status-dot')].map(d => d.title)), ['200', 'no answer'])
   } finally { await s.close() }
 })

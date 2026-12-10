@@ -136,9 +136,10 @@ code { font-family: var(--font-mono); font-size: 0.85rem; color: var(--color-acc
 .roll { list-style: none; padding: 0; }
 .roll li { padding: var(--space-1) 0; }
 
-.status-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.status-dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; vertical-align: -1px; margin-right: var(--space-1); }
 .status-ok { background: #4a9a4a; }
-.status-truncated { background: #b89030; }
+/* moved: still works, but the roll points at an old address */
+.status-moved { background: #b89030; }
 .status-error { background: #a04040; }
 .status-empty { background: #444; }
 .status-unchecked { border: 1px solid var(--color-border); }

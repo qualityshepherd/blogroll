@@ -5,6 +5,8 @@ import { makeDb, rows } from '../helpers/db.js'
 import { parseDenied } from '../../worker/denied.js'
 
 const NOW = Date.parse('2026-12-10T12:00:00Z')
+// a full post, so the feed reads as full text rather than excerpts
+const FULL = '<p>' + 'word '.repeat(160) + '</p>'
 const HOUR = 3600000
 
 // node:sqlite rows have no prototype; spread them so deepEqual compares values
@@ -90,7 +92,7 @@ test('queue: never hop 2, never even fetched', async t => {
 
 test('queue: a feed that claims a link the page does not have is rejected', async t => {
   const blogs = pals()
-  blogs.bob.posts = [{ slug: 'liar', links: [], feedLinks: ['alice'] }]
+  blogs.bob.posts = [{ slug: 'liar', text: FULL, links: [], feedLinks: ['alice'] }]
   const { web, db } = await setup(blogs)
   try {
     const runs = await drain(db)
@@ -109,13 +111,65 @@ test('queue: a feed cannot speak for a post on another blog', async t => {
   } finally { await web.close() }
 })
 
-test('queue: truncated feeds hide their links, so no mention', async t => {
+test('queue: an excerpt feed is read from its post pages', async t => {
   const blogs = pals()
   blogs.bob.truncated = true
   const { web, db } = await setup(blogs)
   try {
     await drain(db)
-    t.deepEqual(from(db), [web.domain('carol')])
+    t.deepEqual(from(db).sort(), [web.domain('bob'), web.domain('carol')].sort())
+  } finally { await web.close() }
+})
+
+test('queue: an excerpt post page is read once, not every pass', async t => {
+  const blogs = pals()
+  blogs.bob.truncated = true
+  const { web, db } = await setup(blogs)
+  try {
+    await drain(db)
+    const pageHits = () => web.hitsFor('bob').filter(h => h.includes('/posts/')).length
+    const before = pageHits()
+    await drain(db, { now: NOW + FEED_EVERY })
+    t.is(pageHits(), before)
+    web.blogs.bob.posts.unshift({ slug: 'new-one', links: [{ to: 'alice', path: '/posts/2' }] })
+    await drain(db, { now: NOW + 2 * FEED_EVERY })
+    t.is(pageHits(), before + 1)
+    t.is(from(db).filter(d => d === web.domain('bob')).length, 2)
+  } finally { await web.close() }
+})
+
+test('queue: a sidebar link on an excerpt blog is not a mention', async t => {
+  const blogs = pals()
+  blogs.bob.truncated = true
+  blogs.bob.posts = [{ slug: 'p', page: '<html><body><article><p>nothing here</p></article><aside><a href="ALICE">my roll</a></aside></body></html>' }]
+  const { web, db } = await setup(blogs)
+  web.blogs.bob.posts[0].page = web.blogs.bob.posts[0].page.replace('ALICE', web.home('alice'))
+  try {
+    await drain(db)
+    t.falsy(from(db).includes(web.domain('bob')))
+  } finally { await web.close() }
+})
+
+test('queue: running out mid-way through excerpt pages picks up where it left off', async t => {
+  const blogs = pals()
+  blogs.bob.truncated = true
+  blogs.bob.posts = [1, 2, 3, 4].map(n => ({ slug: `p${n}`, links: [{ to: 'alice', path: `/posts/${n}` }] }))
+  const { web, db } = await setup(blogs)
+  try {
+    await drain(db, { budget: 4 })
+    t.is(from(db).filter(d => d === web.domain('bob')).length, 4)
+  } finally { await web.close() }
+})
+
+test('queue: a feed whose address moved still counts, and is marked moved', async t => {
+  const blogs = pals()
+  blogs.bob.redirect = { '/old.xml': ['/feed.xml', 301] }
+  const { web, db } = await setup(blogs)
+  try {
+    web.blogs.alice.rollLink = `data:,${encodeURIComponent(`${web.home('bob')}old.xml`)}`
+    await drain(db)
+    t.ok(from(db).includes(web.domain('bob')))
+    t.deepEqual({ ...rows(db, 'SELECT feed_status, feed_code FROM blogs WHERE domain = ?', web.domain('bob'))[0] }, { feed_status: 'moved', feed_code: 301 })
   } finally { await web.close() }
 })
 
@@ -344,19 +398,19 @@ test('queue: each feed read leaves its status behind for the check page', async 
   const { web, db } = await setup(blogs)
   try {
     await drain(db)
-    const got = Object.fromEntries(rows(db, 'SELECT domain, feed_status, feed_error FROM blogs WHERE feed_checked IS NOT NULL').map(r => [r.domain, [r.feed_status, r.feed_error]]))
+    const got = Object.fromEntries(rows(db, 'SELECT domain, feed_status, feed_error, feed_code FROM blogs WHERE feed_checked IS NOT NULL').map(r => [r.domain, [r.feed_status, r.feed_error, r.feed_code]]))
     t.deepEqual(got, {
-      [web.domain('good')]: ['ok', null],
-      [web.domain('excerpts')]: ['truncated', null],
-      [web.domain('quiet')]: ['empty', null],
-      [web.domain('broken')]: ['error', 'http 500']
+      [web.domain('good')]: ['ok', null, 200],
+      [web.domain('excerpts')]: ['ok', null, 200],
+      [web.domain('quiet')]: ['empty', null, 200],
+      [web.domain('broken')]: ['error', 'http 500', 500]
     })
   } finally { await web.close() }
 })
 
 test('queue: a friend whose blog is a js app still mentions you, from their own feed', async t => {
   const blogs = pals()
-  blogs.bob.posts = [{ slug: 'spa', links: [], feedLinks: ['alice'], page: '<html><body><div id="app">Loading…</div><script src="/app.js"></script></body></html>' }]
+  blogs.bob.posts = [{ slug: 'spa', text: FULL, links: [], feedLinks: ['alice'], page: '<html><body><div id="app">Loading…</div><script src="/app.js"></script></body></html>' }]
   const { web, db } = await setup(blogs)
   try {
     await drain(db)

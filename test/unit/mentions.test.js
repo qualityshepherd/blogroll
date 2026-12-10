@@ -1,6 +1,6 @@
 import { unit as test } from '../testpup.js'
 import { readFileSync } from 'node:fs'
-import { mentionCandidates, verifyMention, knownMentions, saveMentions, isAppShell } from '../../worker/mentions.js'
+import { mentionCandidates, verifyMention, knownMentions, saveMentions, isAppShell, postBody } from '../../worker/mentions.js'
 import { makeWeb } from '../helpers/web.js'
 import { makeDb, rows } from '../helpers/db.js'
 
@@ -158,4 +158,14 @@ test('verifyMention: an app shell page trusts the blog\'s own feed', async t => 
     // a feed hosted somewhere else doesn't get to speak for the blog
     t.deepEqual(await verifyMention(c, { feedUrl: 'https://feedpress.me/bob' }), { verified: false, error: null })
   } finally { await web.close() }
+})
+
+// an excerpt feed's post is read from its page; only the post itself counts,
+// never a sidebar blogroll that links everyone on every page
+test('postBody: the article, else main, else nothing', t => {
+  const page = '<nav><a href="https://friend.example/">friend</a></nav><article><p><a href="https://a.com/x">x</a></p></article><aside><a href="https://a.com/">roll</a></aside>'
+  t.is(postBody(page), '<p><a href="https://a.com/x">x</a></p>')
+  t.is(postBody('<main><p>hi</p></main><footer>f</footer>'), '<p>hi</p>')
+  t.is(postBody('<div><a href="https://a.com/">sidebar</a></div>'), null)
+  t.is(postBody(''), null)
 })
