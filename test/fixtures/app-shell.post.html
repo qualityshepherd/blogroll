@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Daily Drizzle</title>
+    <base href="/" />
+    <link rel="alternate" type="application/rss+xml" title="Daily Drizzle (RSS)" href="https://www.drizzle.example/feed.xml" />
+    <link rel="stylesheet" href="css/app.css" />
+    <script>
+      (function () { try { var d = localStorage.getItem('theme'); document.documentElement.classList.toggle('dark', d === 'dark') } catch (e) {} })();
+    </script>
+</head>
+<body>
+    <div id="app">
+        <p>Daily Drizzle</p>
+        <p>Loading…</p>
+    </div>
+    <div id="blazor-error-ui">
+        An unhandled error has occurred.
+        <a href="" class="reload">Reload</a>
+        <a class="dismiss">🗙</a>
+    </div>
+    <script src="_framework/blazor.webassembly.js"></script>
+</body>
+</html>
