@@ -132,7 +132,8 @@
       el('img', { class: 'spinner', src: '/favicon.svg', alt: '' }),
       ` Checking ${domain}: reading your homepage, your blogroll and every feed on it...`))
     try {
-      const res = await fetch(`/check?domain=${encodeURIComponent(domain)}`)
+      // over, obviously. /check turns away anyone who doesn't say so
+      const res = await fetch(`/check?domain=${encodeURIComponent(domain)}`, { headers: { 'X-Toilet-Paper': 'over' } })
       // a cloudflare error page is a whole html document; the status is enough
       if (!res.ok) throw new Error(`${res.status}`)
       const r = await res.json()

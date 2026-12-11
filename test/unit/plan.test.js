@@ -2,12 +2,12 @@ import { unit as test } from '../testpup.js'
 import { limitsFor, PLANS } from '../../worker/plan.js'
 
 test('limitsFor: free unless told otherwise, under the 50 a run free allows', t => {
-  t.deepEqual(limitsFor({}), { plan: 'free', fetches: 45, queries: 45 })
+  t.deepEqual(limitsFor({}), { plan: 'free', fetches: 45, queries: 45, checks: 420 })
   t.ok(PLANS.free.fetches < 50 && PLANS.free.queries < 50)
 })
 
 test('limitsFor: paid, under its 10,000 fetches and 1,000 queries', t => {
-  t.deepEqual(limitsFor({ PLAN: 'paid' }), { plan: 'paid', fetches: 500, queries: 900 })
+  t.deepEqual(limitsFor({ PLAN: 'paid' }), { plan: 'paid', fetches: 500, queries: 900, checks: 4200 })
   t.ok(PLANS.paid.fetches < 10000 && PLANS.paid.queries < 1000)
 })
 

@@ -28,7 +28,8 @@ const check = async (env, raw) => {
   if (!domain) return new Response('need a domain', { status: 400 })
   const denied = await loadDenied(env)
   if (isDenied(domain, denied)) return new Response('not found', { status: 404 })
-  const report = await checkDomain(env.DB, `https://${domain}/`, { budget: limitsFor(env).fetches, domain: env.DOMAIN_NAME })
+  const { fetches, checks } = limitsFor(env)
+  const report = await checkDomain(env.DB, `https://${domain}/`, { budget: fetches, checksPerDay: checks, domain: env.DOMAIN_NAME })
   return new Response(JSON.stringify(report), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
 }
 
@@ -37,6 +38,8 @@ const route = (req, env, ctx) => {
   const site = env.DOMAIN_NAME ? `https://${env.DOMAIN_NAME}` : url.origin
   if (req.method !== 'GET') return new Response('not found', { status: 404 })
   if (url.pathname === '/mentions/for') return cached(req, ctx, () => loadDenied(env).then(denied => pageMentions(env.DB, url.searchParams.get('url'), { denied })))
+  // the page sends this header; a bot pegging /check directly doesn't know to
+  if (url.pathname === '/check' && req.headers.get('x-toilet-paper') !== 'over') return new Response('the roll goes over', { status: 418 })
   if (url.pathname === '/check') return check(env, url.searchParams.get('domain'))
   const circle = url.pathname.match(/^\/circle\/(.+)\.opml$/)
   if (circle) return cached(req, ctx, () => loadDenied(env).then(denied => circleOpml(env.DB, decodeURIComponent(circle[1]), { denied })))

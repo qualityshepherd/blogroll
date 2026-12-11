@@ -8,8 +8,6 @@ import { register, FEED_EVERY } from './queue.js'
 import { mapPool } from './utils.js'
 
 export const CHECK_EVERY = 5 * 60000
-// every check is up to a budget of fetches to other people's sites
-export const CHECKS_PER_DAY = 100
 // bump when a report's shape changes, so a deploy never serves an old one
 const REPORT_VERSION = 6
 
@@ -31,7 +29,9 @@ const known = async (db, domains) => {
 // (readings from before codes were stored don't count: no code to show)
 const fresh = (row, now) => row?.feed_status && row.feed_code != null && row.feed_checked && now - row.feed_checked < FEED_EVERY
 
-export const checkDomain = async (db, home, { now = Date.now(), budget = 45, domain: self } = {}) => {
+// checksPerDay comes from the plan: every check is up to a budget of fetches
+// to other people's sites, so the day has a ceiling across everyone
+export const checkDomain = async (db, home, { now = Date.now(), budget = 45, checksPerDay = 420, domain: self } = {}) => {
   const domain = new URL(home).host.replace(/^www\./, '')
   const cacheKey = `check:${domain}`
   const cached = JSON.parse(await state(db, cacheKey) || 'null')
@@ -40,7 +40,7 @@ export const checkDomain = async (db, home, { now = Date.now(), budget = 45, dom
   const base = { domain, home, link: null, error: null, roll: [], checkedAt: now }
   const dayKey = `checks:${new Date(now).toISOString().slice(0, 10)}`
   const today = Number(await state(db, dayKey) || 0)
-  if (today >= CHECKS_PER_DAY) return { ...base, error: 'too many checks today, try tomorrow' }
+  if (today >= checksPerDay) return { ...base, error: 'too many checks today, try tomorrow' }
   await setState(db, dayKey, String(today + 1))
 
   const meter = { used: 0, limit: budget }
@@ -58,6 +58,10 @@ export const checkDomain = async (db, home, { now = Date.now(), budget = 45, dom
       return { domain: e.domain, home: e.home, url: e.url, title: e.title, ...seen }
     })
     await register(db, r.home, now)
+    // keep the roll we just read, so the circle opml works right away; the cron
+    // is still due now, and brings the friends' rolls in on its next run
+    await db.prepare('UPDATE blogs SET roll_link = ?, roll = ?, roll_checked = ? WHERE domain = ?')
+      .bind(r.link, JSON.stringify(r.roll), now, domain).run()
     report = { ...report, roll }
   }
 

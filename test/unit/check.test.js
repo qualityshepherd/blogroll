@@ -1,7 +1,8 @@
 import { unit as test } from '../testpup.js'
-import { checkDomain, CHECK_EVERY, CHECKS_PER_DAY } from '../../worker/check.js'
+import { checkDomain, CHECK_EVERY } from '../../worker/check.js'
 import { FEED_EVERY } from '../../worker/queue.js'
 import worker from '../../worker/index.js'
+import { parseBlogroll } from '../../worker/blogroll.js'
 import { makeWeb } from '../helpers/web.js'
 import { makeDb, rows } from '../helpers/db.js'
 
@@ -98,13 +99,13 @@ test('check: asking again within a few minutes gets the same answer, no fetches'
   } finally { await web.close() }
 })
 
-test('check: only so many fresh checks a day', async t => {
+test('check: only so many fresh checks a day, the plan says how many', async t => {
   const web = await makeWeb({ alice: {} })
   const db = makeDb()
   try {
-    for (let i = 0; i < CHECKS_PER_DAY; i++) await check(db, web, 'alice', { now: NOW + i * CHECK_EVERY })
+    for (let i = 0; i < 3; i++) await check(db, web, 'alice', { now: NOW + i * CHECK_EVERY, checksPerDay: 3 })
     const hits = web.hits.length
-    const r = await check(db, web, 'alice', { now: NOW + CHECKS_PER_DAY * CHECK_EVERY })
+    const r = await check(db, web, 'alice', { now: NOW + 3 * CHECK_EVERY, checksPerDay: 3 })
     t.is(r.error, 'too many checks today, try tomorrow')
     t.is(web.hits.length, hits)
   } finally { await web.close() }
@@ -112,7 +113,19 @@ test('check: only so many fresh checks a day', async t => {
 
 // the route
 
-const ask = (q, env = { DB: makeDb() }) => worker.fetch(new Request(`https://blogroll.example/check${q}`), env)
+// the page sends this; anything that pegs /check without it is turned away
+const OVER = { 'x-toilet-paper': 'over' }
+const ask = (q, env = { DB: makeDb() }, headers = OVER) => worker.fetch(new Request(`https://blogroll.example/check${q}`, { headers }), env)
+
+test('GET /check: without the page\'s header it is a teapot, and nothing is fetched', async t => {
+  const db = makeDb()
+  for (const headers of [{}, { 'x-toilet-paper': 'under' }]) {
+    const res = await ask('?domain=nobody.invalid', { DB: db }, headers)
+    t.is(res.status, 418)
+    t.is(await res.text(), 'the roll goes over')
+  }
+  t.deepEqual(rows(db, 'SELECT * FROM state'), [])
+})
 
 test('GET /check: json, and a domain however it is typed', async t => {
   const db = makeDb()
@@ -245,5 +258,20 @@ test('check: a blog that went quiet a year ago is dormant, with its last post', 
     const r = await check(makeDb(), web, 'alice')
     t.is(r.roll[0].status, 'dormant')
     t.is(r.roll[0].lastPost.slice(0, 10), date.toISOString().slice(0, 10))
+  } finally { await web.close() }
+})
+
+// the result page links the circle opml; it has to work right away, not
+// after the cron's next run
+test('check: the roll it just read is kept, so the circle opml works at once', async t => {
+  const web = await makeWeb({ alice: { roll: ['bob', 'carol'] }, bob: {}, carol: {} })
+  const db = makeDb()
+  try {
+    await check(db, web, 'alice')
+    const res = await worker.fetch(new Request(`https://blogroll.example/circle/${web.domain('alice')}.opml`), { DB: db })
+    t.is(res.status, 200)
+    t.deepEqual(parseBlogroll(await res.text()).map(e => e.domain), [web.domain('bob'), web.domain('carol')])
+    // and the cron still gets to it now, to bring the friends' rolls in
+    t.is(rows(db, 'SELECT roll_due FROM blogs WHERE domain = ?', web.domain('alice'))[0].roll_due, NOW)
   } finally { await web.close() }
 })

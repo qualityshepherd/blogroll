@@ -213,7 +213,7 @@ test('denied: no feed, no embed data, no check, and nothing queued for them', as
   const env = deniedEnv(db, 'awful.example')
   t.is((await worker.fetch(new Request('https://blogroll.example/mentions/awful.example.xml'), env)).status, 404)
   t.is((await worker.fetch(new Request('https://blogroll.example/mentions/for?url=https%3A%2F%2Fblog.awful.example%2Fp'), env)).status, 404)
-  t.is((await worker.fetch(new Request('https://blogroll.example/check?domain=awful.example'), env)).status, 404)
+  t.is((await worker.fetch(new Request('https://blogroll.example/check?domain=awful.example', { headers: { 'x-toilet-paper': 'over' } }), env)).status, 404)
   t.deepEqual(rows(db, 'SELECT * FROM blogs'), [])
 })
 

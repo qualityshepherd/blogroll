@@ -20,7 +20,9 @@
     "pretty": "npx standard --fix",
     "test:e2e": "NODE_OPTIONS=--disable-warning=ExperimentalWarning node --test --test-concurrency=1 --test-reporter spec test/e2e/*.test.js",
     "test:all": "npm test && npm run test:e2e",
-    "chalk": "npx wrangler secret put CHALK_HIT_SECRET"
+    "chalk": "npx wrangler secret put CHALK_HIT_SECRET",
+    "checks": "node scripts/report.js checks",
+    "rolls": "node scripts/report.js rolls"
   },
   "devDependencies": {
     "puppeteer": "^25.8.0"
