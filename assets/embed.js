@@ -15,6 +15,9 @@
 //
 //   <script src="/embed.js" data-api="https://blogroll.example.com" defer></script>
 //
+// A /mentions page? Add data-all to list every mention of your site, each with
+// the page it linked.
+//
 // No cookies, no tracking, unstyled: it wears your blog's css. Hooks are
 // .blogroll-mentions, .blogroll-mentions-heading, .blogroll-mentions-list
 (() => {
@@ -48,7 +51,10 @@
       a.rel = 'noopener'
       li.appendChild(a)
       const via = m.via && m.via.length ? ' via ' + m.via.join(', ') : ''
-      li.appendChild(document.createTextNode(' · ' + m.from_domain + via))
+      // on a /mentions page, say which of your pages it linked
+      let on = ''
+      if (m.to_url) { try { on = ' on ' + new URL(m.to_url).pathname } catch {} }
+      li.appendChild(document.createTextNode(' · ' + m.from_domain + via + on))
       list.appendChild(li)
     }
     if (!list.children.length) return null
@@ -56,9 +62,7 @@
     return box
   }
 
-  const render = (pageUrl, place) => {
-    const req = new URL(api)
-    req.searchParams.set('url', pageUrl)
+  const show = (req, place) => {
     fetch(req)
       .then(res => (res.ok ? res.json() : null))
       .then(mentions => {
@@ -67,6 +71,12 @@
         if (box) place(box)
       })
       .catch(() => {})
+  }
+
+  const render = (pageUrl, place) => {
+    const req = new URL(api)
+    req.searchParams.set('url', pageUrl)
+    show(req, place)
   }
 
   window.blogrollMentions = (el, url) => {
@@ -79,12 +89,22 @@
 
   if (script.hasAttribute('data-manual')) return
 
-  // canonical beats location: it's the url people actually linked
-  const canonical = document.querySelector('link[rel="canonical"]')
-  render((canonical && canonical.href) || (location.origin + location.pathname), box => {
+  const after = box => {
     // checked here, not at the top: two deferred copies both start before
     // either fetch lands
     if (document.querySelector('.blogroll-mentions')) return
     script.insertAdjacentElement('afterend', box)
-  })
+  }
+
+  // data-all: every mention of this site, for a /mentions page. data-domain
+  // if the page lives somewhere other than the blog
+  if (script.hasAttribute('data-all')) {
+    const domain = script.dataset.domain || location.host.replace(/^www\./, '')
+    show(new URL(`/mentions/${domain}.json`, script.dataset.api || script.src), after)
+    return
+  }
+
+  // canonical beats location: it's the url people actually linked
+  const canonical = document.querySelector('link[rel="canonical"]')
+  render((canonical && canonical.href) || (location.origin + location.pathname), after)
 })()

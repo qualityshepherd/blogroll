@@ -111,3 +111,20 @@ test('e2e: embed: two copies of the tag still make one list', async t => {
     t.is(await t.count('.blogroll-mentions'), 1)
   } finally { await s.close() }
 })
+
+test('e2e: embed: data-all lists every mention of the site, and which page each one linked', async t => {
+  const s = await serve({
+    '/mentions': port => '<!doctype html><html><body><main><h1>Mentions</h1>' +
+      `<script src="http://blogroll.localhost:${port}/embed.js" data-all defer></script></main></body></html>`
+  })
+  try {
+    s.mention('bob', s.at('bob', '/posts/hi'), 'Hi Alice', '/posts/1')
+    s.mention('carol', s.at('carol', '/posts/yo'), 'Yo', '/posts/2')
+    await t.goto(s.at('alice', '/mentions'))
+    await t.waitFor('.blogroll-mentions li')
+    const items = await t.eval(() => [...document.querySelectorAll('.blogroll-mentions li')].map(li => li.textContent))
+    t.is(items.length, 2)
+    t.ok(items.some(i => i.startsWith('Hi Alice') && i.endsWith('on /posts/1')))
+    t.ok(items.some(i => i.startsWith('Yo') && i.includes('via bob') && i.endsWith('on /posts/2')))
+  } finally { await s.close() }
+})

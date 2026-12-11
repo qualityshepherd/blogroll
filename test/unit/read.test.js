@@ -314,3 +314,40 @@ test('circle opml: a roll with no names falls back to the domain', async t => {
     t.deepEqual(parseBlogroll(await res.text()).map(e => e.title), [web.domain('bob')])
   } finally { await web.close() }
 })
+
+// every mention of a blog, for a /mentions page
+
+test('all: every mention of the blog, newest first, with which page it linked', async t => {
+  const { web, get } = await setup()
+  try {
+    const res = await get(`/mentions/${web.domain('alice')}.json`)
+    t.is(res.status, 200)
+    t.is(res.headers.get('access-control-allow-origin'), '*')
+    const all = await res.json()
+    t.is(all.length, 3)
+    t.deepEqual(Object.keys(all[0]).sort(), ['from_date', 'from_domain', 'from_post', 'from_title', 'to_url', 'via'])
+    t.deepEqual(all.map(m => m.to_url).sort(), [`${web.home('alice')}`, `${web.home('alice')}posts/1`, `${web.home('alice')}posts/1/`].sort())
+  } finally { await web.close() }
+})
+
+test('all: only the current circle', async t => {
+  const { web, db, get } = await setup()
+  try {
+    web.blogs.bob.roll = []
+    await drain(db, NOW + ROLL_EVERY)
+    const all = await (await get(`/mentions/${web.domain('alice')}.json`)).json()
+    t.deepEqual(all.map(m => m.from_domain), [web.domain('bob')])
+  } finally { await web.close() }
+})
+
+test('all: a blog we do not serve is an empty list, and queues a check', async t => {
+  const db = makeDb()
+  const res = await worker.fetch(new Request('https://blogroll.example/mentions/new.blog.json'), { DB: db })
+  t.deepEqual(await res.json(), [])
+  t.is(rows(db, 'SELECT domain FROM blogs')[0].domain, 'new.blog')
+})
+
+test('all: denied or junk is a 404', async t => {
+  t.is((await worker.fetch(new Request('https://blogroll.example/mentions/a..b.json'), { DB: makeDb() })).status, 404)
+  t.is((await worker.fetch(new Request('https://blogroll.example/mentions/awful.example.json'), deniedEnv(makeDb(), 'awful.example'))).status, 404)
+})

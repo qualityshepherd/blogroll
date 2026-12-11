@@ -123,6 +123,22 @@ export const circleOpml = async (db, rawDomain, { denied } = {}) => {
   return new Response(opml, { headers: { ...headers('text/x-opml; charset=utf-8'), 'Content-Disposition': `attachment; filename="${domain}-circle.opml"` } })
 }
 
+// every mention of a blog, newest first, for a /mentions page. the latest
+// hundred; the feed and the per-post embed cover the rest
+const ALL_LIMIT = 100
+export const allMentions = async (db, rawDomain, { now = Date.now(), denied } = {}) => {
+  const domain = cleanDomain(rawDomain)
+  if (!domain || isDenied(domain, denied)) return new Response('not found', { status: 404 })
+  const json = body => new Response(JSON.stringify(body), { headers: headers('application/json') })
+  const { row, circle } = await circleOf(db, domain, denied)
+  if (!circle) {
+    await wake(db, domain, row, now)
+    return json([])
+  }
+  return json((await mentionsTo(db, domain, circle)).slice(0, ALL_LIMIT)
+    .map(m => pick(m, ['from_domain', 'from_post', 'from_title', 'from_date', 'to_url', 'via'])))
+}
+
 export const pageMentions = async (db, rawUrl, { now = Date.now(), denied } = {}) => {
   const url = webHref(rawUrl)
   const domain = cleanDomain(url && bareHost(url))

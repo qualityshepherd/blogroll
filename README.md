@@ -61,6 +61,7 @@ One exception: some blogs are JavaScript apps, and their post pages are an empty
 - `/check?domain=` the same check, as JSON
 - `/mentions/{domain}.xml` the mentions feed
 - `/mentions/for?url=` one page's mentions, as JSON, for the embed
+- `/mentions/{domain}.json` every mention of a blog (the latest 100), as JSON, for a /mentions page
 - `/circle/{domain}.opml` everyone who can mention you (your roll plus your friends' rolls), for your feed reader
 - `/embed.js` the embed
 
@@ -79,6 +80,14 @@ Rather host the script yourself? Copy it to your site and point it back for the 
 ```
 
 Single page app? Add `data-manual` and call `window.blogrollMentions(postElement)` after you render a post.
+
+Want one /mentions page instead of a list under every post? Add `data-all`, and it lists every mention of your site, each with the page it linked:
+
+```html
+<script src="https://blogroll.brine.dev/embed.js" data-all defer></script>
+```
+
+Rather have no JavaScript at all? Your mentions feed is plain RSS: a static site can pull `/mentions/yourdomain.xml` at build time and render the page itself.
 
 ## Privacy
 

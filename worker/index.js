@@ -2,7 +2,7 @@ import { runQueue } from './queue.js'
 import { limitsFor } from './plan.js'
 import { alertToSend, crashAlertToSend } from './alert.js'
 import { runLog } from './log.js'
-import { mentionFeed, pageMentions, circleOpml, cleanDomain } from './read.js'
+import { mentionFeed, pageMentions, allMentions, circleOpml, cleanDomain } from './read.js'
 import { checkDomain } from './check.js'
 import { bareHost } from './utils.js'
 import { trackHit } from './hit.js'
@@ -41,6 +41,8 @@ const route = (req, env, ctx) => {
   // the page sends this header; a bot pegging /check directly doesn't know to
   if (url.pathname === '/check' && req.headers.get('x-toilet-paper') !== 'over') return new Response('the roll goes over', { status: 418 })
   if (url.pathname === '/check') return check(env, url.searchParams.get('domain'))
+  const all = url.pathname.match(/^\/mentions\/(.+)\.json$/)
+  if (all) return cached(req, ctx, () => loadDenied(env).then(denied => allMentions(env.DB, decodeURIComponent(all[1]), { denied })))
   const circle = url.pathname.match(/^\/circle\/(.+)\.opml$/)
   if (circle) return cached(req, ctx, () => loadDenied(env).then(denied => circleOpml(env.DB, decodeURIComponent(circle[1]), { denied })))
   const feed = url.pathname.match(/^\/mentions\/(.+)\.xml$/)
