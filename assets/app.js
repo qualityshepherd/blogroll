@@ -96,8 +96,13 @@
     el('a', { href: e.home, target: '_blank', rel: 'noopener' }, e.domain))
 
   // everyone who can mention you, as opml for a feed reader
-  const circleLink = r => el('p', { class: 'opml' },
-    el('a', { class: 'circle-opml', href: `/circle/${r.domain}.opml`, title: 'everyone who can mention you, for your feed reader' }, 'OPML'))
+  // an arrow into a tray, outline like the copy icon
+  const DOWNLOAD_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>'
+  const circleLink = r => {
+    const a = el('a', { class: 'circle-opml', href: `/circle/${r.domain}.opml`, title: 'everyone who can mention you, for your feed reader' })
+    a.innerHTML = `${DOWNLOAD_ICON} OPML`
+    return el('p', { class: 'opml' }, a)
+  }
 
   const found = r => el('div', { class: 'roll-found' },
     el('p', {},
