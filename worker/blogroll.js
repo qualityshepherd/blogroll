@@ -102,7 +102,25 @@ const readRoll = text => {
   return { roll, error: page ? NOT_A_ROLL : null }
 }
 
+// the site's root, when url is somewhere below it
+const rootOf = url => {
+  try {
+    const u = new URL(url)
+    return u.pathname === '/' && !u.search ? null : `${u.origin}/`
+  } catch { return null }
+}
+
+// rolls often put the feed or a post in htmlUrl. if that page has no tag,
+// or won't load, the site's root gets one look before giving up
 export const loadRoll = async (url, opts = {}) => {
+  const first = await rollAt(url, opts)
+  const root = !first.link && rootOf(url)
+  if (!root || opts.meter?.refused) return first
+  const second = await rollAt(root, opts)
+  return second.link ? second : first
+}
+
+const rollAt = async (url, opts) => {
   const { home, page } = await fetchHome(url, opts)
   if (!page.ok) return { home, link: null, roll: [], error: `homepage: ${page.error}` }
 

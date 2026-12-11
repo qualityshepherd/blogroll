@@ -306,3 +306,32 @@ test('parseBlogroll: html in a title is stripped', t => {
   const roll = parseBlogroll(opml('<outline text="&lt;span&gt;Songs&lt;/span&gt; of the Network" xmlUrl="https://songs.example/feed.rss" htmlUrl="https://songs.example/"/>'))
   t.is(roll[0].title, 'Songs of the Network')
 })
+
+// rolls often put the feed (or a post) in htmlUrl: the tag is on the site root
+
+test('loadRoll: a listed home that is really the feed falls back to the site root', async t => {
+  const web = await makeWeb({ alice: { roll: ['bob'] }, bob: {} })
+  try {
+    const r = await loadRoll(web.feed('alice'))
+    t.is(r.link, `${web.home('alice')}blogroll.opml`)
+    t.is(r.home, web.home('alice'))
+    t.deepEqual(r.roll.map(e => e.domain), [web.domain('bob')])
+  } finally { await web.close() }
+})
+
+test('loadRoll: no tag at the listed page or the root is just no tag', async t => {
+  const web = await makeWeb({ bob: { posts: [{ slug: 'p' }] } })
+  try {
+    const r = await loadRoll(web.post('bob', 'p'))
+    t.deepEqual([r.link, r.error], [null, null])
+    t.is(web.hits.length, 2)
+  } finally { await web.close() }
+})
+
+test('loadRoll: a home that is already the root costs one fetch', async t => {
+  const web = await makeWeb({ bob: {} })
+  try {
+    await loadRoll(web.home('bob'))
+    t.is(web.hits.length, 1)
+  } finally { await web.close() }
+})

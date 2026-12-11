@@ -449,3 +449,15 @@ test('queue: a friend who stopped posting a year ago is marked dormant', async t
     t.is(row.feed_last_post.slice(0, 10), new Date(NOW - 400 * 86400000).toISOString().slice(0, 10))
   } finally { await web.close() }
 })
+
+test('queue: a friend listed by their feed url still brings their friends in', async t => {
+  const blogs = pals()
+  const { web, db } = await setup(blogs)
+  try {
+    // alice's roll points htmlUrl at bob's feed instead of his homepage
+    const roll = `<opml version="2.0"><body><outline text="bob" xmlUrl="${web.feed('bob')}" htmlUrl="${web.feed('bob')}"/></body></opml>`
+    web.blogs.alice.rollLink = `data:text/x-opml,${encodeURIComponent(roll)}`
+    await drain(db)
+    t.ok(from(db).includes(web.domain('carol')))
+  } finally { await web.close() }
+})

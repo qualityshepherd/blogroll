@@ -14,11 +14,11 @@
   "scripts": {
     "deploy": "npx wrangler deploy",
     "db:migrate:remote": "npx wrangler d1 migrations apply blogroll --remote",
-    "test": "node --test --test-reporter spec test/unit/*.test.js && npx standard .",
-    "test:unit": "node --test --test-reporter spec test/unit/*.test.js",
+    "test": "NODE_OPTIONS=--disable-warning=ExperimentalWarning node --test --test-reporter spec test/unit/*.test.js && npx standard .",
+    "test:unit": "NODE_OPTIONS=--disable-warning=ExperimentalWarning node --test --test-reporter spec test/unit/*.test.js",
     "purge": "curl -X POST \"https://api.cloudflare.com/client/v4/zones/$BRINE_TOKEN/purge_cache\" -H \"Authorization: Bearer $BEARER\" -H \"Content-Type: application/json\" --data",
     "pretty": "npx standard --fix",
-    "test:e2e": "node --test --test-concurrency=1 --test-reporter spec test/e2e/*.test.js",
+    "test:e2e": "NODE_OPTIONS=--disable-warning=ExperimentalWarning node --test --test-concurrency=1 --test-reporter spec test/e2e/*.test.js",
     "test:all": "npm test && npm run test:e2e",
     "chalk": "npx wrangler secret put CHALK_HIT_SECRET"
   },
