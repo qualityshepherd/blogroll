@@ -40,7 +40,8 @@ const fetchFeed = async (url, opts) => {
   const f = await fetchText(feed, opts)
   if (!f.ok) return failed(feed, f, f.error, r.moved)
   if (!looksLikeFeed(f.text)) return failed(feed, f, 'not a feed', r.moved || f.moved)
-  return { url: f.url, text: f.text, error: null, code: f.status, moved: r.moved || f.moved || null }
+  // found: the feed came from a page's link, worth remembering
+  return { url: f.url, text: f.text, error: null, code: f.status, moved: r.moved || f.moved || null, found: true }
 }
 
 // the posts, for the cron

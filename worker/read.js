@@ -122,7 +122,18 @@ const opmlFor = async (db, rawDomain, denied, what, pick) => {
   if (!domain || isDenied(domain, denied)) return new Response('not found', { status: 404 })
   const { members } = await circleOf(db, domain, denied)
   if (!members) return new Response('not found', { status: 404 })
-  return opml(domain, pick(members), what)
+  const picked = pick(members)
+  // a roll that listed a home page gets the feed the cron found there
+  const found = new Map()
+  if (picked.length) {
+    const { results } = await db.prepare(`SELECT domain, feed_url, feed_from FROM blogs WHERE feed_url IS NOT NULL AND domain IN (${picked.map(() => '?').join(',')})`)
+      .bind(...picked.map(m => m.domain)).all()
+    for (const r of results) found.set(r.domain, r)
+  }
+  return opml(domain, picked.map(m => {
+    const f = found.get(m.domain)
+    return f && f.feed_from === m.url ? { ...m, url: f.feed_url } : m
+  }), what)
 }
 
 // your whole circle, your roll then your friends' rolls, as opml for a feed

@@ -172,12 +172,23 @@ export const runQueue = async (realDb, { now = Date.now(), budget = 45, queries 
 
   for (const f of due) {
     if (out(feedQueries(f))) return done()
-    const feed = await loadFeed(f.url, opts)
+    const blog = blogs.get(f.domain)
+    // a feed found from this entry's page before: go straight to it. if it
+    // stopped working, look for it again
+    const remembered = blog.feed_url && blog.feed_from === f.url
+    let feed = await loadFeed(remembered ? blog.feed_url : f.url, opts)
     if (meter.refused) return done()
+    if (remembered && feed.error) {
+      feed = await loadFeed(f.url, opts)
+      if (meter.refused) return done()
+    } else if (remembered && blog.feed_status === 'moved') {
+      // skipping the page skips its redirect; it still moved
+      feed.moved = blog.feed_code
+    }
+    const feedUrl = !feed.error && (feed.found || remembered) ? feed.url : null
 
     const verified = []
     let finished = true
-    const blog = blogs.get(f.domain)
     const seen = new Set(blog.seen || [])
     if (feed.error) {
       stats.errors.push({ domain: f.domain, error: `feed: ${feed.error}` })
@@ -234,9 +245,9 @@ export const runQueue = async (realDb, { now = Date.now(), budget = 45, queries 
 
     stats.feeds++
     const { status, error, code, lastPost } = feedStatus(feed, now)
-    Object.assign(blog, { feed_status: status, feed_error: error, feed_code: code ?? 0, feed_last_post: lastPost, feed_checked: now, feed_due: now + FEED_EVERY })
-    await db.prepare('UPDATE blogs SET feed_status = ?, feed_error = ?, feed_code = ?, feed_last_post = ?, seen = ?, feed_checked = ?, feed_due = ? WHERE domain = ?')
-      .bind(status, error, code ?? 0, lastPost, JSON.stringify(seenList), now, now + FEED_EVERY, f.domain).run()
+    Object.assign(blog, { feed_status: status, feed_error: error, feed_code: code ?? 0, feed_last_post: lastPost, feed_checked: now, feed_due: now + FEED_EVERY, feed_url: feedUrl, feed_from: f.url })
+    await db.prepare('UPDATE blogs SET feed_status = ?, feed_error = ?, feed_code = ?, feed_last_post = ?, seen = ?, feed_checked = ?, feed_due = ?, feed_url = ?, feed_from = ? WHERE domain = ?')
+      .bind(status, error, code ?? 0, lastPost, JSON.stringify(seenList), now, now + FEED_EVERY, feedUrl, f.url, f.domain).run()
   }
 
   stats.idle = true

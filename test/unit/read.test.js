@@ -297,6 +297,17 @@ test('roll opml: just your roll, no friends\' picks', async t => {
   } finally { await web.close() }
 })
 
+// a roll listing home pages hands the reader the feeds the cron found, not
+// the pages: not every reader looks a feed up
+test('roll opml: the feeds found for home pages, not the pages', async t => {
+  const blogs = pals()
+  blogs.alice.rollFormat = 'text'
+  const { web, get } = await setup(blogs)
+  try {
+    t.deepEqual(parseBlogroll(await (await get(`/roll/${web.domain('alice')}.opml`)).text()).map(e => e.url), [web.feed('bob')])
+  } finally { await web.close() }
+})
+
 test('roll opml: no roll, no file', async t => {
   t.is((await worker.fetch(new Request('https://blogroll.example/roll/nobody.example.opml'), { DB: makeDb() })).status, 404)
 })

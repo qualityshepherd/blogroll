@@ -495,3 +495,50 @@ test('queueState: blogs that dropped out of every circle are not counted', async
     t.deepEqual([s.feeds, s.feedsDue], [0, 0])
   } finally { await web.close() }
 })
+
+// a roll that lists home pages costs a fetch to find each feed. the feed it
+// found is kept, so after the first read a feed is one fetch, not two
+
+const textPals = () => {
+  const b = pals()
+  b.bob.rollFormat = 'text'
+  return b
+}
+const homeHits = (web, name) => web.hitsFor(name).filter(h => h.endsWith('/')).length
+
+test('queue: a feed found from a home page is remembered, so the home page isn\'t fetched again', async t => {
+  const { web, db } = await setup(textPals())
+  try {
+    await drain(db)
+    t.is(homeHits(web, 'carol'), 1)
+    t.is(rows(db, 'SELECT feed_url FROM blogs WHERE domain = ?', web.domain('carol'))[0].feed_url, web.feed('carol'))
+    await drain(db, { now: NOW + FEED_EVERY + HOUR })
+    t.is(homeHits(web, 'carol'), 1)
+    t.is(web.hitsFor('carol').filter(h => h.endsWith('/feed.xml')).length, 2)
+  } finally { await web.close() }
+})
+
+test('queue: a remembered feed that stops working is looked for again, then forgotten', async t => {
+  const { web, db } = await setup(textPals())
+  try {
+    await drain(db)
+    web.blogs.carol.status = { '/feed.xml': 410 }
+    await drain(db, { now: NOW + FEED_EVERY + HOUR })
+    t.is(homeHits(web, 'carol'), 2)
+    const carol = rows(db, 'SELECT feed_url, feed_status FROM blogs WHERE domain = ?', web.domain('carol'))[0]
+    t.deepEqual([carol.feed_url, carol.feed_status], [null, 'error'])
+  } finally { await web.close() }
+})
+
+test('queue: a remembered feed keeps saying the roll\'s address moved', async t => {
+  const blogs = textPals()
+  blogs.carol.redirect = { '/old/': ['/', 301] }
+  const { web, db } = await setup(blogs)
+  try {
+    web.blogs.bob.rollLink = `data:,${encodeURIComponent(`${web.home('carol')}old/`)}`
+    await drain(db)
+    t.is(rows(db, 'SELECT feed_status FROM blogs WHERE domain = ?', web.domain('carol'))[0].feed_status, 'moved')
+    await drain(db, { now: NOW + FEED_EVERY + HOUR })
+    t.is(rows(db, 'SELECT feed_status FROM blogs WHERE domain = ?', web.domain('carol'))[0].feed_status, 'moved')
+  } finally { await web.close() }
+})
