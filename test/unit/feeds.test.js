@@ -56,7 +56,7 @@ test('loadFeed: a homepage finds its feed, one extra fetch', async t => {
 test('loadFeed: errors say what broke', async t => {
   const web = await makeWeb({ bob: { status: { '/feed.xml': 500 } }, carol: { status: { '/': 404 } } })
   try {
-    t.deepEqual(await loadFeed(web.feed('bob')), { url: web.feed('bob'), posts: [], error: 'http 500', code: 500, moved: null })
+    t.deepEqual(await loadFeed(web.feed('bob')), { url: web.feed('bob'), posts: [], error: 'http 500', code: 500, moved: null, lastPost: null })
     t.is((await loadFeed(web.home('bob'))).error, 'http 500')
     t.is((await loadFeed(web.home('carol'))).error, 'http 404')
   } finally { await web.close() }
@@ -84,10 +84,29 @@ test('loadFeed: the http code, and whether the address has moved', async t => {
 test('probeFeed: code, moved and a post count, without parsing posts', async t => {
   const web = await makeWeb({ bob: { posts: [{}, {}, {}], redirect: { '/old.xml': ['/feed.xml', 301] } }, carol: {}, dan: { status: { '/feed.xml': 500 } } })
   try {
-    t.deepEqual(await probeFeed(web.feed('bob')), { url: web.feed('bob'), count: 3, error: null, code: 200, moved: null })
+    const { lastPost, ...bob } = await probeFeed(web.feed('bob'))
+    t.deepEqual(bob, { url: web.feed('bob'), count: 3, error: null, code: 200, moved: null })
+    t.ok(lastPost)
     t.deepEqual((await probeFeed(`${web.home('bob')}old.xml`)).moved, 301)
     t.is((await probeFeed(web.home('bob'))).count, 3)
     t.is((await probeFeed(web.feed('carol'))).count, 0)
-    t.deepEqual(await probeFeed(web.feed('dan')), { url: web.feed('dan'), count: 0, error: 'http 500', code: 500, moved: null })
+    t.deepEqual(await probeFeed(web.feed('dan')), { url: web.feed('dan'), count: 0, lastPost: null, error: 'http 500', code: 500, moved: null })
+  } finally { await web.close() }
+})
+
+test('probeFeed: the newest post date, never the feed\'s own last-built date', async t => {
+  const old = new Date(Date.UTC(2024, 2, 5)).toUTCString()
+  const older = new Date(Date.UTC(2023, 0, 1)).toUTCString()
+  const web = await makeWeb({ bob: { posts: [{ date: old }, { date: older }] } })
+  try {
+    const p = await probeFeed(web.feed('bob'))
+    t.is(p.lastPost, '2024-03-05T00:00:00.000Z')
+  } finally { await web.close() }
+})
+
+test('loadFeed: the newest post date too', async t => {
+  const web = await makeWeb({ bob: { posts: [{ date: new Date(Date.UTC(2024, 2, 5)).toUTCString() }] } })
+  try {
+    t.is((await loadFeed(web.feed('bob'))).lastPost, '2024-03-05T00:00:00.000Z')
   } finally { await web.close() }
 })

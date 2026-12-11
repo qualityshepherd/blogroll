@@ -86,11 +86,17 @@
 
   // the dot is the status, its hover the http code, or why there isn't one;
   // the domain links the blog
-  const hover = e => e.code ? String(e.code) : e.status === 'unchecked' ? 'not checked' : 'no answer'
+  const month = iso => new Date(iso).toLocaleString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })
+  const hover = e => e.status === 'dormant'
+    ? `last post ${month(e.lastPost)}`
+    : e.code ? String(e.code) : e.status === 'unchecked' ? 'not checked' : 'no answer'
   const rollItem = e => el('li', {},
     el('span', { class: `status-dot status-${e.status}`, title: hover(e) }),
     ' ',
     el('a', { href: e.home, target: '_blank', rel: 'noopener' }, e.domain))
+
+  const circleLink = r => el('p', {}, el('a', { class: 'circle-opml', href: `/circle/${r.domain}.opml` }, 'Download your circle as OPML'),
+    el('span', { class: 'muted' }, ': everyone who can mention you, for your feed reader'))
 
   const found = r => el('div', { class: 'roll-found' },
     el('p', {},
@@ -108,6 +114,7 @@
     r.roll.length
       ? el('ul', { class: 'roll' }, ...r.roll.map(rollItem))
       : el('p', {}, 'Your blogroll is empty, so nobody can mention you yet.'),
+    circleLink(r),
     howToShow(r.domain)
   )
 
@@ -117,7 +124,12 @@
     const domain = domainOf(raw)
     if (!domain) return show(el('p', { class: 'error' }, 'That doesn\'t look like a domain. Try something like example.com.'))
     history.replaceState(null, '', `?domain=${encodeURIComponent(domain)}`)
-    show(el('p', { class: 'muted' }, `Checking ${domain}: reading your homepage, your blogroll and every feed on it...`))
+    // the roll rolls while it reads; the button waits so a check runs once
+    const button = form.querySelector('button')
+    button.disabled = true
+    show(el('p', { class: 'muted checking' },
+      el('img', { class: 'spinner', src: '/favicon.svg', alt: '' }),
+      ` Checking ${domain}: reading your homepage, your blogroll and every feed on it...`))
     try {
       const res = await fetch(`/check?domain=${encodeURIComponent(domain)}`)
       // a cloudflare error page is a whole html document; the status is enough
@@ -128,6 +140,8 @@
       show(noTag(r))
     } catch (err) {
       show(el('p', { class: 'error' }, `Something broke (${err.message}). Try again in a minute.`))
+    } finally {
+      button.disabled = false
     }
   }
 

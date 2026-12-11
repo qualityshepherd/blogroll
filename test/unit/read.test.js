@@ -3,6 +3,7 @@ import worker from '../../worker/index.js'
 import { register, runQueue, ROLL_EVERY } from '../../worker/queue.js'
 import { LAZY_PER_DAY } from '../../worker/read.js'
 import { parseFeed } from '../../worker/feedParser.js'
+import { parseBlogroll } from '../../worker/blogroll.js'
 import { makeWeb } from '../helpers/web.js'
 import { makeDb, rows } from '../helpers/db.js'
 import { assetsBinding } from '../helpers/app.js'
@@ -265,4 +266,32 @@ test('cache: errors and the check are never cached', async t => {
     }
     t.is(cache.store.size, 0)
   })
+})
+
+// your circle as opml: subscribe to everyone who can mention you
+
+test('circle opml: your roll and your friends\' rolls, ready for a feed reader', async t => {
+  const { web, db } = await setup()
+  try {
+    const res = await worker.fetch(new Request(`https://blogroll.example/circle/${web.domain('alice')}.opml`), { DB: db, DOMAIN_NAME: 'blogroll.example' })
+    t.is(res.status, 200)
+    t.match(res.headers.get('content-type'), /opml|xml/)
+    const roll = parseBlogroll(await res.text())
+    t.deepEqual(roll.map(e => [e.domain, e.url]), [
+      [web.domain('bob'), web.feed('bob')],
+      [web.domain('carol'), web.feed('carol')]
+    ])
+  } finally { await web.close() }
+})
+
+test('circle opml: no circle, no file', async t => {
+  t.is((await worker.fetch(new Request('https://blogroll.example/circle/nobody.example.opml'), { DB: makeDb() })).status, 404)
+})
+
+test('circle opml: denied blogs are left out', async t => {
+  const { web, db } = await setup()
+  try {
+    const res = await worker.fetch(new Request(`https://blogroll.example/circle/${web.domain('alice')}.opml`), deniedEnv(db, web.domain('carol')))
+    t.deepEqual(parseBlogroll(await res.text()).map(e => e.domain), [web.domain('bob')])
+  } finally { await web.close() }
 })

@@ -142,6 +142,8 @@ code { font-family: var(--font-mono); font-size: 0.85rem; color: var(--color-acc
 .status-moved { background: #b89030; }
 .status-error { background: #a04040; }
 .status-empty { background: #444; }
+/* dormant: nothing published in a year */
+.status-dormant { background: #4a6fa5; }
 .status-unchecked { border: 1px solid var(--color-border); }
 
 .mark { font-weight: 700; }
@@ -194,3 +196,10 @@ footer em {
   font-size: 0.9rem;
   color: var(--color-text-muted);
 }
+
+/* a toilet paper roll, rolling */
+.spinner { width: 20px; height: 20px; vertical-align: -4px; animation: roll 1.2s linear infinite; }
+@keyframes roll { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+.btn:disabled { opacity: 0.5; cursor: default; }
+

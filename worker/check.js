@@ -11,18 +11,18 @@ export const CHECK_EVERY = 5 * 60000
 // every check is up to a budget of fetches to other people's sites
 export const CHECKS_PER_DAY = 100
 // bump when a report's shape changes, so a deploy never serves an old one
-const REPORT_VERSION = 3
+const REPORT_VERSION = 6
 
 const state = async (db, key) => (await db.prepare('SELECT value FROM state WHERE key = ?').bind(key).first())?.value
 const setState = (db, key, value) => db.prepare('INSERT INTO state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
   .bind(key, value).run()
 
-const status = feed => feed.error === 'over budget' ? { status: 'unchecked', error: null, code: null } : feedStatus(feed)
+const status = (feed, now) => feed.error === 'over budget' ? { status: 'unchecked', error: null, code: null, lastPost: null } : feedStatus(feed, now)
 
 // what the cron knows about each blog on the roll
 const known = async (db, domains) => {
   if (!domains.length) return new Map()
-  const { results } = await db.prepare(`SELECT domain, feed_status, feed_error, feed_code, feed_checked FROM blogs WHERE domain IN (${domains.map(() => '?').join(',')})`)
+  const { results } = await db.prepare(`SELECT domain, feed_status, feed_error, feed_code, feed_last_post, feed_checked FROM blogs WHERE domain IN (${domains.map(() => '?').join(',')})`)
     .bind(...domains).all()
   return new Map(results.map(r => [r.domain, r]))
 }
@@ -53,8 +53,8 @@ export const checkDomain = async (db, home, { now = Date.now(), budget = 45, dom
     const roll = await mapPool(r.roll, 6, async e => {
       const row = rows.get(e.domain)
       const seen = fresh(row, now)
-        ? { status: row.feed_status, error: row.feed_error, code: row.feed_code || null }
-        : status(await probeFeed(e.url, opts))
+        ? { status: row.feed_status, error: row.feed_error, code: row.feed_code || null, lastPost: row.feed_last_post || null }
+        : status(await probeFeed(e.url, opts), now)
       return { domain: e.domain, home: e.home, url: e.url, title: e.title, ...seen }
     })
     await register(db, r.home, now)

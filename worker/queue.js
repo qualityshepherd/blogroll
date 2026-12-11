@@ -215,10 +215,10 @@ export const runQueue = async (realDb, { now = Date.now(), budget = 45, queries 
     }
 
     stats.feeds++
-    const { status, error, code } = feedStatus(feed)
-    Object.assign(blog, { feed_status: status, feed_error: error, feed_code: code ?? 0, feed_checked: now, feed_due: now + FEED_EVERY })
-    await db.prepare('UPDATE blogs SET feed_status = ?, feed_error = ?, feed_code = ?, seen = ?, feed_checked = ?, feed_due = ? WHERE domain = ?')
-      .bind(status, error, code ?? 0, JSON.stringify(seenList), now, now + FEED_EVERY, f.domain).run()
+    const { status, error, code, lastPost } = feedStatus(feed, now)
+    Object.assign(blog, { feed_status: status, feed_error: error, feed_code: code ?? 0, feed_last_post: lastPost, feed_checked: now, feed_due: now + FEED_EVERY })
+    await db.prepare('UPDATE blogs SET feed_status = ?, feed_error = ?, feed_code = ?, feed_last_post = ?, seen = ?, feed_checked = ?, feed_due = ? WHERE domain = ?')
+      .bind(status, error, code ?? 0, lastPost, JSON.stringify(seenList), now, now + FEED_EVERY, f.domain).run()
   }
 
   stats.idle = true

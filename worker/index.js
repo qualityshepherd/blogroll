@@ -2,7 +2,7 @@ import { runQueue } from './queue.js'
 import { limitsFor } from './plan.js'
 import { alertToSend, crashAlertToSend } from './alert.js'
 import { runLog } from './log.js'
-import { mentionFeed, pageMentions, cleanDomain } from './read.js'
+import { mentionFeed, pageMentions, circleOpml, cleanDomain } from './read.js'
 import { checkDomain } from './check.js'
 import { bareHost } from './utils.js'
 import { trackHit } from './hit.js'
@@ -26,7 +26,8 @@ const check = async (env, raw) => {
   const typed = String(raw || '').trim()
   const domain = cleanDomain(typed.includes('://') ? bareHost(typed) : typed.split('/')[0])
   if (!domain) return new Response('need a domain', { status: 400 })
-  if (isDenied(domain, await loadDenied(env))) return new Response('not found', { status: 404 })
+  const denied = await loadDenied(env)
+  if (isDenied(domain, denied)) return new Response('not found', { status: 404 })
   const report = await checkDomain(env.DB, `https://${domain}/`, { budget: limitsFor(env).fetches, domain: env.DOMAIN_NAME })
   return new Response(JSON.stringify(report), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
 }
@@ -37,6 +38,8 @@ const route = (req, env, ctx) => {
   if (req.method !== 'GET') return new Response('not found', { status: 404 })
   if (url.pathname === '/mentions/for') return cached(req, ctx, () => loadDenied(env).then(denied => pageMentions(env.DB, url.searchParams.get('url'), { denied })))
   if (url.pathname === '/check') return check(env, url.searchParams.get('domain'))
+  const circle = url.pathname.match(/^\/circle\/(.+)\.opml$/)
+  if (circle) return cached(req, ctx, () => loadDenied(env).then(denied => circleOpml(env.DB, decodeURIComponent(circle[1]), { denied })))
   const feed = url.pathname.match(/^\/mentions\/(.+)\.xml$/)
   if (feed) return cached(req, ctx, () => loadDenied(env).then(denied => mentionFeed(env.DB, decodeURIComponent(feed[1]), { site, denied })))
   // the homepage runs the worker first (run_worker_first) only to be counted

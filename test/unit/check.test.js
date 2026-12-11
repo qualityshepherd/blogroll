@@ -237,3 +237,13 @@ test('check: a cron reading from before codes were stored is fetched fresh', asy
     t.is(web.hitsFor('bob').length, 1)
   } finally { await web.close() }
 })
+
+test('check: a blog that went quiet a year ago is dormant, with its last post', async t => {
+  const date = new Date(NOW - 400 * 86400000)
+  const web = await makeWeb({ alice: { roll: ['bob'] }, bob: { posts: [{ text: full, date: date.toUTCString() }] } })
+  try {
+    const r = await check(makeDb(), web, 'alice')
+    t.is(r.roll[0].status, 'dormant')
+    t.is(r.roll[0].lastPost.slice(0, 10), date.toISOString().slice(0, 10))
+  } finally { await web.close() }
+})

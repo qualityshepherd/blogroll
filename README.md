@@ -1,19 +1,30 @@
 # [blogroll](https://blogroll.brine.dev)
 
-**Your blogroll decides who can mention you. One hop, never two. No accounts. No platform.**
+**What if blogrolls were infrastructure?**
 
-Blogrolls already say who we read. Now they also say who can reach us. If a blog on your roll links one of your posts, you see it: under that post, and in a mentions feed you subscribe to like any other. If a blog on *their* roll links you, you see that too. That's it. Nobody else gets in, so there's nothing to moderate.
+Blogroll shows you mentions from your circle. It turns your blogroll (the list of blogs you read) into a **social network without social media**. When a blog on your roll links one of your posts, it shows up under that post and in your own mentions feed.
 
-The idea is written up on brine.dev: [What If Blogrolls Were Infrastructure?](https://brine.dev/posts/what-if-blogrolls-were-infrastructure). This is the working version. Runs on Cloudflare Workers + D1, free tier.
+The blogs *they* read count too. One hop tho, never two. You can't push your way into someone's attention; you have to give them something worth reading.
+
+### Why not let everyone mention?
+
+Because that's [pingbacks](https://en.wikipedia.org/wiki/Pingback), but with spam at *AI speed*. Someone gets on your nerves? Take them off your blogroll and their mentions are gone. Someone outside your circle can still introduce themselves the old way: email you a thoughtful reply.
+
+### Pull, not push
+
+Nobody sends anything. There's no endpoint to ping and nothing to spam. Blogroll just reads public feeds, the same way your feed reader does, and checks every link against the real post before it counts. Communication at blog speed.
+
+The idea is written up on brine.dev: [What If Blogrolls Were Infrastructure?](https://brine.dev/posts/what-if-blogrolls-were-infrastructure). This is the working version, on Cloudflare Workers + D1.
 
 ## How it works
 
-1. **You publish a blogroll.** An OPML file, or a plain text file with one `https://` url per line. Only the first 42 count, in the order you list them. Broken ones still use up a slot, so keep it tidy.
-2. **You point to it** from the `<head>` of your homepage: `<link rel="blogroll" type="text/x-opml" href="/blogroll.opml">`. Matched on `rel` only, so `type="text/xml"` works too. Can't host a file? Put the list right in the tag as a `data:` url. The check page builds one for you.
-3. **The cron reads your circle's feeds.** Your roll and your friends' rolls get re-read once a day. Every feed in your circle gets read every 6 hours. When a post links one of your pages, the cron fetches that post and checks the link is really there before it counts.
-4. **You read your mentions** at `/mentions/yourdomain.xml`, or drop `embed.js` onto your posts and they show up under each one.
+1. **Publish your blogroll:** an OPML file, or a plain text file with one `https://` url per line. Only the first 42 count, in order.
+2. **Point to it** from the `<head>` of your homepage: `<link rel="blogroll" type="text/x-opml" href="/blogroll.opml">`. Can't host a file? The list can go right inside the tag, and the [check page](https://blogroll.brine.dev) builds that tag for you.
+3. **Subscribe to your mentions feed** (`/mentions/yourdomain.xml`), or drop the zero-tracking script onto your posts. New mentions show up within a few hours. Then keep blogging.
 
-That `<link rel="blogroll">` tag is the whole opt-in. Some blogs already have one and don't need to do anything. Remove it and you're out.
+That tag is the whole opt-in. Some blogs already have one and don't need to do anything. Remove it and you're out.
+
+Under the hood: your roll and your friends' rolls get re-read once a day, and every feed in your circle gets read every 6 hours. When a post links one of your pages, the link has to be on the real post page before it counts.
 
 ## The rules
 
@@ -28,7 +39,7 @@ That `<link rel="blogroll">` tag is the whole opt-in. Some blogs already have on
 
 A mention is a fact: on some day, this post linked that page. Once it's verified, it's kept. It never gets re-checked, so a deleted post or an edited-out link doesn't erase it.
 
-What you *see* is different. Your feed and the embed run every mention through your roll as it is right now. Drop a blog and its mentions disappear from your view, but the records stay. Add the blog back and they're back.
+What you *see* is different. Your feed and the embed run every mention through your roll as it is right now. Drop a blog and its mentions disappear from your view (within half an hour, once cached copies expire), but the records stay. Add the blog back and they're back.
 
 A link only gets caught if it's still in the feed when the cron comes around. Mentions from before you joined are mostly gone already, since feeds only keep their last 10 or 20 posts.
 
@@ -50,6 +61,7 @@ One exception: some blogs are JavaScript apps, and their post pages are an empty
 - `/check?domain=` the same check, as JSON
 - `/mentions/{domain}.xml` the mentions feed
 - `/mentions/for?url=` one page's mentions, as JSON, for the embed
+- `/circle/{domain}.opml` everyone who can mention you (your roll plus your friends' rolls), for your feed reader
 - `/embed.js` the embed
 
 ## The embed
@@ -113,6 +125,8 @@ In `wrangler.toml`:
 With the cron every 15 minutes, free does about 4,300 fetches a day. A blog whose circle is 85 feeds costs about 400 of those a day, so free covers around 10 of them, more when circles overlap (a shared feed is read once). Each run does the most overdue work first, so running out of room just makes feeds come around slower. Nothing breaks.
 
 You get a text when feeds fall more than 6 hours behind (time for paid, or a bigger budget), and a text when the cron itself crashes. Each at most once a day.
+
+Every page view with the embed is one Worker request, and the free plan allows 100,000 a day across your whole account. The embed's data is cached for 30 minutes per data center, so busy pages don't hit the database every time, but they still count as requests. A popular blog using the embed is the thing that pushes you to paid.
 
 ## Tests
 

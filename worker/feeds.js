@@ -3,6 +3,18 @@
 import { parseFeed } from './feedParser.js'
 import { fetchText } from './fetch.js'
 import { linkTags, hasRel, webHref } from './html.js'
+import { isoDate } from './utils.js'
+
+const newest = dates => dates.filter(Boolean).sort().at(-1) || null
+
+// post dates only: everything before the first item is the feed's own
+// lastBuildDate/updated, which changes on every rebuild
+const POST_DATE = /<(pubDate|published|updated|dc:date)>([^<]+)<\/\1>/gi
+const scanLastPost = text => {
+  const first = text.search(/<(item|entry)\b/i)
+  if (first < 0) return null
+  return newest([...text.slice(first).matchAll(POST_DATE)].map(m => isoDate(m[2].trim())))
+}
 
 const FEED_TYPE = /^application\/(rss|atom)\+xml$/i
 
@@ -34,12 +46,20 @@ const fetchFeed = async (url, opts) => {
 // the posts, for the cron
 export const loadFeed = async (url, opts = {}) => {
   const { text, ...feed } = await fetchFeed(url, opts)
-  return { ...feed, posts: text ? parseFeed(text, { url: feed.url }) : [] }
+  const posts = text ? parseFeed(text, { url: feed.url }) : []
+  return { ...feed, posts, lastPost: newest(posts.map(p => isoDate(p.date))) }
 }
 
 // just whether it works and how many posts, for the check page. no parsing:
 // a full parse of 40 feeds blows the free plan's cpu per request
 export const probeFeed = async (url, opts = {}) => {
   const { text, ...feed } = await fetchFeed(url, opts)
-  return { url: feed.url, count: text ? (text.match(/<(item|entry)\b/gi) || []).length : 0, error: feed.error, code: feed.code, moved: feed.moved }
+  return {
+    url: feed.url,
+    count: text ? (text.match(/<(item|entry)\b/gi) || []).length : 0,
+    lastPost: text ? scanLastPost(text) : null,
+    error: feed.error,
+    code: feed.code,
+    moved: feed.moved
+  }
 }

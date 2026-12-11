@@ -437,3 +437,15 @@ test('queue: a denied owner is skipped entirely', async t => {
     t.deepEqual(web.hits, [])
   } finally { await web.close() }
 })
+
+test('queue: a friend who stopped posting a year ago is marked dormant', async t => {
+  const blogs = pals()
+  blogs.bob.posts = [{ text: FULL, date: new Date(NOW - 400 * 86400000).toUTCString() }]
+  const { web, db } = await setup(blogs)
+  try {
+    await drain(db)
+    const row = rows(db, 'SELECT feed_status, feed_last_post FROM blogs WHERE domain = ?', web.domain('bob'))[0]
+    t.is(row.feed_status, 'dormant')
+    t.is(row.feed_last_post.slice(0, 10), new Date(NOW - 400 * 86400000).toISOString().slice(0, 10))
+  } finally { await web.close() }
+})

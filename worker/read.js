@@ -35,7 +35,9 @@ const circleOf = async (db, domain, denied) => {
       .bind(...friends).all()
     for (const r of results) rolls.set(r.domain, allowed(JSON.parse(r.roll || '[]')))
   }
-  return { row, circle: new Map(circleFor(domain, rolls).map(m => [m.domain, m.via])) }
+  const members = circleFor(domain, rolls)
+  const homes = new Map([...rolls.values()].flat().map(e => [e.domain, e.home]).reverse())
+  return { row, circle: new Map(members.map(m => [m.domain, m.via])), members: members.map(m => ({ ...m, home: homes.get(m.domain) })) }
 }
 
 // someone wants mentions for a blog we're not serving: check it soon. a blog
@@ -101,6 +103,19 @@ export const mentionFeed = async (db, rawDomain, { site, now = Date.now(), denie
   }
   const items = (await mentionsTo(db, domain, circle)).slice(0, FEED_ITEMS).map(item)
   return new Response(rss(domain, site, items), { headers: headers('application/rss+xml; charset=utf-8') })
+}
+
+// your whole circle, your roll then your friends' rolls, as opml for a feed
+// reader: subscribe to everyone who can mention you
+export const circleOpml = async (db, rawDomain, { denied } = {}) => {
+  const domain = cleanDomain(rawDomain)
+  if (!domain || isDenied(domain, denied)) return new Response('not found', { status: 404 })
+  const { members } = await circleOf(db, domain, denied)
+  if (!members) return new Response('not found', { status: 404 })
+  const outlines = members.map(m =>
+    `<outline type="rss" text="${xmlAttr(m.domain)}" xmlUrl="${xmlAttr(m.url)}"${m.home ? ` htmlUrl="${xmlAttr(m.home)}"` : ''}/>`).join('')
+  const opml = `<?xml version="1.0" encoding="UTF-8"?><opml version="2.0"><head><title>${xmlAttr(domain)}'s circle</title></head><body>${outlines}</body></opml>`
+  return new Response(opml, { headers: { ...headers('text/x-opml; charset=utf-8'), 'Content-Disposition': `attachment; filename="${domain}-circle.opml"` } })
 }
 
 export const pageMentions = async (db, rawUrl, { now = Date.now(), denied } = {}) => {
