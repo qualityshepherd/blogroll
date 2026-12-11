@@ -295,3 +295,22 @@ test('circle opml: denied blogs are left out', async t => {
     t.deepEqual(parseBlogroll(await res.text()).map(e => e.domain), [web.domain('bob')])
   } finally { await web.close() }
 })
+
+test('circle opml: blogs go by their names, a feed reader shows them', async t => {
+  const { web, db } = await setup()
+  try {
+    const res = await worker.fetch(new Request(`https://blogroll.example/circle/${web.domain('alice')}.opml`), { DB: db })
+    t.deepEqual(parseBlogroll(await res.text()).map(e => e.title), ['bob', 'carol'])
+  } finally { await web.close() }
+})
+
+test('circle opml: a roll with no names falls back to the domain', async t => {
+  const web = await makeWeb({ alice: { roll: ['bob'], rollFormat: 'text' }, bob: {} })
+  const db = makeDb()
+  try {
+    await register(db, web.home('alice'), NOW)
+    await drain(db)
+    const res = await worker.fetch(new Request(`https://blogroll.example/circle/${web.domain('alice')}.opml`), { DB: db })
+    t.deepEqual(parseBlogroll(await res.text()).map(e => e.title), [web.domain('bob')])
+  } finally { await web.close() }
+})

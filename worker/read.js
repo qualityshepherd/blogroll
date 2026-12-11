@@ -36,8 +36,13 @@ const circleOf = async (db, domain, denied) => {
     for (const r of results) rolls.set(r.domain, allowed(JSON.parse(r.roll || '[]')))
   }
   const members = circleFor(domain, rolls)
-  const homes = new Map([...rolls.values()].flat().map(e => [e.domain, e.home]).reverse())
-  return { row, circle: new Map(members.map(m => [m.domain, m.via])), members: members.map(m => ({ ...m, home: homes.get(m.domain) })) }
+  // the first roll to list a blog names it and says where it lives
+  const listed = new Map([...rolls.values()].flat().map(e => [e.domain, e]).reverse())
+  return {
+    row,
+    circle: new Map(members.map(m => [m.domain, m.via])),
+    members: members.map(m => ({ ...m, home: listed.get(m.domain)?.home, title: listed.get(m.domain)?.title }))
+  }
 }
 
 // someone wants mentions for a blog we're not serving: check it soon. a blog
@@ -113,7 +118,7 @@ export const circleOpml = async (db, rawDomain, { denied } = {}) => {
   const { members } = await circleOf(db, domain, denied)
   if (!members) return new Response('not found', { status: 404 })
   const outlines = members.map(m =>
-    `<outline type="rss" text="${xmlAttr(m.domain)}" xmlUrl="${xmlAttr(m.url)}"${m.home ? ` htmlUrl="${xmlAttr(m.home)}"` : ''}/>`).join('')
+    `<outline type="rss" text="${xmlAttr(m.title || m.domain)}" xmlUrl="${xmlAttr(m.url)}"${m.home ? ` htmlUrl="${xmlAttr(m.home)}"` : ''}/>`).join('')
   const opml = `<?xml version="1.0" encoding="UTF-8"?><opml version="2.0"><head><title>${xmlAttr(domain)}'s circle</title></head><body>${outlines}</body></opml>`
   return new Response(opml, { headers: { ...headers('text/x-opml; charset=utf-8'), 'Content-Disposition': `attachment; filename="${domain}-circle.opml"` } })
 }
