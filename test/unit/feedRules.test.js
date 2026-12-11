@@ -404,7 +404,7 @@ test('extractFirstImage: resolves relative src against the post url', t => {
 // author line: rss <author> is "email (Name)", and some feeds repeat their title
 
 test('authorName: takes the name out of "email (Name)"', t => {
-  t.is(authorName('hello@manuelmoreale.com (Manuel Moreale)'), 'Manuel Moreale')
+  t.is(authorName('hello@ada.example (Ada Byrne)'), 'Ada Byrne')
   t.is(authorName('noreply@blogger.com (Daily Medieval)'), 'Daily Medieval')
 })
 
@@ -428,8 +428,8 @@ test('sourceLabel: same name twice shows once, ignoring case', t => {
 })
 
 test('sourceLabel: email author never reaches the page', t => {
-  const label = sourceLabel('hello@manuelmoreale.com (Manuel Moreale)', 'Manuel Moreale — Everything Feed')
-  t.is(label, 'Manuel Moreale · Manuel Moreale — Everything Feed')
+  const label = sourceLabel('hello@ada.example (Ada Byrne)', 'Ada Byrne — Everything Feed')
+  t.is(label, 'Ada Byrne · Ada Byrne — Everything Feed')
   t.falsy(sourceLabel('x@y.com', 'Feed').includes('@'))
 })
 

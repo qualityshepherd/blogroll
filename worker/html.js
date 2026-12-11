@@ -3,7 +3,7 @@ import { decodeEntities } from './feedParser.js'
 
 // quoted attribute values may hold a >
 export const tagRe = name => new RegExp(`<${name}\\b(?:[^>"']|"[^"]*"|'[^']*')*>`, 'gi')
-// unquoted too: coryd.dev writes rel=blogroll href=/blogroll.opml
+// unquoted too: minified sites write rel=blogroll href=/blogroll.opml
 const ATTR_RE = /([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g
 
 export const attrs = tag => Object.fromEntries(

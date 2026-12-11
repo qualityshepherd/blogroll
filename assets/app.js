@@ -95,8 +95,9 @@
     ' ',
     el('a', { href: e.home, target: '_blank', rel: 'noopener' }, e.domain))
 
-  const circleLink = r => el('p', {}, el('a', { class: 'circle-opml', href: `/circle/${r.domain}.opml` }, 'Download your circle as OPML'),
-    el('span', { class: 'muted' }, ': everyone who can mention you, for your feed reader'))
+  // everyone who can mention you, as opml for a feed reader
+  const circleLink = r => el('p', { class: 'opml' },
+    el('a', { class: 'circle-opml', href: `/circle/${r.domain}.opml`, title: 'everyone who can mention you, for your feed reader' }, 'OPML'))
 
   const found = r => el('div', { class: 'roll-found' },
     el('p', {},

@@ -5,7 +5,7 @@ import { tagRe, attrs, linkTags, hasRel, webHref } from './html.js'
 import { fetchText } from './fetch.js'
 
 export const MAX_ENTRIES = 42
-// 42 blogs of opml is ~10KB. rknight's, wrapped in his whole layout, is 32KB
+// 42 blogs of opml is ~10KB. one wrapped in a site's whole layout was 32KB
 export const MAX_ROLL_BYTES = 256 * 1024
 
 const OUTLINE_RE = tagRe('outline')
@@ -93,7 +93,7 @@ const fetchHome = async (home, opts) => {
 }
 
 // a roll that reads as nothing from what's plainly a web page is a tag
-// pointed at a blogroll page instead of a file. rknight's opml-in-a-layout
+// pointed at a blogroll page instead of a file. an opml-in-a-layout
 // still reads, because it has outlines
 const NOT_A_ROLL = 'that link is a web page, not OPML or a list of urls'
 const readRoll = text => {

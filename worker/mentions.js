@@ -27,7 +27,7 @@ export const mentionCandidates = (fromDomain, posts, target, feedUrl) => {
 }
 
 // a js app's post page before the js runs: next to no words, but scripts.
-// alvinashcraft.com (blazor) is 63 characters of "Loading…". a tiny page
+// a blazor blog's post page is about 60 characters of "Loading…". a tiny page
 // with no js is just a tiny page
 const SHELL_MAX_CHARS = 200
 export const isAppShell = html => {

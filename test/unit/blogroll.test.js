@@ -3,38 +3,35 @@ import { readFileSync } from 'node:fs'
 import { parseBlogroll, findBlogrollLink, decodeDataUrl, loadRoll, MAX_ENTRIES } from '../../worker/blogroll.js'
 import { makeWeb } from '../helpers/web.js'
 
-// real blogrolls, fetched once from sites with <link rel="blogroll">
+// made-up blogrolls with the quirks real ones have: folders, page layouts, 58 entries
 const fixture = name => readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8')
 
 const opml = outlines => `<?xml version="1.0"?><opml version="2.0"><body>${outlines}</body></opml>`
 const outline = (n, host = `blog${n}.com`) =>
   `<outline text="Blog ${n}" type="rss" xmlUrl="https://${host}/feed.xml" htmlUrl="https://${host}"/>`
 
-test('parseBlogroll: coryd.dev, folder outlines are not blogs', t => {
-  const roll = parseBlogroll(fixture('coryd.opml'))
+test('parseBlogroll: a folder outline is not a blog', t => {
+  const roll = parseBlogroll(fixture('folder.opml'))
   t.is(roll.length, 29)
-  t.deepEqual(roll[0], { url: 'https://notes.neatnik.net/rss.xml', home: 'https://notes.neatnik.net', domain: 'notes.neatnik.net', title: 'Adam Newbold' })
-  t.is(roll[28].domain, 'zachleat.com')
+  t.deepEqual(roll[0], { url: 'https://notes.basil.example/rss.xml', home: 'https://notes.basil.example', domain: 'notes.basil.example', title: 'Basil Notes' })
+  t.is(roll[28].domain, 'dot.example')
 })
 
-test('parseBlogroll: rknight.me serves opml inside an html layout, still parses', t => {
-  const roll = parseBlogroll(fixture('rknight.opml'))
+test('parseBlogroll: opml served inside a whole page layout still parses', t => {
+  const roll = parseBlogroll(fixture('layout.opml'))
   t.is(roll.length, 17)
-  t.deepEqual(roll[0], { url: 'https://feedpress.me/coryd', home: 'https://coryd.dev', domain: 'coryd.dev', title: 'Cory Dransfeldt' })
-  t.is(roll[10].domain, 'iwader.co.uk')
+  t.deepEqual(roll[0], { url: 'https://feeds.feedhost.example/cyril', home: 'https://cyril.example', domain: 'cyril.example', title: 'Cyril Dawes' })
+  t.is(roll[10].domain, 'milo.example')
 })
 
-// found by scanning discover's 172 blogs for the tag, 2026-12-10
-
-test('parseBlogroll: shellsharks.com lists 58, the first 42 count', t => {
-  const roll = parseBlogroll(fixture('shellsharks.opml'))
+test('parseBlogroll: 58 blogs, the first 42 count', t => {
+  const roll = parseBlogroll(fixture('big.opml'))
   t.is(roll.length, 42)
-  t.ok(roll.some(e => e.domain === 'coryd.dev'))
+  t.is(roll[41].domain, 'rex.example')
 })
 
-test('parseBlogroll: ethanmarcotte.com and aethermug.com', t => {
-  t.is(parseBlogroll(fixture('ethanmarcotte.opml')).length, 35)
-  t.is(parseBlogroll(fixture('aethermug.opml')).length, 8)
+test('parseBlogroll: an ordinary small roll', t => {
+  t.is(parseBlogroll(fixture('small.opml')).length, 8)
 })
 
 test('parseBlogroll: document order is kept', t => {
@@ -92,20 +89,20 @@ test('parseBlogroll: an html page with no outlines is an empty roll', t => {
 
 // findBlogrollLink: the <link rel="blogroll"> on a homepage, as a url
 
-test('findBlogrollLink: coryd.dev, unquoted attributes and a relative href', t => {
-  t.is(findBlogrollLink(fixture('coryd.dev.head.html'), 'https://coryd.dev/'), 'https://coryd.dev/blogroll.opml')
+test('findBlogrollLink: unquoted attributes and a relative href', t => {
+  t.is(findBlogrollLink(fixture('unquoted.head.html'), 'https://ada.example/'), 'https://ada.example/blogroll.opml')
 })
 
-test('findBlogrollLink: rknight.me, type is text/xml and that is fine', t => {
-  t.is(findBlogrollLink(fixture('rknight.me.head.html'), 'https://rknight.me/'), 'https://rknight.me/blog/roll/opml.xml')
+test('findBlogrollLink: type is text/xml and the title comes after, that is fine', t => {
+  t.is(findBlogrollLink(fixture('titled.head.html'), 'https://dorian.example/'), 'https://dorian.example/blog/roll/opml.xml')
 })
 
-test('findBlogrollLink: aethermug.com, self-closing with extra attributes', t => {
-  t.is(findBlogrollLink(fixture('aethermug.com.head.html'), 'https://aethermug.com/'), 'https://aethermug.com/blogroll.opml')
+test('findBlogrollLink: self-closing with extra attributes', t => {
+  t.is(findBlogrollLink(fixture('selfclosing.head.html'), 'https://gus.example/'), 'https://gus.example/blogroll.opml')
 })
 
-test('findBlogrollLink: shellsharks.com, an absolute href', t => {
-  t.is(findBlogrollLink(fixture('shellsharks.com.head.html'), 'https://shellsharks.com/'), 'https://shellsharks.com/assets/rsrc/shellsharks-blogroll.opml')
+test('findBlogrollLink: an absolute href', t => {
+  t.is(findBlogrollLink(fixture('absolute.head.html'), 'https://hazel.example/'), 'https://hazel.example/assets/rsrc/hazel-blogroll.opml')
 })
 
 test('findBlogrollLink: rel is a list of words, any case', t => {
@@ -287,8 +284,8 @@ test('loadRoll: a tag pointing at a web page is a clear error, not an empty roll
   } finally { await web.close() }
 })
 
-test('loadRoll: opml inside an html layout still reads (rknight.me)', async t => {
-  const web = await makeWeb({ alice: { rollLink: 'data:text/html;base64,' + Buffer.from(fixture('rknight.opml')).toString('base64') } })
+test('loadRoll: opml inside a page layout still reads', async t => {
+  const web = await makeWeb({ alice: { rollLink: 'data:text/html;base64,' + Buffer.from(fixture('layout.opml')).toString('base64') } })
   try {
     const r = await loadRoll(web.home('alice'))
     t.is(r.error, null)
@@ -304,8 +301,8 @@ test('loadRoll: an empty roll file is just empty', async t => {
   } finally { await web.close() }
 })
 
-// shellsharks.com lists "&lt;span&gt;Songs&lt;/span&gt; on the Security of Networks"
+// some rolls put html in a title
 test('parseBlogroll: html in a title is stripped', t => {
-  const roll = parseBlogroll(opml('<outline text="&lt;span&gt;Songs&lt;/span&gt; on the Security of Networks" xmlUrl="https://rys.io/en/feed.rss" htmlUrl="https://rys.io/"/>'))
-  t.is(roll[0].title, 'Songs on the Security of Networks')
+  const roll = parseBlogroll(opml('<outline text="&lt;span&gt;Songs&lt;/span&gt; of the Network" xmlUrl="https://songs.example/feed.rss" htmlUrl="https://songs.example/"/>'))
+  t.is(roll[0].title, 'Songs of the Network')
 })

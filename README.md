@@ -49,7 +49,7 @@ Excerpt-only feeds hide their links, so for those the cron reads each new post f
 
 The link has to be on the real post page, not just in the feed. A feed only speaks for posts on its own domain, so a feed can't vouch for someone else's site.
 
-One exception: some blogs are JavaScript apps, and their post pages are an empty shell until the JS runs (alvinashcraft.com is 63 characters of "Loading…"). If a post page is nearly empty and loads scripts, the blog's own feed gets trusted instead, as long as that feed lives on the blog's own domain. A feed on feedpress or feedburner never gets that trust.
+One exception: some blogs are JavaScript apps, and their post pages are an empty shell until the JS runs (one we've seen is 63 characters of "Loading…"). If a post page is nearly empty and loads scripts, the blog's own feed gets trusted instead, as long as that feed lives on the blog's own domain. A feed on feedpress or feedburner never gets that trust.
 
 ## The kill switch
 

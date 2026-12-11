@@ -30,7 +30,7 @@ const post = (extraHead = '', body = '') => port =>
 // let every fetch land before asserting something isn't there
 const settled = t => t.page.waitForNetworkIdle({ idleTime: 300 })
 
-test('embed: a post grows a mentioned by list right where the tag sits', async t => {
+test('e2e: embed: a post grows a mentioned by list right where the tag sits', async t => {
   const s = await serve({ '/posts/1': post() })
   try {
     s.mention('bob', s.at('bob', '/posts/hi'), 'Hi Alice', '/posts/1')
@@ -49,7 +49,7 @@ test('embed: a post grows a mentioned by list right where the tag sits', async t
   } finally { await s.close() }
 })
 
-test('embed: no mentions, nothing on the page at all', async t => {
+test('e2e: embed: no mentions, nothing on the page at all', async t => {
   const s = await serve({ '/posts/1': post() })
   try {
     await t.goto(s.at('alice', '/posts/1'))
@@ -58,7 +58,7 @@ test('embed: no mentions, nothing on the page at all', async t => {
   } finally { await s.close() }
 })
 
-test('embed: canonical beats the address bar', async t => {
+test('e2e: embed: canonical beats the address bar', async t => {
   const s = await serve({
     '/posts/1': port => post(`<link rel="canonical" href="http://alice.localhost:${port}/posts/the-real-one">`)(port)
   })
@@ -70,7 +70,7 @@ test('embed: canonical beats the address bar', async t => {
   } finally { await s.close() }
 })
 
-test('embed: data-manual waits to be asked, for single page apps', async t => {
+test('e2e: embed: data-manual waits to be asked, for single page apps', async t => {
   const s = await serve({
     '/app': port => '<!doctype html><html><body><article id="post"></article>' +
       `<script src="http://blogroll.localhost:${port}/embed.js" data-manual defer></script></body></html>`
@@ -86,7 +86,7 @@ test('embed: data-manual waits to be asked, for single page apps', async t => {
   } finally { await s.close() }
 })
 
-test('embed: only http links make it onto the page, and text stays text', async t => {
+test('e2e: embed: only http links make it onto the page, and text stays text', async t => {
   const s = await serve({ '/posts/1': post() })
   try {
     s.mention('bob', 'javascript:alert(1)', 'evil', '/posts/1')
@@ -99,7 +99,7 @@ test('embed: only http links make it onto the page, and text stays text', async 
   } finally { await s.close() }
 })
 
-test('embed: two copies of the tag still make one list', async t => {
+test('e2e: embed: two copies of the tag still make one list', async t => {
   const s = await serve({
     '/posts/1': port => post('', `<script src="http://blogroll.localhost:${port}/embed.js" defer></script>`)(port)
   })

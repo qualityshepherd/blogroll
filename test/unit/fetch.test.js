@@ -57,9 +57,9 @@ test('fetchText: follows two redirects, relative ones too, and reports where it 
   } finally { await s.close() }
 })
 
-// feedpress.me/coryd -> coryd.dev/feeds/posts -> www.coryd.dev/feeds/posts
-// -> /feeds/posts.xml: three hops is a real feed
-test('fetchText: follows coryd.dev\'s three redirects', async t => {
+// a feed host to the blog, the blog to www, www to the real file: three hops
+// is a real feed
+test('fetchText: follows three redirects', async t => {
   const s = await serve({
     '/a': { status: 301, headers: { location: '/b' } },
     '/b': { status: 301, headers: { location: '/c' } },

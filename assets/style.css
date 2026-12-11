@@ -203,3 +203,5 @@ footer em {
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 .btn:disabled { opacity: 0.5; cursor: default; }
 
+
+.opml { text-align: right; margin: 0; font-size: 0.9rem; }

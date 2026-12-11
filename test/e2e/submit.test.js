@@ -20,7 +20,7 @@ const submit = async (t, domain) => {
   await t.page.keyboard.press('Enter')
 }
 
-test('submit: no tag yet, here is the tag to add, and the embed and feed', async t => {
+test('e2e: submit: no tag yet, here is the tag to add, and the embed and feed', async t => {
   const s = await setup({ alice: {} })
   try {
     await t.goto(s.home)
@@ -34,7 +34,7 @@ test('submit: no tag yet, here is the tag to add, and the embed and feed', async
   } finally { await s.close() }
 })
 
-test('submit: no file to host? the list goes inside the tag', async t => {
+test('e2e: submit: no file to host? the list goes inside the tag', async t => {
   const s = await setup({ alice: {} })
   try {
     await t.goto(s.home)
@@ -47,7 +47,7 @@ test('submit: no file to host? the list goes inside the tag', async t => {
   } finally { await s.close() }
 })
 
-test('submit: tag found, every blog on the roll with a status dot', async t => {
+test('e2e: submit: tag found, every blog on the roll with a status dot', async t => {
   const s = await setup({
     alice: { roll: ['good', 'broken', 'excerpts'] },
     good: { posts: [{ text: full }] },
@@ -74,7 +74,7 @@ test('submit: tag found, every blog on the roll with a status dot', async t => {
   } finally { await s.close() }
 })
 
-test('submit: a homepage we cannot load says so', async t => {
+test('e2e: submit: a homepage we cannot load says so', async t => {
   const s = await setup({ alice: { status: { '/': 503 } } })
   try {
     await t.goto(s.home)
@@ -84,7 +84,7 @@ test('submit: a homepage we cannot load says so', async t => {
   } finally { await s.close() }
 })
 
-test('submit: a pasted post url works, and the check is a link you can share', async t => {
+test('e2e: submit: a pasted post url works, and the check is a link you can share', async t => {
   const s = await setup({ alice: { roll: [] } })
   try {
     await t.goto(s.home)
@@ -97,7 +97,7 @@ test('submit: a pasted post url works, and the check is a link you can share', a
   } finally { await s.close() }
 })
 
-test('submit: junk in the box is a nudge, not a request', async t => {
+test('e2e: submit: junk in the box is a nudge, not a request', async t => {
   const s = await setup({})
   try {
     await t.goto(s.home)
@@ -107,7 +107,7 @@ test('submit: junk in the box is a nudge, not a request', async t => {
   } finally { await s.close() }
 })
 
-test('submit: a tag pointing at a web page says so, and offers the list-in-the-tag box', async t => {
+test('e2e: submit: a tag pointing at a web page says so, and offers the list-in-the-tag box', async t => {
   const s = await setup({ alice: { rollLink: '/' } })
   try {
     await t.goto(s.home)
@@ -119,7 +119,7 @@ test('submit: a tag pointing at a web page says so, and offers the list-in-the-t
   } finally { await s.close() }
 })
 
-test('submit: blogs on the roll open in a new tab', async t => {
+test('e2e: submit: blogs on the roll open in a new tab', async t => {
   const s = await setup({ alice: { roll: ['good'] }, good: { posts: [{ text: '<p>' + 'word '.repeat(160) + '</p>' }] } })
   try {
     await t.goto(s.home)
@@ -131,7 +131,7 @@ test('submit: blogs on the roll open in a new tab', async t => {
   } finally { await s.close() }
 })
 
-test('submit: every snippet has a copy button that copies exactly the snippet', async t => {
+test('e2e: submit: every snippet has a copy button that copies exactly the snippet', async t => {
   const s = await setup({ alice: {} })
   try {
     await t.browser.defaultBrowserContext().overridePermissions(new URL(s.home).origin, ['clipboard-read', 'clipboard-write', 'clipboard-sanitized-write'])
@@ -150,7 +150,7 @@ test('submit: every snippet has a copy button that copies exactly the snippet', 
   } finally { await s.close() }
 })
 
-test('submit: the self-host tag points back at this site', async t => {
+test('e2e: submit: the self-host tag points back at this site', async t => {
   const s = await setup({ alice: {} })
   const origin = `http://blogroll.localhost:${new URL(s.home).port}`
   try {
@@ -162,7 +162,7 @@ test('submit: the self-host tag points back at this site', async t => {
   } finally { await s.close() }
 })
 
-test('submit: every dot says something on hover, even with no http answer', async t => {
+test('e2e: submit: every dot says something on hover, even with no http answer', async t => {
   const s = await setup({ alice: { roll: ['good'] }, good: { posts: [{ text: full }] } })
   try {
     // a roll entry nobody answers for: a closed port
@@ -174,7 +174,7 @@ test('submit: every dot says something on hover, even with no http answer', asyn
   } finally { await s.close() }
 })
 
-test('submit: while a check runs there is a spinner and the button waits', async t => {
+test('e2e: submit: while a check runs there is a spinner and the button waits', async t => {
   const s = await setup({ alice: { roll: [] } })
   try {
     await t.goto(s.home)
@@ -195,7 +195,7 @@ test('submit: while a check runs there is a spinner and the button waits', async
   } finally { await s.close() }
 })
 
-test('submit: a dormant blog says when it last posted on hover', async t => {
+test('e2e: submit: a dormant blog says when it last posted on hover', async t => {
   const s = await setup({ alice: { roll: ['quiet'] }, quiet: { posts: [{ text: full, date: new Date(Date.UTC(2024, 2, 5)).toUTCString() }] } })
   try {
     await t.goto(s.home)
@@ -206,7 +206,7 @@ test('submit: a dormant blog says when it last posted on hover', async t => {
   } finally { await s.close() }
 })
 
-test('submit: the circle as opml is one link away', async t => {
+test('e2e: submit: the circle as opml is one link away', async t => {
   const s = await setup({ alice: { roll: [] } })
   try {
     await t.goto(s.home)

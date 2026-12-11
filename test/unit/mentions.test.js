@@ -130,7 +130,7 @@ test('knownMentions: add one we just saved', async t => {
   t.ok(known.has(row(1)))
 })
 
-// manuelmoreale.com linked discover.brine.dev: that's discover's mention, not brine.dev's
+// a link to discover.brine.dev is discover's mention, not brine.dev's
 test('mentionCandidates: subdomains are different sites, both ways', t => {
   const html = a('https://discover.brine.dev/about') + a('https://www.brine.dev/x')
   t.deepEqual(mentionCandidates('b.com', [post('https://b.com/p', html)], 'brine.dev').map(c => c.toUrl), ['https://www.brine.dev/x'])
@@ -138,10 +138,10 @@ test('mentionCandidates: subdomains are different sites, both ways', t => {
   t.deepEqual(mentionCandidates('b.com', [post('https://b.com/p', a('https://alice.bearblog.dev/'))], 'bearblog.dev'), [])
 })
 
-// alvinashcraft.com is a blazor app: its post pages are an empty shell until js runs
+// some blogs are js apps: their post pages are an empty shell until js runs
 
-test('isAppShell: alvinashcraft.com\'s post page is a shell', t => {
-  t.ok(isAppShell(readFileSync(new URL('../fixtures/alvinashcraft.post.html', import.meta.url), 'utf8')))
+test('isAppShell: a js app\'s post page is a shell', t => {
+  t.ok(isAppShell(readFileSync(new URL('../fixtures/app-shell.post.html', import.meta.url), 'utf8')))
 })
 
 test('isAppShell: a real post, or a tiny page with no js, is not', t => {
