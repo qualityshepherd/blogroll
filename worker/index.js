@@ -2,6 +2,7 @@ import { runQueue } from './queue.js'
 import { limitsFor } from './plan.js'
 import { alertToSend, crashAlertToSend } from './alert.js'
 import { runLog } from './log.js'
+import { recordUsage } from './usage.js'
 import { mentionFeed, pageMentions, allMentions, circleOpml, cleanDomain } from './read.js'
 import { checkDomain } from './check.js'
 import { bareHost } from './utils.js'
@@ -67,6 +68,7 @@ export default {
       const denied = await loadDenied(env)
       const stats = await runQueue(env.DB, { now, budget: fetches, queries, deadline: now + RUN_FOR_MS, domain: env.DOMAIN_NAME, denied })
       console.log(runLog(plan, stats))
+      await recordUsage(env.DB, stats, now)
       alert = await alertToSend(env.DB, { plan, lagMs: stats.lagMs }, now)
     } catch (err) {
       console.error('blogroll cron failed:', err)

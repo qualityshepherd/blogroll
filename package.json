@@ -22,7 +22,8 @@
     "test:all": "npm test && npm run test:e2e",
     "chalk": "npx wrangler secret put CHALK_HIT_SECRET",
     "checks": "node scripts/report.js checks",
-    "rolls": "node scripts/report.js rolls"
+    "rolls": "node scripts/report.js rolls",
+    "usage": "node scripts/report.js usage"
   },
   "devDependencies": {
     "puppeteer": "^25.8.0"
