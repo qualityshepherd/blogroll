@@ -110,18 +110,28 @@ export const mentionFeed = async (db, rawDomain, { site, now = Date.now(), denie
   return new Response(rss(domain, site, items), { headers: headers('application/rss+xml; charset=utf-8') })
 }
 
-// your whole circle, your roll then your friends' rolls, as opml for a feed
-// reader: subscribe to everyone who can mention you
-export const circleOpml = async (db, rawDomain, { denied } = {}) => {
+const opml = (domain, members, what) => {
+  const outlines = members.map(m =>
+    `<outline type="rss" text="${xmlAttr(m.title || m.domain)}" xmlUrl="${xmlAttr(m.url)}"${m.home ? ` htmlUrl="${xmlAttr(m.home)}"` : ''}/>`).join('')
+  const body = `<?xml version="1.0" encoding="UTF-8"?><opml version="2.0"><head><title>${xmlAttr(domain)}'s ${what}</title></head><body>${outlines}</body></opml>`
+  return new Response(body, { headers: { ...headers('text/x-opml; charset=utf-8'), 'Content-Disposition': `attachment; filename="${domain}-${what}.opml"` } })
+}
+
+const opmlFor = async (db, rawDomain, denied, what, pick) => {
   const domain = cleanDomain(rawDomain)
   if (!domain || isDenied(domain, denied)) return new Response('not found', { status: 404 })
   const { members } = await circleOf(db, domain, denied)
   if (!members) return new Response('not found', { status: 404 })
-  const outlines = members.map(m =>
-    `<outline type="rss" text="${xmlAttr(m.title || m.domain)}" xmlUrl="${xmlAttr(m.url)}"${m.home ? ` htmlUrl="${xmlAttr(m.home)}"` : ''}/>`).join('')
-  const opml = `<?xml version="1.0" encoding="UTF-8"?><opml version="2.0"><head><title>${xmlAttr(domain)}'s circle</title></head><body>${outlines}</body></opml>`
-  return new Response(opml, { headers: { ...headers('text/x-opml; charset=utf-8'), 'Content-Disposition': `attachment; filename="${domain}-circle.opml"` } })
+  return opml(domain, pick(members), what)
 }
+
+// your whole circle, your roll then your friends' rolls, as opml for a feed
+// reader: subscribe to everyone who can mention you
+export const circleOpml = (db, rawDomain, { denied } = {}) => opmlFor(db, rawDomain, denied, 'circle', m => m)
+
+// your roll alone, as opml whatever form you published it in: a reader that
+// keeps opml live reads exactly who you picked
+export const rollOpml = (db, rawDomain, { denied } = {}) => opmlFor(db, rawDomain, denied, 'roll', m => m.filter(e => e.hop === 0))
 
 // every mention of a blog, newest first, for a /mentions page. the latest
 // hundred; the feed and the per-post embed cover the rest

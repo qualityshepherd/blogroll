@@ -3,14 +3,15 @@
 import { spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { FREE_FETCHES_PER_DAY } from '../worker/usage.js'
-import { FEED_EVERY } from '../worker/queue.js'
+import { FEED_EVERY, queueState, toBlogs } from '../worker/queue.js'
 import { cleanDomain } from '../worker/read.js'
 import { bareHost } from '../worker/utils.js'
 
 const QUERIES = {
   rolls: "SELECT domain, registered, json_array_length(roll) AS entries, datetime(added/1000, 'unixepoch') AS first_seen FROM blogs WHERE roll_link IS NOT NULL ORDER BY added DESC",
   checks: "SELECT substr(key, 7) AS domain, datetime(json_extract(value, '$.at') / 1000, 'unixepoch') AS last_checked FROM state WHERE key LIKE 'check:%' ORDER BY last_checked DESC",
-  usage: "SELECT substr(key, 7) AS day, value FROM state WHERE key LIKE 'usage:%' ORDER BY key DESC LIMIT 30"
+  usage: "SELECT substr(key, 7) AS day, value FROM state WHERE key LIKE 'usage:%' ORDER BY key DESC LIMIT 30",
+  queue: 'SELECT domain, registered, roll_link, roll, roll_due, feed_due FROM blogs'
 }
 
 const width = (rows, key) => Math.max(...rows.map(r => String(r[key]).length))
@@ -64,7 +65,22 @@ export const formatTags = rows => {
     : r.read ? r.domain : `${r.domain.padEnd(w)}  not read yet`).join('\n')
 }
 
-const FORMAT = { rolls: formatRolls, checks: formatChecks, usage: formatUsage, tags: formatTags }
+// what's waiting for the cron right now, and the longest wait
+export const formatQueue = s => {
+  const rows = [['feeds', s.feedsDue, s.feeds, s.oldestFeedMs], ['rolls', s.rollsDue, s.rolls, s.oldestRollMs]]
+  const dueW = Math.max(...rows.map(r => String(r[1]).length))
+  const totalW = Math.max(...rows.map(r => `${r[2]} due`.length))
+  return rows.map(([label, due, total, oldest]) =>
+    `${label}  ${String(due).padStart(dueW)} of ${`${total} due`.padEnd(totalW)}  oldest waiting ${Math.floor(oldest / 3600000)}h`).join('\n')
+}
+
+const FORMAT = {
+  rolls: formatRolls,
+  checks: formatChecks,
+  usage: formatUsage,
+  tags: formatTags,
+  queue: rows => formatQueue(queueState(toBlogs(rows), Date.now()))
+}
 
 const run = (what, sql) => {
   const env = { ...process.env }
@@ -88,7 +104,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const what = process.argv[2]
   const sql = what === 'tags' ? tagsQuery(process.argv[3]) : QUERIES[what]
   if (!sql) {
-    console.error('usage: node scripts/report.js rolls|checks|usage, or tags <domain>')
+    console.error('usage: node scripts/report.js rolls|checks|usage|queue, or tags <domain>')
     process.exit(1)
   }
   run(what, sql)

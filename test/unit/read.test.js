@@ -284,6 +284,43 @@ test('circle opml: your roll and your friends\' rolls, ready for a feed reader',
   } finally { await web.close() }
 })
 
+// your roll alone as opml, whatever form you published it in: your reading
+// list, live
+
+test('roll opml: just your roll, no friends\' picks', async t => {
+  const { web, db } = await setup()
+  try {
+    const res = await worker.fetch(new Request(`https://blogroll.example/roll/${web.domain('alice')}.opml`), { DB: db })
+    t.is(res.status, 200)
+    t.match(res.headers.get('content-type'), /opml/)
+    t.deepEqual(parseBlogroll(await res.text()).map(e => e.domain), [web.domain('bob')])
+  } finally { await web.close() }
+})
+
+test('roll opml: no roll, no file', async t => {
+  t.is((await worker.fetch(new Request('https://blogroll.example/roll/nobody.example.opml'), { DB: makeDb() })).status, 404)
+})
+
+test('roll opml: denied blogs are left out', async t => {
+  const { web, db } = await setup()
+  try {
+    const res = await worker.fetch(new Request(`https://blogroll.example/roll/${web.domain('alice')}.opml`), deniedEnv(db, web.domain('bob')))
+    t.is(res.status, 200)
+    t.deepEqual(parseBlogroll(await res.text()).map(e => e.domain), [])
+  } finally { await web.close() }
+})
+
+// a reader subscribing to the opml may knock first
+test('circle opml: a HEAD gets the same answer, no body', async t => {
+  const { web, db } = await setup()
+  try {
+    const res = await worker.fetch(new Request(`https://blogroll.example/circle/${web.domain('alice')}.opml`, { method: 'HEAD' }), { DB: db })
+    t.is(res.status, 200)
+    t.match(res.headers.get('content-type'), /opml/)
+    t.is(await res.text(), '')
+  } finally { await web.close() }
+})
+
 test('circle opml: no circle, no file', async t => {
   t.is((await worker.fetch(new Request('https://blogroll.example/circle/nobody.example.opml'), { DB: makeDb() })).status, 404)
 })

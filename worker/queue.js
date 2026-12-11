@@ -23,10 +23,9 @@ export const register = (db, home, now = Date.now()) => db.prepare(
    ON CONFLICT(domain) DO UPDATE SET registered = 1, home = excluded.home, roll_due = excluded.roll_due`
 ).bind(bareHost(home), home, now, now).run()
 
-const loadBlogs = async db => {
-  const { results } = await db.prepare('SELECT * FROM blogs').all()
-  return new Map(results.map(r => [r.domain, { ...r, roll: r.roll ? JSON.parse(r.roll) : [], seen: r.seen ? JSON.parse(r.seen) : [] }]))
-}
+export const toBlogs = rows => new Map(rows.map(r => [r.domain, { ...r, roll: r.roll ? JSON.parse(r.roll) : [], seen: r.seen ? JSON.parse(r.seen) : [] }]))
+
+const loadBlogs = async db => toBlogs((await db.prepare('SELECT * FROM blogs').all()).results)
 
 // new friends and circle members are due from when we first heard of them
 const track = async (db, blogs, entries, now) => {
@@ -79,6 +78,25 @@ const lag = (blogs, now, denied) => Math.max(0, ...[...feedTargets(blogs, denied
   .map(d => blogs.get(d)?.feed_due)
   .filter(due => due != null && due <= now)
   .map(due => now - due))
+
+// what the cron would work on right now, counted the way it counts: owners
+// and their friends for rolls, every circle for feeds. blogs that fell out of
+// every circle never get read again, so they don't count. for npm run queue
+export const queueState = (blogs, now, denied = new Set()) => {
+  const rollDomains = new Set()
+  for (const o of owners(blogs, denied)) {
+    rollDomains.add(o.domain)
+    if (o.roll_link) for (const e of o.roll) if (e.domain !== o.domain && !isDenied(e.domain, denied)) rollDomains.add(e.domain)
+  }
+  const tally = (domains, dueKey) => {
+    const rows = [...domains].map(d => blogs.get(d)).filter(Boolean)
+    const waits = rows.filter(b => b[dueKey] <= now).map(b => now - b[dueKey])
+    return { total: rows.length, due: waits.length, oldest: Math.max(0, ...waits) }
+  }
+  const r = tally(rollDomains, 'roll_due')
+  const f = tally(feedTargets(blogs, denied).keys(), 'feed_due')
+  return { rollsDue: r.due, rolls: r.total, feedsDue: f.due, feeds: f.total, oldestRollMs: r.oldest, oldestFeedMs: f.oldest }
+}
 
 // counts D1 queries the way D1 does: a batch is one
 const metered = (db, meter) => {

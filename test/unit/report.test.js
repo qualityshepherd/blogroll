@@ -1,5 +1,5 @@
 import { unit as test } from '../testpup.js'
-import { formatRolls, formatChecks, formatUsage, formatTags, tagsQuery } from '../../scripts/report.js'
+import { formatRolls, formatChecks, formatUsage, formatTags, formatQueue, tagsQuery } from '../../scripts/report.js'
 
 test('formatRolls: one line a blog, columns lined up', t => {
   const out = formatRolls([
@@ -71,4 +71,11 @@ test('tagsQuery: only a real domain goes into the sql', t => {
 test('formatUsage: a day that ran late is falling behind, whatever the fetches', t => {
   t.match(formatUsage([{ day: '2026-12-12', value: JSON.stringify({ runs: 96, fetches: 4320, queries: 3000, maxLagMs: 9 * 3600000 }) }]), /worst lag 9h {2}free falls behind$/)
   t.match(formatUsage([{ day: '2026-12-12', value: JSON.stringify({ runs: 96, fetches: 4320, queries: 3000, maxLagMs: 2 * 3600000 }) }]), /free would hold$/)
+})
+
+test('formatQueue: what is waiting, and for how long', t => {
+  t.is(formatQueue({ rollsDue: 3, rolls: 50, feedsDue: 120, feeds: 310, oldestRollMs: 0, oldestFeedMs: 2.5 * 3600000 }), [
+    'feeds  120 of 310 due  oldest waiting 2h',
+    'rolls    3 of 50 due   oldest waiting 0h'
+  ].join('\n'))
 })

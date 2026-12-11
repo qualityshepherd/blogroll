@@ -114,3 +114,16 @@ test('fetch: the embed\'s json is served and not counted', async t => {
     t.deepEqual(c.hits, [])
   } finally { await c.close() }
 })
+
+// a reader knocking before it fetches isn't a second read
+test('fetch: a HEAD is answered but not counted', async t => {
+  const c = await chalk()
+  const waits = []
+  try {
+    const env = { DB: makeDb(), ASSETS: assetsBinding(), CHALK_URL: c.url, CHALK_HIT_SECRET: 's' }
+    const res = await worker.fetch(new Request('https://blogroll.example/', { method: 'HEAD', headers: { 'cf-connecting-ip': '203.0.113.9' } }), env, { waitUntil: p => waits.push(p) })
+    t.is(res.status, 200)
+    await Promise.all(waits)
+    t.deepEqual(c.hits, [])
+  } finally { await c.close() }
+})

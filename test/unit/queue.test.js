@@ -1,5 +1,5 @@
 import { unit as test } from '../testpup.js'
-import { register, runQueue, ROLL_EVERY, FEED_EVERY } from '../../worker/queue.js'
+import { register, runQueue, queueState, toBlogs, ROLL_EVERY, FEED_EVERY } from '../../worker/queue.js'
 import { makeWeb } from '../helpers/web.js'
 import { makeDb, rows } from '../helpers/db.js'
 import { parseDenied } from '../../worker/denied.js'
@@ -459,5 +459,39 @@ test('queue: a friend listed by their feed url still brings their friends in', a
     web.blogs.alice.rollLink = `data:text/x-opml,${encodeURIComponent(roll)}`
     await drain(db)
     t.ok(from(db).includes(web.domain('carol')))
+  } finally { await web.close() }
+})
+
+// npm run queue: what the cron would work on right now, counted the way it counts
+
+const stateOf = async (db, now) => queueState(toBlogs(rows(db, 'SELECT * FROM blogs')), now)
+
+test('queueState: a fresh owner has everything due, a drained queue nothing', async t => {
+  const { web, db } = await setup(pals())
+  try {
+    t.deepEqual(await stateOf(db, NOW), { rollsDue: 1, rolls: 1, feedsDue: 0, feeds: 0, oldestRollMs: 0, oldestFeedMs: 0 })
+    await drain(db)
+    t.deepEqual(await stateOf(db, NOW), { rollsDue: 0, rolls: 2, feedsDue: 0, feeds: 2, oldestRollMs: 0, oldestFeedMs: 0 })
+  } finally { await web.close() }
+})
+
+test('queueState: feeds come due again, and it says how long the oldest has waited', async t => {
+  const { web, db } = await setup(pals())
+  try {
+    await drain(db)
+    const s = await stateOf(db, NOW + FEED_EVERY + 2 * HOUR)
+    t.is(s.feedsDue, 2)
+    t.is(s.oldestFeedMs, 2 * HOUR)
+  } finally { await web.close() }
+})
+
+test('queueState: blogs that dropped out of every circle are not counted', async t => {
+  const { web, db } = await setup(pals())
+  try {
+    await drain(db)
+    web.blogs.alice.roll = []
+    await drain(db, { now: NOW + ROLL_EVERY })
+    const s = await stateOf(db, NOW + 3 * ROLL_EVERY)
+    t.deepEqual([s.feeds, s.feedsDue], [0, 0])
   } finally { await web.close() }
 })

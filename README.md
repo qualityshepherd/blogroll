@@ -2,7 +2,7 @@
 
 **What if blogrolls were infrastructure?**
 
-Blogroll shows you mentions from your circle. It turns your blogroll (the list of blogs you read) into a **social network without social media**. When a blog on your roll links one of your posts, it shows up under that post and in your own mentions feed.
+Blogroll shows you mentions from your circle. It turns the blogs you read into a **social network without social media**. When a blog on your roll links one of your posts, it shows up under that post, in your mentions feed, or both.
 
 The blogs *they* read count too. One hop tho, never two. You can't push your way into someone's attention; you have to give them something worth reading.
 
@@ -18,13 +18,23 @@ The idea is written up on brine.dev: [What If Blogrolls Were Infrastructure?](ht
 
 ## How it works
 
-1. **Publish your blogroll:** an OPML file, or a plain text file with one `https://` url per line. Only the first 42 count, in order.
+1. **Publish your blogroll:** an OPML file, or a plain text file with one `https://` url per line. Only the first 42 count, in order. It shouldn't be a badge in your sidebar. Keep it tight.
 2. **Point to it** from the `<head>` of your homepage: `<link rel="blogroll" type="text/x-opml" href="/blogroll.opml">`. Can't host a file? The list can go right inside the tag, and the [check page](https://blogroll.brine.dev) builds that tag for you.
 3. **Subscribe to your mentions feed** (`/mentions/yourdomain.xml`), or drop the zero-tracking script onto your posts. New mentions show up within a few hours. Then keep blogging.
 
 That tag is the whole opt-in. Some blogs already have one and don't need to do anything. Remove it and you're out.
 
 Under the hood: your roll and your friends' rolls get re-read once a day, and every feed in your circle gets read every 6 hours. When a post links one of your pages, the link has to be on the real post page before it counts.
+
+## Your roll is your algorithm
+
+Read your roll. Hear from your circle. `/roll/yourdomain.opml` is who you read; `/circle/yourdomain.opml` is everyone who can mention you.
+
+`/roll/yourdomain.opml` is your roll as OPML, whatever form you published it in: OPML, a text file, or the list inside the tag. It's re-read daily. Subscribe to it in a feed reader that keeps OPML live (Inoreader calls them OPML subscriptions) and your reading follows your roll. Add a blog, it shows up in your reader. Drop one, it's gone.
+
+`/circle/yourdomain.opml` is your roll, then your friends' rolls. That's other people's picks, which makes it great for mentions and lousy for reading.
+
+The check page shows a dot by every blog on your roll: working, moved, dormant, empty, or broken. A blogroll that's mostly dots gone quiet is a badge, not a circle.
 
 ## The rules
 
@@ -62,6 +72,7 @@ One exception: some blogs are JavaScript apps, and their post pages are an empty
 - `/mentions/{domain}.xml` the mentions feed
 - `/mentions/for?url=` one page's mentions, as JSON, for the embed
 - `/mentions/{domain}.json` every mention of a blog (the latest 100), as JSON, for a /mentions page
+- `/roll/{domain}.opml` your roll alone, as OPML, for a feed reader
 - `/circle/{domain}.opml` everyone who can mention you (your roll plus your friends' rolls), for your feed reader
 - `/embed.js` the embed
 
