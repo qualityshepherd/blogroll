@@ -1,5 +1,5 @@
 import { unit as test } from '../testpup.js'
-import { formatRolls, formatChecks, formatUsage } from '../../scripts/report.js'
+import { formatRolls, formatChecks, formatUsage, formatTags, tagsQuery } from '../../scripts/report.js'
 
 test('formatRolls: one line a blog, columns lined up', t => {
   const out = formatRolls([
@@ -38,4 +38,37 @@ test('formatUsage: each day against what free could do', t => {
     '2026-12-11  6,000 fetches of 4,320 on free  96 runs  worst lag 3h  free falls behind'
   ].join('\n'))
   t.is(formatUsage([]), 'none yet')
+})
+
+test('formatUsage: one run is a run', t => {
+  t.contains(formatUsage([{ day: '2026-12-11', value: JSON.stringify({ runs: 1, fetches: 45, queries: 30, maxLagMs: 0 }) }]), ' 1 run ')
+})
+
+test('formatTags: the roll in order, tagged blogs marked with their roll size', t => {
+  const out = formatTags([
+    { domain: 'adactio.com', read: 1, tagged: 1, entries: 12 },
+    { domain: 'robinrendle.com', read: 1, tagged: 0, entries: null },
+    { domain: 'daverupert.com', read: 1, tagged: 1, entries: 30 },
+    { domain: 'anildash.com', read: 0, tagged: 0, entries: null }
+  ])
+  t.is(out, [
+    'adactio.com      ○ tag  12 entries',
+    'robinrendle.com',
+    'daverupert.com   ○ tag  30 entries',
+    'anildash.com     not read yet'
+  ].join('\n'))
+  t.is(formatTags([]), 'no roll stored for that blog yet: check it first')
+})
+
+test('tagsQuery: only a real domain goes into the sql', t => {
+  t.match(tagsQuery('ethanmarcotte.com'), /WHERE o\.domain = 'ethanmarcotte\.com'/)
+  t.match(tagsQuery('https://www.EthanMarcotte.com/x'), /WHERE o\.domain = 'ethanmarcotte\.com'/)
+  t.is(tagsQuery("x.com'; DROP TABLE blogs; --"), null)
+  t.is(tagsQuery(''), null)
+})
+
+// on free a day can't go past 4,320 fetches: there, falling behind shows as lag
+test('formatUsage: a day that ran late is falling behind, whatever the fetches', t => {
+  t.match(formatUsage([{ day: '2026-12-12', value: JSON.stringify({ runs: 96, fetches: 4320, queries: 3000, maxLagMs: 9 * 3600000 }) }]), /worst lag 9h {2}free falls behind$/)
+  t.match(formatUsage([{ day: '2026-12-12', value: JSON.stringify({ runs: 96, fetches: 4320, queries: 3000, maxLagMs: 2 * 3600000 }) }]), /free would hold$/)
 })

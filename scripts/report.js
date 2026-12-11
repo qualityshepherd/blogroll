@@ -3,6 +3,9 @@
 import { spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { FREE_FETCHES_PER_DAY } from '../worker/usage.js'
+import { FEED_EVERY } from '../worker/queue.js'
+import { cleanDomain } from '../worker/read.js'
+import { bareHost } from '../worker/utils.js'
 
 const QUERIES = {
   rolls: "SELECT domain, registered, json_array_length(roll) AS entries, datetime(added/1000, 'unixepoch') AS first_seen FROM blogs WHERE roll_link IS NOT NULL ORDER BY added DESC",
@@ -33,18 +36,41 @@ export const formatUsage = rows => {
   if (!rows.length) return 'none yet'
   return rows.map(r => {
     const u = JSON.parse(r.value)
-    const verdict = u.fetches <= FREE_FETCHES_PER_DAY ? 'free would hold' : 'free falls behind'
-    return `${r.day}  ${n(u.fetches)} fetches of ${n(FREE_FETCHES_PER_DAY)} on free  ${u.runs} runs  worst lag ${Math.floor(u.maxLagMs / 3600000)}h  ${verdict}`
+    // over free's daily fetches (on paid), or a feed more than a cycle late
+    // (on free, where fetches can't go over): either way free can't keep up
+    const behind = u.fetches > FREE_FETCHES_PER_DAY || u.maxLagMs > FEED_EVERY
+    const verdict = behind ? 'free falls behind' : 'free would hold'
+    return `${r.day}  ${n(u.fetches)} fetches of ${n(FREE_FETCHES_PER_DAY)} on free  ${u.runs} run${u.runs === 1 ? '' : 's'}  worst lag ${Math.floor(u.maxLagMs / 3600000)}h  ${verdict}`
   }).join('\n')
 }
 
-const FORMAT = { rolls: rows => formatRolls(rows), checks: rows => formatChecks(rows), usage: rows => formatUsage(rows) }
+// one blog's roll, in order, with the blogs the cron has seen a tag on. the
+// domain is checked before it goes into the sql: nothing else can
+export const tagsQuery = raw => {
+  const typed = String(raw || '').trim()
+  const domain = cleanDomain(typed.includes('://') ? bareHost(typed) : typed.split('/')[0])
+  if (!domain) return null
+  return 'SELECT json_extract(j.value, \'$.domain\') AS domain, b.roll_checked IS NOT NULL AS read, b.roll_link IS NOT NULL AS tagged, json_array_length(b.roll) AS entries ' +
+    'FROM blogs o, json_each(o.roll) j LEFT JOIN blogs b ON b.domain = json_extract(j.value, \'$.domain\') ' +
+    `WHERE o.domain = '${domain}' ORDER BY CAST(j.key AS INTEGER)`
+}
 
-const run = what => {
+export const formatTags = rows => {
+  if (!rows.length) return 'no roll stored for that blog yet: check it first'
+  const w = width(rows, 'domain')
+  // blank: read, no tag. "not read yet": the cron hasn't got to their roll
+  return rows.map(r => r.tagged
+    ? `${r.domain.padEnd(w)}  ○ tag  ${String(r.entries).padStart(2)} entries`
+    : r.read ? r.domain : `${r.domain.padEnd(w)}  not read yet`).join('\n')
+}
+
+const FORMAT = { rolls: formatRolls, checks: formatChecks, usage: formatUsage, tags: formatTags }
+
+const run = (what, sql) => {
   const env = { ...process.env }
   // the token in this shell can't read d1; your own login can
   delete env.CLOUDFLARE_API_TOKEN
-  const out = spawnSync('npx', ['wrangler', 'd1', 'execute', 'blogroll', '--remote', '--json', '--command', QUERIES[what]], { env, encoding: 'utf8' })
+  const out = spawnSync('npx', ['wrangler', 'd1', 'execute', 'blogroll', '--remote', '--json', '--command', sql], { env, encoding: 'utf8' })
   let parsed
   try { parsed = JSON.parse(out.stdout) } catch {
     console.error(out.stderr || out.stdout)
@@ -60,9 +86,10 @@ const run = what => {
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const what = process.argv[2]
-  if (!QUERIES[what]) {
-    console.error('usage: node scripts/report.js rolls|checks|usage')
+  const sql = what === 'tags' ? tagsQuery(process.argv[3]) : QUERIES[what]
+  if (!sql) {
+    console.error('usage: node scripts/report.js rolls|checks|usage, or tags <domain>')
     process.exit(1)
   }
-  run(what)
+  run(what, sql)
 }

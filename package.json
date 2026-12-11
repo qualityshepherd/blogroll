@@ -23,7 +23,8 @@
     "chalk": "npx wrangler secret put CHALK_HIT_SECRET",
     "checks": "node scripts/report.js checks",
     "rolls": "node scripts/report.js rolls",
-    "usage": "node scripts/report.js usage"
+    "usage": "node scripts/report.js usage",
+    "tags": "node scripts/report.js tags"
   },
   "devDependencies": {
     "puppeteer": "^25.8.0"
