@@ -38,6 +38,8 @@ Show it, too: the embed turns your roll into a live list on any page, freshest p
 
 The check page shows a dot by every blog on your roll: working, moved, dormant, empty, or broken. A blogroll that's mostly dots gone quiet is a badge, not a circle.
 
+A line on your roll can be a blog's homepage or its feed. Give it a homepage and the first feed that page advertises gets read. Blogs with several feeds (everything, just the blog, a micro-blog) are where listing the feed itself pays off: you get the one you actually want. Listing the feed also fixes the two dots a homepage can earn: amber when the advertised feed has moved (list where it moved to), red when the homepage advertises no feed at all (list the feed if the blog has one). A feed hosted on another domain, like feedburner, needs OPML, where the feed and the blog each get their own address.
+
 ## The rules
 
 - **Hop 0:** every blog on your roll can mention you. They don't need to be on blogroll themselves.

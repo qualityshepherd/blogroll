@@ -287,6 +287,21 @@ test('circle opml: your roll and your friends\' rolls, ready for a feed reader',
 // your roll alone as opml, whatever form you published it in: your reading
 // list, live
 
+// three friends with 40 picks each: more blogs than D1 takes in one query
+test('circle opml: a circle bigger than one query can hold', async t => {
+  const blogs = { alice: { roll: ['f1', 'f2', 'f3'] } }
+  for (const f of ['f1', 'f2', 'f3']) {
+    blogs[f] = { roll: Array.from({ length: 40 }, (_, i) => `${f}p${i}`) }
+    for (const p of blogs[f].roll) blogs[p] = {}
+  }
+  const { web, get } = await setup(blogs)
+  try {
+    const res = await get(`/circle/${web.domain('alice')}.opml`)
+    t.is(res.status, 200)
+    t.is((await res.text()).match(/<outline /g).length, 123)
+  } finally { await web.close() }
+})
+
 test('roll opml: just your roll, no friends\' picks', async t => {
   const { web, db } = await setup()
   try {

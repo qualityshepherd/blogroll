@@ -5,6 +5,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 
+export const D1_MAX_PARAMS = 100
+
 export const makeDb = () => {
   const sqlite = new DatabaseSync(':memory:')
   for (const f of readdirSync('migrations').filter(n => n.endsWith('.sql')).sort()) {
@@ -12,7 +14,11 @@ export const makeDb = () => {
   }
   const db = { sqlite, changes: 0, queries: 0 }
   const wrap = (stmt, params) => ({
-    bind: (...p) => wrap(stmt, p),
+    bind: (...p) => {
+      // D1's limit, not sqlite's: developers.cloudflare.com/d1/platform/limits
+      if (p.length > D1_MAX_PARAMS) throw new Error(`too many SQL variables: ${p.length}, D1 allows ${D1_MAX_PARAMS}`)
+      return wrap(stmt, p)
+    },
     _run: () => { const r = stmt.run(...params); db.changes += Number(r.changes); return r },
     run: async function () { db.queries++; return { meta: { changes: this._run().changes } } },
     all: async () => { db.queries++; return { results: stmt.all(...params) } },

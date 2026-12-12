@@ -117,6 +117,19 @@ const opml = (domain, members, what) => {
   return new Response(body, { headers: { ...headers('text/x-opml; charset=utf-8'), 'Content-Disposition': `attachment; filename="${domain}-${what}.opml"` } })
 }
 
+// D1 takes at most 100 values in one query: a circle can be bigger, so
+// blogs are looked up a batch at a time
+const IN_BATCH = 90
+const blogsIn = async (db, columns, domains) => {
+  const rows = []
+  for (let i = 0; i < domains.length; i += IN_BATCH) {
+    const batch = domains.slice(i, i + IN_BATCH)
+    const { results } = await db.prepare(`SELECT ${columns} FROM blogs WHERE domain IN (${batch.map(() => '?').join(',')})`).bind(...batch).all()
+    rows.push(...results)
+  }
+  return rows
+}
+
 const opmlFor = async (db, rawDomain, denied, what, pick) => {
   const domain = cleanDomain(rawDomain)
   if (!domain || isDenied(domain, denied)) return new Response('not found', { status: 404 })
@@ -125,10 +138,8 @@ const opmlFor = async (db, rawDomain, denied, what, pick) => {
   const picked = pick(members)
   // a roll that listed a home page gets the feed the cron found there
   const found = new Map()
-  if (picked.length) {
-    const { results } = await db.prepare(`SELECT domain, feed_url, feed_from FROM blogs WHERE feed_url IS NOT NULL AND domain IN (${picked.map(() => '?').join(',')})`)
-      .bind(...picked.map(m => m.domain)).all()
-    for (const r of results) found.set(r.domain, r)
+  for (const r of await blogsIn(db, 'domain, feed_url, feed_from', picked.map(m => m.domain))) {
+    if (r.feed_url) found.set(r.domain, r)
   }
   return opml(domain, picked.map(m => {
     const f = found.get(m.domain)
@@ -166,11 +177,7 @@ export const rollJson = async (db, rawDomain, { denied } = {}) => {
   if (!members) return new Response('not found', { status: 404 })
   const roll = members.filter(m => m.hop === 0)
   const known = new Map()
-  if (roll.length) {
-    const { results } = await db.prepare(`SELECT domain, feed_title, post_title, post_url, post_date, feed_last_post, feed_image FROM blogs WHERE domain IN (${roll.map(() => '?').join(',')})`)
-      .bind(...roll.map(m => m.domain)).all()
-    for (const r of results) known.set(r.domain, r)
-  }
+  for (const r of await blogsIn(db, 'domain, feed_title, post_title, post_url, post_date, feed_last_post, feed_image', roll.map(m => m.domain))) known.set(r.domain, r)
   // each blog's own color, unless one earlier on the roll has it: then the
   // next free one. round and round once all twelve are used
   const used = new Map()
