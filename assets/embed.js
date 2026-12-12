@@ -1,12 +1,12 @@
-// Mentions for a blog post, from the blogs on its blogroll.
+// Blogroll Mentions
 //
-// Static blogs drop this at the bottom of a post template. Posts someone in
-// your circle has linked grow a "Mentioned by" list right where the tag
-// sits. Nothing at all shows when there are none:
+// For static blogs, drop this at the bottom of a post template. Posts someone
+// in your circle has linked get a "Mentioned by" list right where the tag sits.
+// Nothing at all shows when there are none:
 //
 //   <script src="https://blogroll.example.com/embed.js" defer></script>
 //
-// Single page apps add data-manual (a script injected via innerHTML never
+// SPAs, add data-manual (a script injected via innerHTML never
 // runs) and call window.blogrollMentions(el) after rendering a post, with
 // the post's url as a second arg when location isn't it.
 //
@@ -23,16 +23,24 @@
 // <div data-blogroll-roll></div> anywhere, markdown included: it fills
 // itself, even when a single page app draws it later.
 //
-// No cookies, no tracking, unstyled: it wears your blog's css. Hooks are
-// .blogroll-mentions, .blogroll-mentions-heading, .blogroll-mentions-list,
-// and for the roll .blogroll-roll, .blogroll-roll-blog, .blogroll-roll-post,
-// .blogroll-roll-image (their avatar) or .blogroll-roll-mark (their letter)
+// WHAT IT WILL AND WON'T DO
+// - talks to one server: the one it was loaded from, or data-api. the only
+//   other requests are avatars, from each blog's own server, no referrer
+// - reads two things from your page: its address (or its canonical link)
+//   and any <div data-blogroll-roll> to fill. nothing else
+// - no cookies, no storage, nothing about your readers sent anywhere
+// - never puts html from the server on your page: every word is
+//   textContent, so a post title can't inject anything
+// - only http(s) links make it onto your page
+// - anything fails, nothing shows. it never breaks your page
+//
 (() => {
   const script = document.currentScript
   if (!script) return
   const api = new URL('/mentions/for', script.dataset.api || script.src)
 
-  // textContent only, http(s) links only. null when nothing survives
+  // MENTIONS: "Mentioned by" under a post, or every mention on a page
+
   const buildBox = mentions => {
     const box = document.createElement('div')
     box.className = 'blogroll-mentions'
@@ -94,6 +102,8 @@
     })
   }
 
+  // THE ROLL: who you read, freshest first
+
   const web = href => {
     try {
       const u = new URL(href)
@@ -101,7 +111,7 @@
     } catch { return null }
   }
 
-  // "3 days ago", in the reader's language
+  // "n days ago"
   const UNITS = [['year', 31557600], ['month', 2629800], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]]
   const ago = iso => {
     const s = (Date.parse(iso) - Date.now()) / 1000
@@ -110,8 +120,8 @@
   }
 
   // their avatar or logo, from the feed, loaded from their own server with
-  // no referrer. none, and it's their first letter in a circle of their
-  // color. sized by attributes, so your css wins
+  // no referrer. Otherwise their first letter in a circle of their color.
+  // Sized by attributes, so your css wins...
   const SVG = 'http://www.w3.org/2000/svg'
   const svg = (tag, attrs) => {
     const node = document.createElementNS(SVG, tag)
@@ -195,7 +205,7 @@
       .catch(() => {})
   }
 
-  // single page apps: put an empty element in the page (markdown can hold
+  // SINGLE PAGE APPS: put an empty element in the page (markdown can hold
   // <div data-blogroll-roll></div>) and hand it over after rendering
   window.blogrollRoll = (el, forDomain) => {
     showRoll(forDomain || domain, list => {
@@ -205,8 +215,7 @@
   }
 
   // any <div data-blogroll-roll></div> fills itself, now or whenever it
-  // turns up: a markdown page, or a single page app drawing it later. the
-  // attribute's value, if any, is whose roll
+  // turns up: a markdown page, or a single page app drawing it later.
   const claimed = new WeakSet()
   const fillRolls = () => {
     for (const el of document.querySelectorAll('[data-blogroll-roll]')) {
@@ -223,6 +232,9 @@
     requestAnimationFrame(() => { queued = false; fillRolls() })
   }).observe(document.documentElement, { childList: true, subtree: true })
 
+  // ON LOAD: what the tag's attributes ask for
+
+  // data-manual: the page calls blogrollMentions / blogrollRoll itself
   if (script.hasAttribute('data-manual')) return
 
   const after = box => {
@@ -247,6 +259,7 @@
     return
   }
 
+  // the default: mentions of this post, right where the tag sits.
   // canonical beats location: it's the url people actually linked
   const canonical = document.querySelector('link[rel="canonical"]')
   render((canonical && canonical.href) || (location.origin + location.pathname), after)
