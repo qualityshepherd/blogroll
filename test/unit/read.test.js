@@ -375,6 +375,16 @@ test('roll json: your roll, freshest post first, each with its newest post', asy
   } finally { await web.close() }
 })
 
+test('roll json: an untitled newest post shows no post line, just when', async t => {
+  const blogs = living()
+  blogs.carol.posts[0].title = ''
+  const { web, get } = await setup(blogs)
+  try {
+    const carol = (await (await get(`/roll/${web.domain('alice')}.json`)).json()).find(e => e.domain === web.domain('carol'))
+    t.deepEqual([carol.post, carol.updated], [null, new Date(NOW - DAY).toISOString()])
+  } finally { await web.close() }
+})
+
 test('roll json: a feed that breaks keeps showing its last post', async t => {
   const { web, db, get } = await setup(living())
   try {

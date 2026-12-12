@@ -31,9 +31,8 @@ export const parseFeedTitle = xml => decodeEntities(extractCdata(extractTag(xml,
 // attributes allowed: <item rdf:about=…>, <entry xml:lang=…>, blogger's <entry gd:etag=…>
 const blocks = (xml, tag) => [...xml.matchAll(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'gi'))].map(m => m[1])
 
-const parseRssItem = (itemXml, feedTitle) => ({
-  // an untitled post (a micro-post) goes by its blog's name
-  title: decodeEntities(extractCdata(extractTag(itemXml, 'title'))) || feedTitle,
+const parseRssItem = itemXml => ({
+  title: decodeEntities(extractCdata(extractTag(itemXml, 'title'))),
   url: decodeEntities(extractCdata(extractTag(itemXml, 'link')).replace(/<[^>]+>/g, '').trim()),
   date: isoDate(extractTag(itemXml, 'pubDate') || extractTag(itemXml, 'dc:date')) || '',
   content: extractCdata(extractTag(itemXml, 'content:encoded') || extractTag(itemXml, 'description'))
@@ -54,8 +53,6 @@ const parseAtomEntry = entryXml => ({
   content: extractCdata(extractTag(entryXml, 'content') || extractTag(entryXml, 'summary'))
 })
 
-export const parseFeed = xml => {
-  if (isAtom(xml)) return blocks(xml, 'entry').map(parseAtomEntry)
-  const feedTitle = parseFeedTitle(xml)
-  return blocks(xml, 'item').map(i => parseRssItem(i, feedTitle))
-}
+export const parseFeed = xml => isAtom(xml)
+  ? blocks(xml, 'entry').map(parseAtomEntry)
+  : blocks(xml, 'item').map(parseRssItem)

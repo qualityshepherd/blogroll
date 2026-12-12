@@ -136,3 +136,9 @@ test('parseFeed: escaped ampersands in post links are decoded', t => {
   t.is(parseFeed(rss, { url: 'https://b.test/rss' })[0].url, 'https://b.test/post.php?type=post&id=553')
   t.is(parseFeed(atom, { url: 'https://a.test/atom' })[0].url, 'https://a.test/p?x=1&y=2')
 })
+
+// a micro-post with no title has no title: not its blog's name
+test('parseFeed: an untitled rss item has no title', t => {
+  const rss = '<rss version="2.0"><channel><title>The Blog</title><item><link>https://b.test/p</link><description>hi</description></item></channel></rss>'
+  t.is(parseFeed(rss)[0].title, '')
+})

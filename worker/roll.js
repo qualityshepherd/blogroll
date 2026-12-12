@@ -78,7 +78,8 @@ export const rollJson = async (db, raw, { denied } = {}) => {
       home: m.home,
       // the roll's own name for them first: it's who you say they are
       title: m.title || b.feed_title || m.domain,
-      post: b.post_url ? { title: b.post_title || '', url: b.post_url, date: b.post_date } : null,
+      // an untitled post (a micro-post) gets no line of its own
+      post: b.post_url && b.post_title ? { title: b.post_title, url: b.post_url, date: b.post_date } : null,
       // the newest post's date, or the one the cron had before it kept posts
       updated: b.post_date || b.feed_last_post || null,
       image: b.feed_image || null,
