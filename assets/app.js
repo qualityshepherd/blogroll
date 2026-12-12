@@ -120,6 +120,10 @@
     r.roll.length
       ? el('ul', { class: 'roll' }, ...r.roll.map(rollItem))
       : el('p', {}, 'Your blogroll is empty, so nobody can mention you yet.'),
+    // a bare domain on a line reads as nothing
+    ...(r.skipped
+      ? [el('p', { class: 'error' }, `${r.skipped} line${r.skipped === 1 ? ' was' : 's were'} skipped: each line needs a full address, like https://example.com`)]
+      : []),
     circleLink(r),
     howToShow(r.domain)
   )

@@ -1,6 +1,6 @@
 import { unit as test } from '../testpup.js'
 import { readFileSync } from 'node:fs'
-import { parseBlogroll, findBlogrollLink, decodeDataUrl, loadRoll, MAX_ENTRIES } from '../../worker/blogroll.js'
+import { parseBlogroll, skippedLines, findBlogrollLink, decodeDataUrl, loadRoll, MAX_ENTRIES } from '../../worker/blogroll.js'
 import { makeWeb } from '../helpers/web.js'
 
 // made-up blogrolls with the quirks real ones have: folders, page layouts, 58 entries
@@ -74,6 +74,15 @@ test('parseBlogroll: plain text, one url per line', t => {
     { url: 'https://one.blog/feed.xml', home: 'https://one.blog/', domain: 'one.blog', title: '' },
     { url: 'https://two.blog', home: 'https://two.blog/', domain: 'two.blog', title: '' }
   ])
+})
+
+// lines a text roll drops: a bare domain isn't a url
+test('skippedLines: lines that are not urls, blanks and # comments don\'t count', t => {
+  t.is(skippedLines('# my pals\nhttps://a.example\nb.example\n\n  \nnot a url\nhttps://c.example/feed.xml\n'), 2)
+})
+
+test('skippedLines: opml skips nothing by line', t => {
+  t.is(skippedLines(opml(outline(1))), 0)
 })
 
 test('parseBlogroll: ports are part of the domain', t => {

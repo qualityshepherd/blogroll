@@ -52,6 +52,14 @@ export const parseBlogroll = (text = '') => {
   return roll
 }
 
+// a text roll's lines that aren't urls (a bare domain, say). blanks and
+// # comments are fine
+export const skippedLines = (text = '') => {
+  const raw = String(text ?? '')
+  if (raw.includes('<')) return 0
+  return raw.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#') && !webUrl(l)).length
+}
+
 // the first <link> with blogroll among its rel words decides. matched on rel
 // alone: real sites say type="text/xml", not text/x-opml
 export const findBlogrollLink = (html, base) => {
@@ -99,7 +107,7 @@ const NOT_A_ROLL = 'that link is a web page, not OPML or a list of urls'
 const readRoll = text => {
   const roll = parseBlogroll(text)
   const page = !roll.length && /<!doctype html|<html[\s>]/i.test(text)
-  return { roll, error: page ? NOT_A_ROLL : null }
+  return { roll, error: page ? NOT_A_ROLL : null, skipped: skippedLines(text) }
 }
 
 // the site's root, when url is somewhere below it
@@ -130,12 +138,12 @@ const rollAt = async (url, opts) => {
   if (/^data:/i.test(link)) {
     const text = decodeDataUrl(link)
     if (text === null) return { home, link, roll: [], error: 'unreadable data: url' }
-    const { roll, error } = readRoll(text)
-    return { home, link, roll, error: error && `blogroll: ${error}` }
+    const { roll, error, skipped } = readRoll(text)
+    return { home, link, roll, error: error && `blogroll: ${error}`, skipped }
   }
 
   const file = await fetchText(link, { ...opts, maxBytes: MAX_ROLL_BYTES })
   if (!file.ok) return { home, link, roll: [], error: `blogroll: ${file.error}` }
-  const { roll, error } = readRoll(file.text)
-  return { home, link, roll, error: error && `blogroll: ${error}` }
+  const { roll, error, skipped } = readRoll(file.text)
+  return { home, link, roll, error: error && `blogroll: ${error}`, skipped }
 }

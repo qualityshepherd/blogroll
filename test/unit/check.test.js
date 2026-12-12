@@ -241,6 +241,15 @@ test('check: a feed whose address moved is its own status, with its code', async
   } finally { await web.close() }
 })
 
+test('check: says how many lines of a text roll were skipped', async t => {
+  const web = await makeWeb({ alice: {}, bob: { posts: [{ text: full }] } })
+  try {
+    web.blogs.alice.rollLink = `data:text/plain,${encodeURIComponent(`${web.home('bob')}\ncarol.example\n\ndave.example`)}`
+    const r = await check(makeDb(), web, 'alice')
+    t.deepEqual([r.roll.map(e => e.domain), r.skipped], [[web.domain('bob')], 2])
+  } finally { await web.close() }
+})
+
 test('check: a cron reading from before codes were stored is fetched fresh', async t => {
   const web = await makeWeb({ alice: { roll: ['bob'] }, bob: { posts: [{ text: full }] } })
   const db = makeDb()

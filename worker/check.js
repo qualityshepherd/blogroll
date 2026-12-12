@@ -9,7 +9,7 @@ import { mapPool } from './utils.js'
 
 export const CHECK_EVERY = 5 * 60000
 // bump when a report's shape changes, so a deploy never serves an old one
-const REPORT_VERSION = 6
+const REPORT_VERSION = 7
 
 const state = async (db, key) => (await db.prepare('SELECT value FROM state WHERE key = ?').bind(key).first())?.value
 const setState = (db, key, value) => db.prepare('INSERT INTO state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
@@ -62,7 +62,7 @@ export const checkDomain = async (db, home, { now = Date.now(), budget = 45, che
     // is still due now, and brings the friends' rolls in on its next run
     await db.prepare('UPDATE blogs SET roll_link = ?, roll = ?, roll_checked = ? WHERE domain = ?')
       .bind(r.link, JSON.stringify(r.roll), now, domain).run()
-    report = { ...report, roll }
+    report = { ...report, roll, skipped: r.skipped || 0 }
   }
 
   await setState(db, cacheKey, JSON.stringify({ v: REPORT_VERSION, at: now, report }))
