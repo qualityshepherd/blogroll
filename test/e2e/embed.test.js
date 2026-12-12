@@ -136,12 +136,12 @@ test('e2e: embed: data-roll lists the roll, freshest post first, with links to b
   })
   try {
     const port = new URL(s.at('alice', '/')).port
-    const latest = (name, title, date, image = null) => s.db.sqlite.prepare('INSERT INTO blogs (domain, home, added, post_title, post_url, post_date, post_image) VALUES (?, ?, 0, ?, ?, ?, ?) ON CONFLICT(domain) DO UPDATE SET post_title = excluded.post_title, post_url = excluded.post_url, post_date = excluded.post_date, post_image = excluded.post_image')
+    const latest = (name, title, date, image = null) => s.db.sqlite.prepare('INSERT INTO blogs (domain, home, added, post_title, post_url, post_date, feed_image) VALUES (?, ?, 0, ?, ?, ?, ?) ON CONFLICT(domain) DO UPDATE SET post_title = excluded.post_title, post_url = excluded.post_url, post_date = excluded.post_date, feed_image = excluded.feed_image')
       .run(`${name}.localhost:${port}`, s.at(name, '/'), title, s.at(name, `/posts/${name}`), date, image)
     // alice lists bob; carol joins her roll for this one
     const alice = `alice.localhost:${port}`
     s.db.sqlite.prepare('UPDATE blogs SET roll = ? WHERE domain = ?').run(JSON.stringify(['bob', 'carol'].map(n => ({ domain: `${n}.localhost:${port}`, url: s.at(n, '/feed.xml'), home: s.at(n, '/') }))), alice)
-    latest('bob', 'Older <b>post</b>', '2026-11-01T00:00:00.000Z', s.at('bob', '/hero.jpg'))
+    latest('bob', 'Older <b>post</b>', '2026-11-01T00:00:00.000Z', s.at('bob', '/avatar.jpg'))
     latest('carol', 'Newer post', '2026-12-01T00:00:00.000Z')
     await t.goto(s.at('alice', '/blogroll'))
     await t.waitFor('.blogroll-roll li')
@@ -152,15 +152,15 @@ test('e2e: embed: data-roll lists the roll, freshest post first, with links to b
       when: li.querySelector('time').getAttribute('datetime'),
       image: li.querySelector('img.blogroll-roll-image')?.src || null,
       referrer: li.querySelector('img.blogroll-roll-image')?.referrerPolicy || null,
-      color: li.querySelector('.blogroll-roll-mark rect')?.getAttribute('fill') || null
+      letter: li.querySelector('.blogroll-roll-mark text')?.textContent || null
     })))
     t.deepEqual(items.map(i => i.blog), [s.at('carol', '/'), s.at('bob', '/')])
     t.is(items[0].post, s.at('carol', '/posts/carol'))
     t.is(items[1].title, 'Older <b>post</b>')
     t.is(items[0].when, '2026-12-01T00:00:00.000Z')
-    // bob has a picture, loaded without saying where from; carol gets her color
-    t.deepEqual([items[1].image, items[1].referrer, items[1].color], [s.at('bob', '/hero.jpg'), 'no-referrer', null])
-    t.deepEqual([items[0].image, /^#[0-9a-f]{6}$/.test(items[0].color)], [null, true])
+    // bob has an avatar, loaded without saying where from; carol gets her letter
+    t.deepEqual([items[1].image, items[1].referrer, items[1].letter], [s.at('bob', '/avatar.jpg'), 'no-referrer', null])
+    t.deepEqual([items[0].image, items[0].letter], [null, 'C'])
     t.ok(await t.eval(() => document.querySelector('script[src$="embed.js"]').nextElementSibling.classList.contains('blogroll-roll')))
   } finally { await s.close() }
 })

@@ -1,7 +1,7 @@
 import { unit as test } from '../testpup.js'
 import worker from '../../worker/index.js'
 import { register, runQueue, ROLL_EVERY } from '../../worker/queue.js'
-import { LAZY_PER_DAY } from '../../worker/read.js'
+import { LAZY_PER_DAY, colorOf, PALETTE } from '../../worker/read.js'
 import { parseFeed } from '../../worker/feedParser.js'
 import { parseBlogroll } from '../../worker/blogroll.js'
 import { makeWeb } from '../helpers/web.js'
@@ -343,6 +343,7 @@ test('roll json: your roll, freshest post first, each with its newest post', asy
       home: web.home('carol'),
       title: 'carol',
       post: { title: 'Fresh & new', url: web.post('carol', 'fresh'), date: new Date(NOW - DAY).toISOString() },
+      updated: new Date(NOW - DAY).toISOString(),
       image: null,
       color: roll[0].color
     })
@@ -362,29 +363,57 @@ test('roll json: a feed that breaks keeps showing its last post', async t => {
   } finally { await web.close() }
 })
 
-test('roll json: the newest post\'s image, else the feed\'s, else nothing; a color either way', async t => {
+test('roll json: the feed\'s own image, their avatar or logo; a post\'s never; a color either way', async t => {
   const blogs = living()
   blogs.carol.posts[0].text = '<p><img src="/img/fresh.jpg"> words</p>'
   blogs.bob.image = 'https://bob.example/logo.png'
   const { web, get } = await setup(blogs)
   try {
     const roll = await (await get(`/roll/${web.domain('alice')}.json`)).json()
-    t.deepEqual(roll.map(e => e.image), [`${web.home('carol')}img/fresh.jpg`, 'https://bob.example/logo.png', null])
+    t.deepEqual(roll.map(e => e.image), [null, 'https://bob.example/logo.png', null])
     t.ok(roll.every(e => /^#[0-9a-f]{6}$/.test(e.color)))
-    const again = await (await get(`/roll/${web.domain('alice')}.json`)).json()
-    t.deepEqual(again.map(e => e.color), roll.map(e => e.color))
   } finally { await web.close() }
 })
 
-test('roll json: a new post with no image doesn\'t keep the old post\'s', async t => {
-  const blogs = living()
-  blogs.carol.posts[0].text = '<p><img src="/img/fresh.jpg"> words</p>'
-  const { web, db, get } = await setup(blogs)
+// blogs read before the newest post was kept still have its date
+test('roll json: no newest post on file yet, the date the cron already had still sorts and shows', async t => {
+  const { web, db, get } = await setup(living())
   try {
-    blogs.carol.posts.unshift({ slug: 'plain', title: 'Plain', date: new Date(NOW).toUTCString() })
-    await drain(db, NOW + 7 * 3600000)
-    const carol = (await (await get(`/roll/${web.domain('alice')}.json`)).json()).find(e => e.domain === web.domain('carol'))
-    t.deepEqual([carol.post.title, carol.image], ['Plain', null])
+    db.sqlite.prepare('UPDATE blogs SET post_title = NULL, post_url = NULL, post_date = NULL').run()
+    const roll = await (await get(`/roll/${web.domain('alice')}.json`)).json()
+    t.deepEqual(roll.map(e => e.domain), [web.domain('carol'), web.domain('bob'), web.domain('dave')])
+    t.deepEqual([roll[0].post, roll[0].updated], [null, new Date(NOW - DAY).toISOString()])
+  } finally { await web.close() }
+})
+
+// names that differ by a letter shouldn't share a few colors
+test('colorOf: one of a fixed set, similar names spread across it, the same every time', t => {
+  const colors = Array.from({ length: 12 }, (_, i) => colorOf(`blog${i + 1}.example`))
+  t.ok(colors.every(c => PALETTE.includes(c)))
+  t.ok(new Set(colors).size >= 7, `${new Set(colors).size} colors`)
+  t.is(colorOf('brine.dev'), colorOf('brine.dev'))
+})
+
+test('roll json: no two blogs on a roll share a color, until there are more blogs than colors', async t => {
+  const names = Array.from({ length: 12 }, (_, i) => `pal${i}`)
+  const blogs = { alice: { roll: names } }
+  for (const n of names) blogs[n] = { posts: [] }
+  const { web, get } = await setup(blogs)
+  try {
+    const roll = await (await get(`/roll/${web.domain('alice')}.json`)).json()
+    t.is(new Set(roll.map(e => e.color)).size, 12)
+  } finally { await web.close() }
+})
+
+test('roll json: past twelve, the colors go round evenly', async t => {
+  const names = Array.from({ length: 25 }, (_, i) => `lap${i}`)
+  const blogs = { alice: { roll: names } }
+  for (const n of names) blogs[n] = { posts: [] }
+  const { web, get } = await setup(blogs)
+  try {
+    const roll = await (await get(`/roll/${web.domain('alice')}.json`)).json()
+    const counts = Object.values(roll.reduce((c, e) => ({ ...c, [e.color]: (c[e.color] || 0) + 1 }), {}))
+    t.deepEqual([roll.length, Math.min(...counts), Math.max(...counts)], [25, 2, 3])
   } finally { await web.close() }
 })
 

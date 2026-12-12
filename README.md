@@ -73,7 +73,7 @@ One exception: some blogs are JavaScript apps, and their post pages are an empty
 - `/mentions/for?url=` one page's mentions, as JSON, for the embed
 - `/mentions/{domain}.json` every mention of a blog (the latest 100), as JSON, for a /mentions page
 - `/roll/{domain}.opml` your roll alone, as OPML, for a feed reader
-- `/roll/{domain}.json` your roll with each blog's newest post, picture and color, freshest first, for a /blogroll page
+- `/roll/{domain}.json` your roll with each blog's newest post, avatar and color, freshest first, for a /blogroll page
 - `/circle/{domain}.opml` everyone who can mention you (your roll plus your friends' rolls), for your feed reader
 - `/embed.js` the embed
 
@@ -105,7 +105,7 @@ Want a /blogroll page that isn't a badge? Add `data-roll`, and it lists your rol
 <script src="https://blogroll.brine.dev/embed.js" data-roll defer></script>
 ```
 
-Each blog gets a picture: its newest post's image, else the feed's own image, else a square in a color made from its domain. Images load straight from the blog's own server, the same as in any feed reader, with no referrer, so they don't learn which page they're on. The hooks are `.blogroll-roll`, `.blogroll-roll-blog`, `.blogroll-roll-post`, and `.blogroll-roll-image` or `.blogroll-roll-mark` for the picture, 48px until your css says otherwise.
+Each blog gets its avatar or logo, the image its own feed carries, or else its first letter in a circle of its own color. Avatars load straight from the blog's own server, the same as in any feed reader, with no referrer, so they don't learn which page they're on. The hooks are `.blogroll-roll`, `.blogroll-roll-blog`, `.blogroll-roll-post`, and `.blogroll-roll-image` or `.blogroll-roll-mark` for the picture, 48px until your css says otherwise.
 
 Writing the page in markdown? Load the script once in your theme, then put `<div data-blogroll-roll></div>` wherever the list goes. It fills itself, even when a single page app draws it later. Showing someone else's roll? Put their domain in it: `<div data-blogroll-roll="example.com"></div>`.
 

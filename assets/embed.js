@@ -26,7 +26,7 @@
 // No cookies, no tracking, unstyled: it wears your blog's css. Hooks are
 // .blogroll-mentions, .blogroll-mentions-heading, .blogroll-mentions-list,
 // and for the roll .blogroll-roll, .blogroll-roll-blog, .blogroll-roll-post,
-// .blogroll-roll-image (a picture) or .blogroll-roll-mark (a color square)
+// .blogroll-roll-image (their avatar) or .blogroll-roll-mark (their letter)
 (() => {
   const script = document.currentScript
   if (!script) return
@@ -109,10 +109,15 @@
     return new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(Math.round(s / size), unit)
   }
 
-  // the newest post's image or the feed's, from their own server with no
-  // referrer; none, and it's a square of the blog's color. sized by
-  // attributes, so your css wins
+  // their avatar or logo, from the feed, loaded from their own server with
+  // no referrer. none, and it's their first letter in a circle of their
+  // color. sized by attributes, so your css wins
   const SVG = 'http://www.w3.org/2000/svg'
+  const svg = (tag, attrs) => {
+    const node = document.createElementNS(SVG, tag)
+    for (const k in attrs) node.setAttribute(k, attrs[k])
+    return node
+  }
   const picture = e => {
     const src = e.image && web(e.image)
     if (src) {
@@ -126,17 +131,12 @@
       img.style.objectFit = 'cover'
       return img
     }
-    const mark = document.createElementNS(SVG, 'svg')
-    mark.setAttribute('class', 'blogroll-roll-mark')
-    mark.setAttribute('width', '48')
-    mark.setAttribute('height', '48')
-    mark.setAttribute('viewBox', '0 0 1 1')
-    mark.setAttribute('aria-hidden', 'true')
-    const rect = document.createElementNS(SVG, 'rect')
-    rect.setAttribute('width', '1')
-    rect.setAttribute('height', '1')
-    rect.setAttribute('fill', /^#[0-9a-f]{6}$/i.test(e.color || '') ? e.color : '#888888')
-    mark.appendChild(rect)
+    const color = /^#[0-9a-f]{6}$/i.test(e.color || '') ? e.color : '#8a8f98'
+    const mark = svg('svg', { class: 'blogroll-roll-mark', width: '48', height: '48', viewBox: '0 0 48 48', 'aria-hidden': 'true' })
+    mark.appendChild(svg('circle', { cx: '24', cy: '24', r: '24', fill: color, 'fill-opacity': '0.2' }))
+    const letter = svg('text', { x: '24', y: '24', 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': '22', fill: color })
+    letter.textContent = ((e.title || e.domain || '').match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase()
+    mark.appendChild(letter)
     return mark
   }
 
@@ -165,13 +165,15 @@
         post.textContent = e.post.title || postUrl
         post.rel = 'noopener'
         li.appendChild(post)
-        if (e.post.date && !isNaN(Date.parse(e.post.date))) {
-          li.appendChild(document.createTextNode(' '))
-          const time = document.createElement('time')
-          time.dateTime = e.post.date
-          time.textContent = ago(e.post.date)
-          li.appendChild(time)
-        }
+      }
+      // the newest post's date, or the last one the cron saw
+      const when = (e.post && e.post.date) || e.updated
+      if (when && !isNaN(Date.parse(when))) {
+        li.appendChild(document.createTextNode(' '))
+        const time = document.createElement('time')
+        time.dateTime = when
+        time.textContent = ago(when)
+        li.appendChild(time)
       }
       list.appendChild(li)
     }

@@ -4,7 +4,6 @@ import { parseFeed, parseFeedTitle } from './feedParser.js'
 import { fetchText } from './fetch.js'
 import { linkTags, hasRel, webHref } from './html.js'
 import { isoDate } from './utils.js'
-import { extractFirstImage } from './feedRules.js'
 
 const newest = dates => dates.filter(Boolean).sort().at(-1) || null
 
@@ -50,7 +49,7 @@ const newestPost = (posts, base) => {
   const dated = posts.map(p => ({ p, date: isoDate(p.date) })).filter(x => x.date)
   const top = dated.sort((a, b) => b.date.localeCompare(a.date))[0]
   const url = top && webHref(top.p.url, base)
-  return url ? { title: top.p.title || '', url, date: top.date, image: extractFirstImage(top.p.content, url) || null } : null
+  return url ? { title: top.p.title || '', url, date: top.date } : null
 }
 
 // the feed's own picture: rss <image><url>, atom <logo> or <icon>. only

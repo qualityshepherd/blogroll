@@ -144,18 +144,17 @@ export const circleOpml = (db, rawDomain, { denied } = {}) => opmlFor(db, rawDom
 // keeps opml live reads exactly who you picked
 export const rollOpml = (db, rawDomain, { denied } = {}) => opmlFor(db, rawDomain, denied, 'roll', m => m.filter(e => e.hop === 0))
 
-// a blog's own color, from its name: the same every time, never too dark
-// or too pale to see
-const colorOf = domain => {
-  let h = 0
-  for (const c of domain) h = (h * 31 + c.codePointAt(0)) >>> 0
-  const hue = h % 360
-  const f = n => {
-    const k = (n + hue / 30) % 12
-    const v = 0.5 - 0.3 * Math.max(-1, Math.min(k - 3, 9 - k, 1))
-    return Math.round(v * 255).toString(16).padStart(2, '0')
-  }
-  return `#${f(0)}${f(8)}${f(4)}`
+// a blog's own color, from its name: one of a set that reads on light and
+// dark pages, the same every time
+export const PALETTE = ['#d95f5f', '#e0823d', '#d4a017', '#8fae3a', '#3fa66b', '#2a9d8f', '#3a9bd9', '#5a72d6', '#7d5fd3', '#ad5cc7', '#d45c9c', '#8a8f98']
+
+// fnv-1a, then scrambled so one letter's difference lands anywhere
+export const colorOf = domain => {
+  let h = 0x811c9dc5
+  for (const c of domain) h = Math.imul(h ^ c.codePointAt(0), 0x01000193)
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b)
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35)
+  return PALETTE[((h ^ (h >>> 16)) >>> 0) % PALETTE.length]
 }
 
 // your roll with each blog's newest post, freshest first, for a /blogroll
@@ -168,9 +167,20 @@ export const rollJson = async (db, rawDomain, { denied } = {}) => {
   const roll = members.filter(m => m.hop === 0)
   const known = new Map()
   if (roll.length) {
-    const { results } = await db.prepare(`SELECT domain, feed_title, post_title, post_url, post_date, post_image, feed_image FROM blogs WHERE domain IN (${roll.map(() => '?').join(',')})`)
+    const { results } = await db.prepare(`SELECT domain, feed_title, post_title, post_url, post_date, feed_last_post, feed_image FROM blogs WHERE domain IN (${roll.map(() => '?').join(',')})`)
       .bind(...roll.map(m => m.domain)).all()
     for (const r of results) known.set(r.domain, r)
+  }
+  // each blog's own color, unless one earlier on the roll has it: then the
+  // next free one. round and round once all twelve are used
+  const used = new Map()
+  let given = 0
+  const colorFor = domain => {
+    const round = Math.floor(given++ / PALETTE.length)
+    let i = PALETTE.indexOf(colorOf(domain))
+    while ((used.get(PALETTE[i]) || 0) > round) i = (i + 1) % PALETTE.length
+    used.set(PALETTE[i], (used.get(PALETTE[i]) || 0) + 1)
+    return PALETTE[i]
   }
   const entries = roll.map(m => {
     const b = known.get(m.domain) || {}
@@ -180,12 +190,14 @@ export const rollJson = async (db, rawDomain, { denied } = {}) => {
       // the roll's own name for them first: it's who you say they are
       title: m.title || b.feed_title || m.domain,
       post: b.post_url ? { title: b.post_title || '', url: b.post_url, date: b.post_date } : null,
-      image: b.post_image || b.feed_image || null,
-      color: colorOf(m.domain)
+      // the newest post's date, or the one the cron had before it kept posts
+      updated: b.post_date || b.feed_last_post || null,
+      image: b.feed_image || null,
+      color: colorFor(m.domain)
     }
   })
   // freshest first; nothing read yet goes last, in roll order
-  const at = e => e.post?.date || ''
+  const at = e => e.updated || ''
   entries.sort((a, b) => at(b).localeCompare(at(a)))
   return new Response(JSON.stringify(entries), { headers: headers('application/json') })
 }
