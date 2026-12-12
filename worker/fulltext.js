@@ -1,7 +1,11 @@
-// Is a feed the whole post, or excerpts? Taken from discover's curation rules.
-// Excerpts hide their links, so mentions from them never show up.
+// Is a feed the whole post, or excerpts? Excerpts hide their links, so their
+// posts get read from the post pages instead. A feed is excerpts when most
+// posts end in "read more", most are one run of text with no paragraphs, or
+// the typical post is too short to be the whole thing (Substack's paid posts
+// land here as teasers, which is right).
 
-export const FULL_TEXT_MIN_CHARS = 500 // median post length below this reads as excerpts
+// median post length below this reads as excerpts
+const FULL_TEXT_MIN_CHARS = 500
 
 const postText = p => (p.content || '')
   .replace(/<[^>]*>/g, ' ')
@@ -20,15 +24,10 @@ const median = nums => {
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2
 }
 
-// Full text is discover's rule, not a guess: most posts end in "read more",
-// or the typical post is too short to be the whole thing. Substack's paid
-// posts show up here as teasers, which is the point.
-// a summary is one run of text, inline links at most. a whole post has
-// paragraphs - raw or entity-escaped. the img/audio discover appends to a
-// post isn't the author's markup, so it doesn't count
+// a whole post has paragraphs, raw or entity-escaped; a summary is one run of
+// text, inline links at most
 const BLOCK = /<(p|br|div|h[1-6]|li|blockquote|pre|img|figure|table|hr)\b|&lt;(p|br|div|h[1-6]|li|blockquote|pre|img|figure|table|hr)\b/i
-const OURS = /<(img|audio) [^>]*style="[^"]*margin-top:[^"]*"[^>]*>(<\/audio>)?$/
-const isFlat = p => !BLOCK.test((p.content || '').replace(OURS, ''))
+const isFlat = p => !BLOCK.test(p.content || '')
 
 export const isFullText = (posts) => {
   const withText = (posts || []).filter(p => postText(p))

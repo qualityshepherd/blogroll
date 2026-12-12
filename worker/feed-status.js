@@ -1,6 +1,5 @@
-// One word for how a feed read went, shared by the cron and the check page
-// so they can't disagree, plus the http code and newest post behind it.
-// Excerpt feeds are fine: their posts get read from the post pages instead.
+// One word for how a feed read went, plus the http code and newest post
+// behind it. Shared by the cron and the check page so they can't disagree.
 export const DORMANT_DAYS = 365
 const DAY = 86400000
 

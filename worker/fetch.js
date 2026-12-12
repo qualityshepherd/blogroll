@@ -2,7 +2,7 @@
 
 // big enough for any feed, small enough that a bad server can't make us
 // buffer forever. counted as bytes stream in; Content-Length can lie
-export const MAX_BYTES = 5 * 1024 * 1024
+const MAX_BYTES = 5 * 1024 * 1024
 // a feed host can take three hops to land; feed readers allow a few
 const MAX_REDIRECTS = 4
 const TIMEOUT_MS = 10000

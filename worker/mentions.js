@@ -43,13 +43,11 @@ export const isAppShell = html => {
   return words.length < SHELL_MAX_CHARS
 }
 
-// the post itself, out of a whole page: the <article>, else <main>. never the
-// sidebar, where a blogroll widget would mention everyone on every post. no
-// article or main, no links counted
+// the post itself, out of a whole page: the first <article> (the "related
+// posts" after it are often articles too), else <main>. never the sidebar,
+// where a blogroll widget would mention everyone on every post. null if neither
 export const postBody = html => {
   const page = String(html || '')
-  // the first article: a post page's "related posts" are often articles too.
-  // main is one per page, so all of it
   const article = /<article\b[^>]*>([\s\S]*?)<\/article>/i.exec(page)
   if (article) return article[1]
   const main = /<main\b[^>]*>([\s\S]*)<\/main>/i.exec(page)
@@ -57,15 +55,13 @@ export const postBody = html => {
   return null
 }
 
-// the link has to be in the real post. a page that's an empty js app
-// can't show it, so the blog's own feed (on its own domain, not feedpress)
-// speaks for it
+// the link has to be in the real post: the marked-up post if the page has
+// one, else the whole page. a page that's an empty js app can't show it, so
+// the blog's own feed (on its own domain, not feedpress) speaks for it
 export const verifyMention = async (c, opts = {}) => {
   const page = await fetchText(c.fromPost, opts)
   if (!page.ok) return { verified: false, error: page.error }
   const want = urlMatchKey(c.toUrl)
-  // the post itself when the page marks it, so a sidebar never vouches. no
-  // <article> or <main>, and the page is the post
   const post = postBody(page.text) ?? page.text
   if (hrefs(post, page.url).some(h => urlMatchKey(h) === want)) return { verified: true, error: null }
   const ownFeed = opts.feedUrl && bareHost(opts.feedUrl) === c.fromDomain

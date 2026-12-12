@@ -6,7 +6,7 @@ import { fetchText } from './fetch.js'
 
 export const MAX_ENTRIES = 42
 // 42 blogs of opml is ~10KB. one wrapped in a site's whole layout was 32KB
-export const MAX_ROLL_BYTES = 256 * 1024
+const MAX_ROLL_BYTES = 256 * 1024
 
 const OUTLINE_RE = tagRe('outline')
 
@@ -86,10 +86,8 @@ export const decodeDataUrl = (url, maxBytes = MAX_ROLL_BYTES) => {
   } catch { return null }
 }
 
-// homepage -> tag -> roll. no tag is not an error, it just means not on
-// blogroll. a homepage we couldn't load is: we can't tell either way.
-// home comes back as the one that answered: an https guess at an http-only
-// blog falls back once
+// home comes back as the one that answered: an https guess at an
+// http-only blog falls back once
 const NOT_NETWORK = new Set(['over budget', 'not a web url', 'too many redirects'])
 
 const fetchHome = async (home, opts) => {
@@ -128,6 +126,8 @@ export const loadRoll = async (url, opts = {}) => {
   return second.link ? second : first
 }
 
+// homepage -> tag -> roll. no tag isn't an error, just not on blogroll; a
+// homepage that won't load is, since we can't tell either way
 const rollAt = async (url, opts) => {
   const { home, page } = await fetchHome(url, opts)
   if (!page.ok) return { home, link: null, roll: [], error: `homepage: ${page.error}` }
@@ -135,15 +135,15 @@ const rollAt = async (url, opts) => {
   const link = findBlogrollLink(page.text, page.url)
   if (!link) return { home, link: null, roll: [], error: null }
 
+  let text
   if (/^data:/i.test(link)) {
-    const text = decodeDataUrl(link)
+    text = decodeDataUrl(link)
     if (text === null) return { home, link, roll: [], error: 'unreadable data: url' }
-    const { roll, error, skipped } = readRoll(text)
-    return { home, link, roll, error: error && `blogroll: ${error}`, skipped }
+  } else {
+    const file = await fetchText(link, { ...opts, maxBytes: MAX_ROLL_BYTES })
+    if (!file.ok) return { home, link, roll: [], error: `blogroll: ${file.error}` }
+    text = file.text
   }
-
-  const file = await fetchText(link, { ...opts, maxBytes: MAX_ROLL_BYTES })
-  if (!file.ok) return { home, link, roll: [], error: `blogroll: ${file.error}` }
-  const { roll, error, skipped } = readRoll(file.text)
+  const { roll, error, skipped } = readRoll(text)
   return { home, link, roll, error: error && `blogroll: ${error}`, skipped }
 }

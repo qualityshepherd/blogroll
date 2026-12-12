@@ -1,8 +1,6 @@
-// Turns a URL into the key we match mentions on. The href a feed carried
-// and the URL a browser reports for the same page rarely agree byte-for-byte
-// (http/https, www, trailing slash, #fragment, utm junk) - this boils both
-// down to the part that actually names the page. Stored to_urls stay raw
-// and clickable; only matching happens through here.
+// The key mentions match on: a feed's href and a browser's URL for the same
+// page differ in scheme, www, trailing slash, #fragment and utm junk. Stored
+// URLs stay as written; only matching goes through here.
 const TRACKING_PARAMS = new Set(['fbclid', 'gclid', 'ref'])
 
 export const urlMatchKey = (raw) => {

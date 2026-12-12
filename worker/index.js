@@ -3,7 +3,8 @@ import { limitsFor } from './plan.js'
 import { alertToSend, crashAlertToSend } from './alert.js'
 import { runLog } from './log.js'
 import { recordUsage } from './usage.js'
-import { mentionFeed, pageMentions, allMentions, circleOpml, rollOpml, rollJson, cleanDomain } from './read.js'
+import { mentionFeed, pageMentions, allMentions, cleanDomain } from './read.js'
+import { circleOpml, rollOpml, rollJson } from './roll.js'
 import { checkDomain } from './check.js'
 import { bareHost } from './utils.js'
 import { trackHit } from './hit.js'
@@ -34,6 +35,15 @@ const check = async (env, raw) => {
   return new Response(JSON.stringify(report), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
 }
 
+// a blog's reads, by path: cached per data center
+const READS = [
+  [/^\/mentions\/(.+)\.xml$/, mentionFeed],
+  [/^\/mentions\/(.+)\.json$/, allMentions],
+  [/^\/circle\/(.+)\.opml$/, circleOpml],
+  [/^\/roll\/(.+)\.opml$/, rollOpml],
+  [/^\/roll\/(.+)\.json$/, rollJson]
+]
+
 const route = (req, env, ctx) => {
   const url = new URL(req.url)
   const site = env.DOMAIN_NAME ? `https://${env.DOMAIN_NAME}` : url.origin
@@ -42,16 +52,10 @@ const route = (req, env, ctx) => {
   // the page sends this header; a bot pegging /check directly doesn't know to
   if (url.pathname === '/check' && req.headers.get('x-toilet-paper') !== 'over') return new Response('the roll goes over', { status: 418 })
   if (url.pathname === '/check') return check(env, url.searchParams.get('domain'))
-  const all = url.pathname.match(/^\/mentions\/(.+)\.json$/)
-  if (all) return cached(req, ctx, () => loadDenied(env).then(denied => allMentions(env.DB, decodeURIComponent(all[1]), { denied })))
-  const circle = url.pathname.match(/^\/circle\/(.+)\.opml$/)
-  if (circle) return cached(req, ctx, () => loadDenied(env).then(denied => circleOpml(env.DB, decodeURIComponent(circle[1]), { denied })))
-  const live = url.pathname.match(/^\/roll\/(.+)\.json$/)
-  if (live) return cached(req, ctx, () => loadDenied(env).then(denied => rollJson(env.DB, decodeURIComponent(live[1]), { denied })))
-  const roll = url.pathname.match(/^\/roll\/(.+)\.opml$/)
-  if (roll) return cached(req, ctx, () => loadDenied(env).then(denied => rollOpml(env.DB, decodeURIComponent(roll[1]), { denied })))
-  const feed = url.pathname.match(/^\/mentions\/(.+)\.xml$/)
-  if (feed) return cached(req, ctx, () => loadDenied(env).then(denied => mentionFeed(env.DB, decodeURIComponent(feed[1]), { site, denied })))
+  for (const [path, serve] of READS) {
+    const m = url.pathname.match(path)
+    if (m) return cached(req, ctx, () => loadDenied(env).then(denied => serve(env.DB, decodeURIComponent(m[1]), { site, denied })))
+  }
   // the homepage runs the worker first (run_worker_first) only to be counted
   if (env.ASSETS) return env.ASSETS.fetch(req)
   return new Response('not found', { status: 404 })

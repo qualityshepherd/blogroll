@@ -1,7 +1,5 @@
-// The operator's kill switch: assets/denied.txt, one domain a line, # for
-// comments. A denied domain is never fetched, never shown and brings nobody
-// in. Nothing is deleted, so taking a line out undoes it. Public on purpose:
-// the only thing ever removed is listed right there.
+// The kill switch: assets/denied.txt, one domain a line. Denied is never
+// fetched, never shown and brings nobody in; nothing is deleted.
 import { bareHost } from './utils.js'
 
 export const parseDenied = text => new Set(String(text || '')

@@ -51,10 +51,10 @@ const fetchFeed = async (url, opts) => {
 
 // the newest post by date, its link made absolute. no dates, no newest
 const newestPost = (posts, base) => {
-  const dated = posts.map(p => ({ p, date: isoDate(p.date) })).filter(x => x.date)
-  const top = dated.sort((a, b) => b.date.localeCompare(a.date))[0]
+  const top = posts.map(p => ({ p, date: isoDate(p.date) })).filter(x => x.date)
+    .sort((a, b) => b.date.localeCompare(a.date))[0]
   const url = top && webHref(top.p.url, base)
-  return url ? { title: top.p.title || '', url, date: top.date } : null
+  return { date: top?.date || null, post: url ? { title: top.p.title || '', url, date: top.date } : null }
 }
 
 // the feed's own picture: rss <image><url>, atom <logo> or <icon>. only
@@ -69,14 +69,15 @@ export const feedImage = (text, base) => {
 // the posts, for the cron, plus what the feed calls itself and its newest post
 export const loadFeed = async (url, opts = {}) => {
   const { text, ...feed } = await fetchFeed(url, opts)
-  const posts = text ? parseFeed(text, { url: feed.url }) : []
+  const posts = text ? parseFeed(text) : []
+  const newest = newestPost(posts, feed.url)
   return {
     ...feed,
     posts,
-    lastPost: newest(posts.map(p => isoDate(p.date))),
+    lastPost: newest.date,
     title: text ? parseFeedTitle(text) || null : null,
     image: text ? feedImage(text, feed.url) : null,
-    newestPost: newestPost(posts, feed.url)
+    newestPost: newest.post
   }
 }
 

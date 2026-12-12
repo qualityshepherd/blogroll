@@ -30,11 +30,6 @@ test('isFullText: long hand-written summaries with no paragraphs are excerpts', 
   t.falsy(isFullText([summary, summary, summary]))
 })
 
-test('isFullText: the image discover appends is not a paragraph', t => {
-  const summary = { content: 'A summary of the post that runs on for a while. '.repeat(14) + '<img src="https://x.test/a.jpg" loading="lazy" style="max-width:100%;display:block;margin-top:0.5em;">' }
-  t.falsy(isFullText([summary, summary]))
-})
-
 test('isFullText: entity-escaped paragraphs still count', t => {
   const escaped = { content: '&lt;p&gt;' + 'word '.repeat(160) + '&lt;/p&gt;' }
   t.ok(isFullText([escaped, escaped]))

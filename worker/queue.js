@@ -46,13 +46,17 @@ const rolls = (blogs, denied) => new Map([...blogs.values()]
 
 const oldestFirst = (a, b) => a.due - b.due || (a.domain < b.domain ? -1 : 1)
 
+// whose rolls the cron reads: owners, and the friends on their rolls
+const friendsOf = (own, denied) => new Set(own.filter(o => o.roll_link)
+  .flatMap(o => o.roll.map(e => e.domain).filter(d => d !== o.domain && !isDenied(d, denied))))
+
 // owners first: an owner's roll decides whose rolls matter at all
 const nextRoll = (blogs, now, denied) => {
-  const due = b => b.roll_due <= now
-  const owner = owners(blogs, denied).filter(due).map(b => ({ ...b, due: b.roll_due })).sort(oldestFirst)[0]
+  const own = owners(blogs, denied)
+  const oldestDue = list => list.filter(b => b && b.roll_due <= now).map(b => ({ ...b, due: b.roll_due })).sort(oldestFirst)[0]
+  const owner = oldestDue(own)
   if (owner) return { owner: true, blog: owner }
-  const friends = new Set(owners(blogs, denied).filter(o => o.roll_link).flatMap(o => o.roll.map(e => e.domain).filter(d => d !== o.domain && !isDenied(d, denied))))
-  const friend = [...friends].map(d => blogs.get(d)).filter(b => b && due(b)).map(b => ({ ...b, due: b.roll_due })).sort(oldestFirst)[0]
+  const friend = oldestDue([...friendsOf(own, denied)].map(d => blogs.get(d)))
   return friend ? { owner: false, blog: friend } : null
 }
 
@@ -83,11 +87,8 @@ const lag = (blogs, now, denied) => Math.max(0, ...[...feedTargets(blogs, denied
 // and their friends for rolls, every circle for feeds. blogs that fell out of
 // every circle never get read again, so they don't count. for npm run queue
 export const queueState = (blogs, now, denied = new Set()) => {
-  const rollDomains = new Set()
-  for (const o of owners(blogs, denied)) {
-    rollDomains.add(o.domain)
-    if (o.roll_link) for (const e of o.roll) if (e.domain !== o.domain && !isDenied(e.domain, denied)) rollDomains.add(e.domain)
-  }
+  const own = owners(blogs, denied)
+  const rollDomains = new Set([...own.map(o => o.domain), ...friendsOf(own, denied)])
   const tally = (domains, dueKey) => {
     const rows = [...domains].map(d => blogs.get(d)).filter(Boolean)
     const waits = rows.filter(b => b[dueKey] <= now).map(b => now - b[dueKey])
@@ -120,6 +121,129 @@ const feedQueries = f => f.owners.length + 3
 // post pages already read, per excerpt blog. a feed holds 10 or 20 posts
 const SEEN_KEEP = 200
 
+// one roll job: read it, keep it, and for an owner start tracking its friends
+const readRoll = async (job, { db, blogs, opts, stats, now, denied }) => {
+  const b = job.blog
+  const r = await loadRoll(b.home, opts)
+  if (opts.meter.refused) return
+  const blog = blogs.get(b.domain)
+  if (r.error) {
+    stats.errors.push({ domain: b.domain, error: `roll: ${r.error}` })
+    Object.assign(blog, { home: r.home, roll_error: r.error, roll_checked: now, roll_due: now + ROLL_EVERY })
+    await db.prepare('UPDATE blogs SET home = ?, roll_error = ?, roll_checked = ?, roll_due = ? WHERE domain = ?')
+      .bind(r.home, r.error, now, now + ROLL_EVERY, b.domain).run()
+  } else {
+    // an owner with no tag is let go; asking again (form, feed, embed) re-registers
+    const registered = job.owner && !r.link ? 0 : blog.registered
+    Object.assign(blog, { home: r.home, registered, roll_link: r.link, roll: r.roll, roll_error: null, roll_checked: now, roll_due: now + ROLL_EVERY })
+    await db.prepare('UPDATE blogs SET home = ?, registered = ?, roll_link = ?, roll = ?, roll_error = NULL, roll_checked = ?, roll_due = ? WHERE domain = ?')
+      .bind(r.home, registered, r.link, r.link ? JSON.stringify(r.roll) : null, now, now + ROLL_EVERY, b.domain).run()
+  }
+  stats.rolls++
+  if (job.owner && blog.roll_link) await track(db, blogs, blog.roll.filter(e => e.domain !== b.domain && !isDenied(e.domain, denied)), now)
+}
+
+// the feed for a roll entry: straight to one found from this entry's page
+// before, and if that stopped working, look for it again. null if out of budget
+const fetchFeedFor = async (blog, f, opts) => {
+  const remembered = blog.feed_url && blog.feed_from === f.url
+  let feed = await loadFeed(remembered ? blog.feed_url : f.url, opts)
+  if (opts.meter.refused) return null
+  if (remembered && feed.error) {
+    feed = await loadFeed(f.url, opts)
+    if (opts.meter.refused) return null
+  } else if (remembered && blog.feed_status === 'moved') {
+    // skipping the page skips its redirect; it still moved
+    feed.moved = blog.feed_code
+  }
+  feed.remember = !feed.error && (feed.found || remembered) ? feed.url : null
+  return feed
+}
+
+// excerpts hide their links: read each new post from its own page, once.
+// a link found there is already verified
+const excerptMentions = async (f, feed, read, { opts, stats, knownFor }) => {
+  const verified = []
+  for (const p of feed.posts) {
+    const url = webHref(p.url, feed.url)
+    if (!url || bareHost(url) !== f.domain || read.has(url)) continue
+    const page = await fetchText(url, opts)
+    if (opts.meter.refused) return { verified, finished: false }
+    // a server error or no answer gets another go next pass
+    if (!page.ok && (!page.status || page.status >= 500)) {
+      stats.errors.push({ domain: f.domain, error: `post: ${page.error}` })
+      continue
+    }
+    read.add(url)
+    const body = page.ok && postBody(page.text)
+    if (!body) continue
+    for (const owner of f.owners) {
+      const known = await knownFor(owner)
+      for (const c of mentionCandidates(f.domain, [{ ...p, url, content: body }], owner, feed.url)) {
+        if (!known.has(c)) verified.push(c)
+      }
+    }
+  }
+  return { verified, finished: true }
+}
+
+// whole posts: every new link to an owner, checked on the real post
+const fullTextMentions = async (f, feed, { opts, stats, knownFor }) => {
+  const verified = []
+  for (const owner of f.owners) {
+    const known = await knownFor(owner)
+    for (const c of mentionCandidates(f.domain, feed.posts, owner, feed.url)) {
+      if (known.has(c)) continue
+      const check = await verifyMention(c, { ...opts, feedUrl: feed.url })
+      if (opts.meter.refused) return { verified, finished: false }
+      if (check.error) stats.errors.push({ domain: f.domain, error: `post: ${check.error}` })
+      else if (check.verified) verified.push(c)
+      else stats.rejected++
+    }
+  }
+  return { verified, finished: true }
+}
+
+// one feed job. false if the run ran out partway
+const readFeed = async (f, ctx) => {
+  const { db, blogs, opts, stats, now, knownFor } = ctx
+  const blog = blogs.get(f.domain)
+  const feed = await fetchFeedFor(blog, f, opts)
+  if (!feed) return false
+
+  const read = new Set(blog.seen || [])
+  let found = { verified: [], finished: true }
+  if (feed.error) stats.errors.push({ domain: f.domain, error: `feed: ${feed.error}` })
+  else if (!isFullText(feed.posts)) found = await excerptMentions(f, feed, read, ctx)
+  else found = await fullTextMentions(f, feed, ctx)
+
+  // what we checked is kept even if we ran out partway through
+  stats.saved += await saveMentions(db, found.verified)
+  stats.verified += found.verified.length
+  for (const c of found.verified) (await knownFor(c.toDomain)).add(c)
+  const seen = [...read].slice(-SEEN_KEEP)
+  blog.seen = seen
+  if (!found.finished) {
+    // the pages read so far stay read
+    await db.prepare('UPDATE blogs SET seen = ? WHERE domain = ?').bind(JSON.stringify(seen), f.domain).run()
+    return false
+  }
+
+  stats.feeds++
+  const { status, error, code, lastPost } = feedStatus(feed, now)
+  Object.assign(blog, { feed_status: status, feed_error: error, feed_code: code ?? 0, feed_last_post: lastPost, feed_checked: now, feed_due: now + FEED_EVERY, feed_url: feed.remember, feed_from: f.url })
+  // the live roll's title and newest post: a failed read keeps the last ones
+  const np = feed.newestPost || {}
+  await db.prepare('UPDATE blogs SET feed_status = ?, feed_error = ?, feed_code = ?, feed_last_post = ?, seen = ?, feed_checked = ?, feed_due = ?, feed_url = ?, feed_from = ?, ' +
+    'feed_title = COALESCE(?, feed_title), post_title = COALESCE(?, post_title), post_url = COALESCE(?, post_url), post_date = COALESCE(?, post_date), ' +
+    // the feed's picture as it is now: one it dropped goes too
+    'feed_image = CASE WHEN ? THEN ? ELSE feed_image END WHERE domain = ?')
+    .bind(status, error, code ?? 0, lastPost, JSON.stringify(seen), now, now + FEED_EVERY, feed.remember, f.url,
+      feed.title || null, np.url ? np.title : null, np.url || null, np.date || null,
+      feed.error ? 0 : 1, feed.image || null, f.domain).run()
+  return true
+}
+
 export const runQueue = async (realDb, { now = Date.now(), budget = 45, queries = 45, deadline = Infinity, domain, denied = new Set() } = {}) => {
   const meter = { used: 0, limit: budget, queries: 0 }
   const db = metered(realDb, meter)
@@ -128,28 +252,18 @@ export const runQueue = async (realDb, { now = Date.now(), budget = 45, queries 
   const blogs = await loadBlogs(db)
   const out = (need = 1) => meter.refused || meter.used >= budget || queries - meter.queries < need || Date.now() > deadline
   const done = () => ({ ...stats, used: meter.used, queries: meter.queries, lagMs: lag(blogs, now, denied) })
+  const known = new Map()
+  const knownFor = async owner => {
+    if (!known.has(owner)) known.set(owner, await knownMentions(db, owner))
+    return known.get(owner)
+  }
+  const ctx = { db, blogs, opts, stats, now, denied, knownFor }
 
   // rolls first: they decide the circles, and so which feeds to read
   for (let job = nextRoll(blogs, now, denied); job; job = nextRoll(blogs, now, denied)) {
     if (out(ROLL_QUERIES)) return done()
-    const b = job.blog
-    const r = await loadRoll(b.home, opts)
+    await readRoll(job, ctx)
     if (meter.refused) return done()
-    const blog = blogs.get(b.domain)
-    if (r.error) {
-      stats.errors.push({ domain: b.domain, error: `roll: ${r.error}` })
-      Object.assign(blog, { home: r.home, roll_error: r.error, roll_checked: now, roll_due: now + ROLL_EVERY })
-      await db.prepare('UPDATE blogs SET home = ?, roll_error = ?, roll_checked = ?, roll_due = ? WHERE domain = ?')
-        .bind(r.home, r.error, now, now + ROLL_EVERY, b.domain).run()
-    } else {
-      // an owner with no tag is let go; asking again (form, feed, embed) re-registers
-      const registered = job.owner && !r.link ? 0 : blog.registered
-      Object.assign(blog, { home: r.home, registered, roll_link: r.link, roll: r.roll, roll_error: null, roll_checked: now, roll_due: now + ROLL_EVERY })
-      await db.prepare('UPDATE blogs SET home = ?, registered = ?, roll_link = ?, roll = ?, roll_error = NULL, roll_checked = ?, roll_due = ? WHERE domain = ?')
-        .bind(r.home, registered, r.link, r.link ? JSON.stringify(r.roll) : null, now, now + ROLL_EVERY, b.domain).run()
-    }
-    stats.rolls++
-    if (job.owner && blog.roll_link) await track(db, blogs, blog.roll.filter(e => e.domain !== b.domain && !isDenied(e.domain, denied)), now)
   }
 
   // every circle member's feed, once, matched against every owner it serves
@@ -159,12 +273,6 @@ export const runQueue = async (realDb, { now = Date.now(), budget = 45, queries 
   const homes = new Map([...rolls(blogs, denied).values()].flat().map(e => [e.domain, e.home]).reverse())
   await track(db, blogs, [...feeds.values()].map(f => ({ domain: f.domain, home: homes.get(f.domain) })), now)
 
-  const known = new Map()
-  const knownFor = async owner => {
-    if (!known.has(owner)) known.set(owner, await knownMentions(db, owner))
-    return known.get(owner)
-  }
-
   const due = [...feeds.values()]
     .map(f => ({ ...f, due: blogs.get(f.domain).feed_due }))
     .filter(f => f.due <= now)
@@ -173,89 +281,7 @@ export const runQueue = async (realDb, { now = Date.now(), budget = 45, queries 
   for (const f of due) {
     if (out(feedQueries(f))) return done()
     try {
-      const blog = blogs.get(f.domain)
-      // a feed found from this entry's page before: go straight to it. if it
-      // stopped working, look for it again
-      const remembered = blog.feed_url && blog.feed_from === f.url
-      let feed = await loadFeed(remembered ? blog.feed_url : f.url, opts)
-      if (meter.refused) return done()
-      if (remembered && feed.error) {
-        feed = await loadFeed(f.url, opts)
-        if (meter.refused) return done()
-      } else if (remembered && blog.feed_status === 'moved') {
-        // skipping the page skips its redirect; it still moved
-        feed.moved = blog.feed_code
-      }
-      const feedUrl = !feed.error && (feed.found || remembered) ? feed.url : null
-
-      const verified = []
-      let finished = true
-      const seen = new Set(blog.seen || [])
-      if (feed.error) {
-        stats.errors.push({ domain: f.domain, error: `feed: ${feed.error}` })
-      } else if (!isFullText(feed.posts)) {
-        // excerpts hide their links: read each new post from its own page, once.
-        // a link found there is already verified
-        for (const p of feed.posts) {
-          const url = webHref(p.url, feed.url)
-          if (!url || bareHost(url) !== f.domain || seen.has(url)) continue
-          const page = await fetchText(url, opts)
-          if (meter.refused) { finished = false; break }
-          // a server error or no answer gets another go next pass
-          if (!page.ok && (!page.status || page.status >= 500)) {
-            stats.errors.push({ domain: f.domain, error: `post: ${page.error}` })
-            continue
-          }
-          seen.add(url)
-          const body = page.ok && postBody(page.text)
-          if (!body) continue
-          for (const owner of f.owners) {
-            const known = await knownFor(owner)
-            for (const c of mentionCandidates(f.domain, [{ ...p, url, content: body }], owner, feed.url)) {
-              if (!known.has(c)) verified.push(c)
-            }
-          }
-        }
-      } else {
-        for (const owner of f.owners) {
-          const seen = await knownFor(owner)
-          for (const c of mentionCandidates(f.domain, feed.posts, owner, feed.url)) {
-            if (seen.has(c)) continue
-            const check = await verifyMention(c, { ...opts, feedUrl: feed.url })
-            if (meter.refused) { finished = false; break }
-            if (check.error) stats.errors.push({ domain: f.domain, error: `post: ${check.error}` })
-            else if (check.verified) verified.push(c)
-            else stats.rejected++
-          }
-          if (!finished) break
-        }
-      }
-
-      // what we checked is kept even if we ran out partway through
-      const saved = await saveMentions(db, verified)
-      stats.verified += verified.length
-      stats.saved += saved
-      for (const c of verified) (await knownFor(c.toDomain)).add(c)
-      const seenList = [...seen].slice(-SEEN_KEEP)
-      blog.seen = seenList
-      if (!finished) {
-        // the pages read so far stay read
-        await db.prepare('UPDATE blogs SET seen = ? WHERE domain = ?').bind(JSON.stringify(seenList), f.domain).run()
-        return done()
-      }
-
-      stats.feeds++
-      const { status, error, code, lastPost } = feedStatus(feed, now)
-      Object.assign(blog, { feed_status: status, feed_error: error, feed_code: code ?? 0, feed_last_post: lastPost, feed_checked: now, feed_due: now + FEED_EVERY, feed_url: feedUrl, feed_from: f.url })
-      // the live roll's title and newest post: a failed read keeps the last ones
-      const np = feed.newestPost || {}
-      await db.prepare('UPDATE blogs SET feed_status = ?, feed_error = ?, feed_code = ?, feed_last_post = ?, seen = ?, feed_checked = ?, feed_due = ?, feed_url = ?, feed_from = ?, ' +
-        'feed_title = COALESCE(?, feed_title), post_title = COALESCE(?, post_title), post_url = COALESCE(?, post_url), post_date = COALESCE(?, post_date), ' +
-        // the feed's picture as it is now: one it dropped goes too
-        'feed_image = CASE WHEN ? THEN ? ELSE feed_image END WHERE domain = ?')
-        .bind(status, error, code ?? 0, lastPost, JSON.stringify(seenList), now, now + FEED_EVERY, feedUrl, f.url,
-          feed.title || null, np.url ? np.title : null, np.url || null, np.date || null,
-          feed.error ? 0 : 1, feed.image || null, f.domain).run()
+      if (!await readFeed(f, ctx)) return done()
     } catch (err) {
       // one feed that blows up (a value too big to save, a bug on some odd
       // input) is marked broken and waits its turn, so it can't stall the rest

@@ -1,7 +1,7 @@
 // Busy reads, kept per data center so a page view with the embed doesn't hit
 // D1 every time. The worker still runs (and still counts as a request); a hit
 // just skips the database. Only a 200 is kept.
-export const CACHE_SECONDS = 1800
+const CACHE_SECONDS = 1800
 
 export const cached = async (req, ctx, make) => {
   const cache = globalThis.caches?.default

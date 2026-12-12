@@ -1,5 +1,6 @@
 // Texts when the queue can't keep up. No urls: carriers flag them as spam.
 import { FEED_EVERY } from './queue.js'
+import { getState, setState } from './db.js'
 
 const HOUR = 3600000
 const DAY = 24 * HOUR
@@ -21,10 +22,9 @@ export const alertToSend = async (db, stats, now = Date.now()) => {
 
 // true if nothing went out under this key in the last day, and marks it sent
 const oncePerDay = async (db, key, now) => {
-  const last = await db.prepare('SELECT value FROM state WHERE key = ?').bind(key).first()
-  if (last && now - Number(last.value) < DAY) return false
-  await db.prepare('INSERT INTO state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
-    .bind(key, String(now)).run()
+  const last = await getState(db, key)
+  if (last && now - Number(last) < DAY) return false
+  await setState(db, key, now)
   return true
 }
 

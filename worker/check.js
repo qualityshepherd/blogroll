@@ -5,25 +5,17 @@ import { loadRoll } from './blogroll.js'
 import { probeFeed } from './feeds.js'
 import { feedStatus } from './feed-status.js'
 import { register, FEED_EVERY } from './queue.js'
-import { mapPool } from './utils.js'
+import { mapPool, bareHost } from './utils.js'
+import { getState, setState, bump, blogsIn, today } from './db.js'
 
 export const CHECK_EVERY = 5 * 60000
 // bump when a report's shape changes, so a deploy never serves an old one
 const REPORT_VERSION = 7
 
-const state = async (db, key) => (await db.prepare('SELECT value FROM state WHERE key = ?').bind(key).first())?.value
-const setState = (db, key, value) => db.prepare('INSERT INTO state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
-  .bind(key, value).run()
-
 const status = (feed, now) => feed.error === 'over budget' ? { status: 'unchecked', error: null, code: null, lastPost: null } : feedStatus(feed, now)
 
 // what the cron knows about each blog on the roll
-const known = async (db, domains) => {
-  if (!domains.length) return new Map()
-  const { results } = await db.prepare(`SELECT domain, feed_status, feed_error, feed_code, feed_last_post, feed_checked, feed_from FROM blogs WHERE domain IN (${domains.map(() => '?').join(',')})`)
-    .bind(...domains).all()
-  return new Map(results.map(r => [r.domain, r]))
-}
+const known = async (db, domains) => new Map((await blogsIn(db, 'domain, feed_status, feed_error, feed_code, feed_last_post, feed_checked, feed_from', domains)).map(r => [r.domain, r]))
 
 // the cron read this feed recently enough to trust what it saw, from the
 // address the roll lists now (readings from before codes were stored don't
@@ -33,17 +25,13 @@ const fresh = (row, url, now) => row?.feed_status && row.feed_code != null && ro
 // checksPerDay comes from the plan: every check is up to a budget of fetches
 // to other people's sites, so the day has a ceiling across everyone
 export const checkDomain = async (db, home, { now = Date.now(), budget = 45, checksPerDay = 420, domain: self } = {}) => {
-  const domain = new URL(home).host.replace(/^www\./, '')
+  const domain = bareHost(home)
   const cacheKey = `check:${domain}`
-  const cached = JSON.parse(await state(db, cacheKey) || 'null')
+  const cached = JSON.parse(await getState(db, cacheKey) || 'null')
   if (cached?.v === REPORT_VERSION && now - cached.at < CHECK_EVERY) return cached.report
 
   const base = { domain, home, link: null, error: null, roll: [], checkedAt: now }
-  const dayKey = `checks:${new Date(now).toISOString().slice(0, 10)}`
-  // count and read back in one step: checks landing together each see the others
-  const row = await db.prepare("INSERT INTO state (key, value) VALUES (?, '1') ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1 RETURNING value")
-    .bind(dayKey).first()
-  if (Number(row.value) > checksPerDay) return { ...base, error: 'too many checks today, try tomorrow' }
+  if (await bump(db, `checks:${today(now)}`) > checksPerDay) return { ...base, error: 'too many checks today, try tomorrow' }
 
   const meter = { used: 0, limit: budget }
   const opts = { meter, domain: self }
