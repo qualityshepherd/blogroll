@@ -120,17 +120,20 @@
   }
   const picture = e => {
     const src = e.image && web(e.image)
-    if (src) {
-      const img = document.createElement('img')
-      img.className = 'blogroll-roll-image'
-      img.src = src
-      img.alt = ''
-      img.width = img.height = 48
-      img.loading = 'lazy'
-      img.referrerPolicy = 'no-referrer'
-      img.style.objectFit = 'cover'
-      return img
-    }
+    if (!src) return letterMark(e)
+    const img = document.createElement('img')
+    img.className = 'blogroll-roll-image'
+    img.alt = ''
+    img.width = img.height = 48
+    img.loading = 'lazy'
+    img.referrerPolicy = 'no-referrer'
+    img.style.objectFit = 'cover'
+    // a feed can point at an image that's gone: then it's the letter
+    img.addEventListener('error', () => img.replaceWith(letterMark(e)), { once: true })
+    img.src = src
+    return img
+  }
+  const letterMark = e => {
     const color = /^#[0-9a-f]{6}$/i.test(e.color || '') ? e.color : '#8a8f98'
     const mark = svg('svg', { class: 'blogroll-roll-mark', width: '48', height: '48', viewBox: '0 0 48 48', 'aria-hidden': 'true' })
     mark.appendChild(svg('circle', { cx: '24', cy: '24', r: '24', fill: color, 'fill-opacity': '0.2' }))
