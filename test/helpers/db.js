@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 
 export const D1_MAX_PARAMS = 100
+export const D1_MAX_VALUE_BYTES = 2000000
 
 export const makeDb = () => {
   const sqlite = new DatabaseSync(':memory:')
@@ -17,6 +18,7 @@ export const makeDb = () => {
     bind: (...p) => {
       // D1's limit, not sqlite's: developers.cloudflare.com/d1/platform/limits
       if (p.length > D1_MAX_PARAMS) throw new Error(`too many SQL variables: ${p.length}, D1 allows ${D1_MAX_PARAMS}`)
+      if (p.some(v => typeof v === 'string' && Buffer.byteLength(v) > D1_MAX_VALUE_BYTES)) throw new Error('string or blob too big')
       return wrap(stmt, p)
     },
     _run: () => { const r = stmt.run(...params); db.changes += Number(r.changes); return r },

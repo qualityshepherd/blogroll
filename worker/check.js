@@ -40,9 +40,10 @@ export const checkDomain = async (db, home, { now = Date.now(), budget = 45, che
 
   const base = { domain, home, link: null, error: null, roll: [], checkedAt: now }
   const dayKey = `checks:${new Date(now).toISOString().slice(0, 10)}`
-  const today = Number(await state(db, dayKey) || 0)
-  if (today >= checksPerDay) return { ...base, error: 'too many checks today, try tomorrow' }
-  await setState(db, dayKey, String(today + 1))
+  // count and read back in one step: checks landing together each see the others
+  const row = await db.prepare("INSERT INTO state (key, value) VALUES (?, '1') ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1 RETURNING value")
+    .bind(dayKey).first()
+  if (Number(row.value) > checksPerDay) return { ...base, error: 'too many checks today, try tomorrow' }
 
   const meter = { used: 0, limit: budget }
   const opts = { meter, domain: self }

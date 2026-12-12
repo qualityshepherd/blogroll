@@ -1,5 +1,5 @@
 import { unit as test } from '../testpup.js'
-import { findFeedLink, looksLikeFeed, loadFeed, probeFeed, feedImage } from '../../worker/feeds.js'
+import { findFeedLink, looksLikeFeed, loadFeed, probeFeed, feedImage, MAX_FEED_BYTES } from '../../worker/feeds.js'
 import { makeWeb } from '../helpers/web.js'
 
 test('findFeedLink: rss or atom alternate, resolved', t => {
@@ -118,4 +118,17 @@ test('feedImage: rss <image>, atom <logo> or <icon>, never a post\'s', t => {
   t.is(feedImage('<feed><logo>https://b.example/l.png</logo><icon>https://b.example/i.png</icon></feed>', 'https://b.example/'), 'https://b.example/l.png')
   t.is(feedImage('<rss><channel><item><image><url>https://c.example/post.png</url></image></item></channel></rss>', 'https://c.example/'), null)
   t.is(feedImage('<rss><channel><image><url>javascript:alert(1)</url></image></channel></rss>', 'https://c.example/'), null)
+})
+
+// scanning every post for links is the cron's heaviest work: a feed past the
+// cap is turned away before it costs a run
+test('loadFeed: a feed over the size cap is an error, one under it reads', async t => {
+  const big = '<p>' + 'w '.repeat(5000) + '</p>'
+  const posts = n => Array.from({ length: n }, (_, i) => ({ slug: `p${i}`, text: big }))
+  const per = 10000
+  const web = await makeWeb({ huge: { posts: posts(Math.ceil(MAX_FEED_BYTES / per) + 5) }, fine: { posts: posts(Math.floor(MAX_FEED_BYTES / per) - 20) } })
+  try {
+    t.is((await loadFeed(web.feed('huge'))).error, 'response too large')
+    t.is((await loadFeed(web.feed('fine'))).error, null)
+  } finally { await web.close() }
 })

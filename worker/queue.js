@@ -172,89 +172,97 @@ export const runQueue = async (realDb, { now = Date.now(), budget = 45, queries 
 
   for (const f of due) {
     if (out(feedQueries(f))) return done()
-    const blog = blogs.get(f.domain)
-    // a feed found from this entry's page before: go straight to it. if it
-    // stopped working, look for it again
-    const remembered = blog.feed_url && blog.feed_from === f.url
-    let feed = await loadFeed(remembered ? blog.feed_url : f.url, opts)
-    if (meter.refused) return done()
-    if (remembered && feed.error) {
-      feed = await loadFeed(f.url, opts)
+    try {
+      const blog = blogs.get(f.domain)
+      // a feed found from this entry's page before: go straight to it. if it
+      // stopped working, look for it again
+      const remembered = blog.feed_url && blog.feed_from === f.url
+      let feed = await loadFeed(remembered ? blog.feed_url : f.url, opts)
       if (meter.refused) return done()
-    } else if (remembered && blog.feed_status === 'moved') {
-      // skipping the page skips its redirect; it still moved
-      feed.moved = blog.feed_code
-    }
-    const feedUrl = !feed.error && (feed.found || remembered) ? feed.url : null
+      if (remembered && feed.error) {
+        feed = await loadFeed(f.url, opts)
+        if (meter.refused) return done()
+      } else if (remembered && blog.feed_status === 'moved') {
+        // skipping the page skips its redirect; it still moved
+        feed.moved = blog.feed_code
+      }
+      const feedUrl = !feed.error && (feed.found || remembered) ? feed.url : null
 
-    const verified = []
-    let finished = true
-    const seen = new Set(blog.seen || [])
-    if (feed.error) {
-      stats.errors.push({ domain: f.domain, error: `feed: ${feed.error}` })
-    } else if (!isFullText(feed.posts)) {
-      // excerpts hide their links: read each new post from its own page, once.
-      // a link found there is already verified
-      for (const p of feed.posts) {
-        const url = webHref(p.url, feed.url)
-        if (!url || bareHost(url) !== f.domain || seen.has(url)) continue
-        const page = await fetchText(url, opts)
-        if (meter.refused) { finished = false; break }
-        // a server error or no answer gets another go next pass
-        if (!page.ok && (!page.status || page.status >= 500)) {
-          stats.errors.push({ domain: f.domain, error: `post: ${page.error}` })
-          continue
-        }
-        seen.add(url)
-        const body = page.ok && postBody(page.text)
-        if (!body) continue
-        for (const owner of f.owners) {
-          const known = await knownFor(owner)
-          for (const c of mentionCandidates(f.domain, [{ ...p, url, content: body }], owner, feed.url)) {
-            if (!known.has(c)) verified.push(c)
+      const verified = []
+      let finished = true
+      const seen = new Set(blog.seen || [])
+      if (feed.error) {
+        stats.errors.push({ domain: f.domain, error: `feed: ${feed.error}` })
+      } else if (!isFullText(feed.posts)) {
+        // excerpts hide their links: read each new post from its own page, once.
+        // a link found there is already verified
+        for (const p of feed.posts) {
+          const url = webHref(p.url, feed.url)
+          if (!url || bareHost(url) !== f.domain || seen.has(url)) continue
+          const page = await fetchText(url, opts)
+          if (meter.refused) { finished = false; break }
+          // a server error or no answer gets another go next pass
+          if (!page.ok && (!page.status || page.status >= 500)) {
+            stats.errors.push({ domain: f.domain, error: `post: ${page.error}` })
+            continue
+          }
+          seen.add(url)
+          const body = page.ok && postBody(page.text)
+          if (!body) continue
+          for (const owner of f.owners) {
+            const known = await knownFor(owner)
+            for (const c of mentionCandidates(f.domain, [{ ...p, url, content: body }], owner, feed.url)) {
+              if (!known.has(c)) verified.push(c)
+            }
           }
         }
-      }
-    } else {
-      for (const owner of f.owners) {
-        const seen = await knownFor(owner)
-        for (const c of mentionCandidates(f.domain, feed.posts, owner, feed.url)) {
-          if (seen.has(c)) continue
-          const check = await verifyMention(c, { ...opts, feedUrl: feed.url })
-          if (meter.refused) { finished = false; break }
-          if (check.error) stats.errors.push({ domain: f.domain, error: `post: ${check.error}` })
-          else if (check.verified) verified.push(c)
-          else stats.rejected++
+      } else {
+        for (const owner of f.owners) {
+          const seen = await knownFor(owner)
+          for (const c of mentionCandidates(f.domain, feed.posts, owner, feed.url)) {
+            if (seen.has(c)) continue
+            const check = await verifyMention(c, { ...opts, feedUrl: feed.url })
+            if (meter.refused) { finished = false; break }
+            if (check.error) stats.errors.push({ domain: f.domain, error: `post: ${check.error}` })
+            else if (check.verified) verified.push(c)
+            else stats.rejected++
+          }
+          if (!finished) break
         }
-        if (!finished) break
       }
-    }
 
-    // what we checked is kept even if we ran out partway through
-    const saved = await saveMentions(db, verified)
-    stats.verified += verified.length
-    stats.saved += saved
-    for (const c of verified) (await knownFor(c.toDomain)).add(c)
-    const seenList = [...seen].slice(-SEEN_KEEP)
-    blog.seen = seenList
-    if (!finished) {
-      // the pages read so far stay read
-      await db.prepare('UPDATE blogs SET seen = ? WHERE domain = ?').bind(JSON.stringify(seenList), f.domain).run()
-      return done()
-    }
+      // what we checked is kept even if we ran out partway through
+      const saved = await saveMentions(db, verified)
+      stats.verified += verified.length
+      stats.saved += saved
+      for (const c of verified) (await knownFor(c.toDomain)).add(c)
+      const seenList = [...seen].slice(-SEEN_KEEP)
+      blog.seen = seenList
+      if (!finished) {
+        // the pages read so far stay read
+        await db.prepare('UPDATE blogs SET seen = ? WHERE domain = ?').bind(JSON.stringify(seenList), f.domain).run()
+        return done()
+      }
 
-    stats.feeds++
-    const { status, error, code, lastPost } = feedStatus(feed, now)
-    Object.assign(blog, { feed_status: status, feed_error: error, feed_code: code ?? 0, feed_last_post: lastPost, feed_checked: now, feed_due: now + FEED_EVERY, feed_url: feedUrl, feed_from: f.url })
-    // the live roll's title and newest post: a failed read keeps the last ones
-    const np = feed.newestPost || {}
-    await db.prepare('UPDATE blogs SET feed_status = ?, feed_error = ?, feed_code = ?, feed_last_post = ?, seen = ?, feed_checked = ?, feed_due = ?, feed_url = ?, feed_from = ?, ' +
-      'feed_title = COALESCE(?, feed_title), post_title = COALESCE(?, post_title), post_url = COALESCE(?, post_url), post_date = COALESCE(?, post_date), ' +
-      // the feed's picture as it is now: one it dropped goes too
-      'feed_image = CASE WHEN ? THEN ? ELSE feed_image END WHERE domain = ?')
-      .bind(status, error, code ?? 0, lastPost, JSON.stringify(seenList), now, now + FEED_EVERY, feedUrl, f.url,
-        feed.title || null, np.url ? np.title : null, np.url || null, np.date || null,
-        feed.error ? 0 : 1, feed.image || null, f.domain).run()
+      stats.feeds++
+      const { status, error, code, lastPost } = feedStatus(feed, now)
+      Object.assign(blog, { feed_status: status, feed_error: error, feed_code: code ?? 0, feed_last_post: lastPost, feed_checked: now, feed_due: now + FEED_EVERY, feed_url: feedUrl, feed_from: f.url })
+      // the live roll's title and newest post: a failed read keeps the last ones
+      const np = feed.newestPost || {}
+      await db.prepare('UPDATE blogs SET feed_status = ?, feed_error = ?, feed_code = ?, feed_last_post = ?, seen = ?, feed_checked = ?, feed_due = ?, feed_url = ?, feed_from = ?, ' +
+        'feed_title = COALESCE(?, feed_title), post_title = COALESCE(?, post_title), post_url = COALESCE(?, post_url), post_date = COALESCE(?, post_date), ' +
+        // the feed's picture as it is now: one it dropped goes too
+        'feed_image = CASE WHEN ? THEN ? ELSE feed_image END WHERE domain = ?')
+        .bind(status, error, code ?? 0, lastPost, JSON.stringify(seenList), now, now + FEED_EVERY, feedUrl, f.url,
+          feed.title || null, np.url ? np.title : null, np.url || null, np.date || null,
+          feed.error ? 0 : 1, feed.image || null, f.domain).run()
+    } catch (err) {
+      // one feed that blows up (a value too big to save, a bug on some odd
+      // input) is marked broken and waits its turn, so it can't stall the rest
+      stats.errors.push({ domain: f.domain, error: `feed: ${err.message}` })
+      await db.prepare('UPDATE blogs SET feed_status = ?, feed_error = ?, feed_checked = ?, feed_due = ? WHERE domain = ?')
+        .bind('error', `failed: ${err.message}`.slice(0, 200), now, now + FEED_EVERY, f.domain).run()
+    }
   }
 
   stats.idle = true

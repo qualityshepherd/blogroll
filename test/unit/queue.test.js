@@ -138,6 +138,20 @@ test('queue: an excerpt post page is read once, not every pass', async t => {
   } finally { await web.close() }
 })
 
+// one feed that can't be saved (a post title past D1's 2MB a value) must not
+// stall the queue: it's marked broken, waits its turn, and the rest get read
+test('queue: a feed that blows up is marked broken and the rest still get read', async t => {
+  const blogs = { alice: { roll: ['bob', 'carol'] }, bob: { posts: [{ title: 'x'.repeat(2100000), text: FULL }] }, carol: { posts: [{ text: FULL }] } }
+  const { web, db } = await setup(blogs)
+  try {
+    await drain(db)
+    const row = name => rows(db, 'SELECT feed_status, feed_due FROM blogs WHERE domain = ?', web.domain(name))[0]
+    t.is(row('carol').feed_status, 'ok')
+    t.is(row('bob').feed_status, 'error')
+    t.ok(row('bob').feed_due > NOW)
+  } finally { await web.close() }
+})
+
 test('queue: a sidebar link on an excerpt blog is not a mention', async t => {
   const blogs = pals()
   blogs.bob.truncated = true

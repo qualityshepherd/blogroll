@@ -70,6 +70,33 @@ test('verifyMention: the feed said so but the page does not', async t => {
   } finally { await web.close() }
 })
 
+// the feed claims a link the post no longer has; the site's sidebar links
+// them anyway. only the post counts
+test('verifyMention: a link only in the sidebar is not verified', async t => {
+  const web = await makeWeb({ alice: {}, bob: { posts: [{ slug: 'p', page: '<html><body><article><p>edited out</p></article><aside><a href="ALICE">my roll</a></aside></body></html>' }] } })
+  try {
+    web.blogs.bob.posts[0].page = web.blogs.bob.posts[0].page.replace('ALICE', web.home('alice'))
+    const r = await verifyMention({ fromDomain: web.domain('bob'), fromPost: web.post('bob', 'p'), toUrl: web.home('alice') })
+    t.is(r.verified, false)
+  } finally { await web.close() }
+})
+
+// plenty of small blogs have no <article> or <main>: then the page is the post
+test('verifyMention: a page with no article or main still counts its links', async t => {
+  const web = await makeWeb({ alice: {}, bob: { posts: [{ slug: 'p', page: '<html><body><p>see <a href="ALICE">alice</a></p></body></html>' }] } })
+  try {
+    web.blogs.bob.posts[0].page = web.blogs.bob.posts[0].page.replace('ALICE', web.home('alice'))
+    const r = await verifyMention({ fromDomain: web.domain('bob'), fromPost: web.post('bob', 'p'), toUrl: web.home('alice') })
+    t.is(r.verified, true)
+  } finally { await web.close() }
+})
+
+// a post page followed by "related posts", each its own <article>
+test('postBody: the first article only, not the related posts after it', t => {
+  const body = postBody('<article><p>the post</p></article><section><article><a href="https://other.example/">related</a></article></section>')
+  t.is(body, '<p>the post</p>')
+})
+
 test('verifyMention: a page we cannot load is not verified, and says why', async t => {
   const web = await makeWeb({ bob: { posts: [{ slug: 'p' }], status: { '/posts/p': 500 } } })
   try {

@@ -48,21 +48,26 @@ export const isAppShell = html => {
 // article or main, no links counted
 export const postBody = html => {
   const page = String(html || '')
-  for (const tag of ['article', 'main']) {
-    const m = new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*)</${tag}>`, 'i').exec(page)
-    if (m) return m[1]
-  }
+  // the first article: a post page's "related posts" are often articles too.
+  // main is one per page, so all of it
+  const article = /<article\b[^>]*>([\s\S]*?)<\/article>/i.exec(page)
+  if (article) return article[1]
+  const main = /<main\b[^>]*>([\s\S]*)<\/main>/i.exec(page)
+  if (main) return main[1]
   return null
 }
 
-// the link has to be on the real post page. a page that's an empty js app
+// the link has to be in the real post. a page that's an empty js app
 // can't show it, so the blog's own feed (on its own domain, not feedpress)
 // speaks for it
 export const verifyMention = async (c, opts = {}) => {
   const page = await fetchText(c.fromPost, opts)
   if (!page.ok) return { verified: false, error: page.error }
   const want = urlMatchKey(c.toUrl)
-  if (hrefs(page.text, page.url).some(h => urlMatchKey(h) === want)) return { verified: true, error: null }
+  // the post itself when the page marks it, so a sidebar never vouches. no
+  // <article> or <main>, and the page is the post
+  const post = postBody(page.text) ?? page.text
+  if (hrefs(post, page.url).some(h => urlMatchKey(h) === want)) return { verified: true, error: null }
   const ownFeed = opts.feedUrl && bareHost(opts.feedUrl) === c.fromDomain
   return { verified: Boolean(ownFeed && isAppShell(page.text)), error: null }
 }

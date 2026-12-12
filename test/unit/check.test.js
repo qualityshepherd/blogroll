@@ -298,3 +298,14 @@ test('check: the roll it just read is kept, so the circle opml works at once', a
     t.is(rows(db, 'SELECT roll_due FROM blogs WHERE domain = ?', web.domain('alice'))[0].roll_due, NOW)
   } finally { await web.close() }
 })
+
+// five at once against a cap of two: each has to see the others' counts
+test('check: the daily cap holds when checks land at the same moment', async t => {
+  const names = ['alice', 'bob', 'carol', 'dave', 'erin']
+  const web = await makeWeb(Object.fromEntries(names.map(n => [n, {}])))
+  const db = makeDb()
+  try {
+    const results = await Promise.all(names.map(n => check(db, web, n, { checksPerDay: 2 })))
+    t.is(results.filter(r => r.error !== 'too many checks today, try tomorrow').length, 2)
+  } finally { await web.close() }
+})

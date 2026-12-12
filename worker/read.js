@@ -52,9 +52,10 @@ const wake = async (db, domain, row, now) => {
   if (row?.registered) return
   if (row && !row.roll_link && row.roll_checked && now - row.roll_checked < DAY) return
   const key = `lazy:${new Date(now).toISOString().slice(0, 10)}`
-  const count = Number((await db.prepare('SELECT value FROM state WHERE key = ?').bind(key).first())?.value || 0)
-  if (count >= LAZY_PER_DAY) return
-  await db.prepare('INSERT INTO state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(key, String(count + 1)).run()
+  // count and read back in one step: strangers arriving together each see the others
+  const count = await db.prepare("INSERT INTO state (key, value) VALUES (?, '1') ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1 RETURNING value")
+    .bind(key).first()
+  if (Number(count.value) > LAZY_PER_DAY) return
   await register(db, `https://${domain}/`, now)
 }
 

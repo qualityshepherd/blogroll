@@ -121,6 +121,14 @@ test('feed: strangers can only queue so many checks a day', async t => {
   t.is(rows(db, 'SELECT count(*) AS n FROM blogs')[0].n, LAZY_PER_DAY)
 })
 
+test('feed: the strangers cap holds when they all arrive at once', async t => {
+  const db = makeDb()
+  const env = { DB: db, DOMAIN_NAME: 'blogroll.example' }
+  await Promise.all(Array.from({ length: LAZY_PER_DAY + 5 }, (_, i) =>
+    worker.fetch(new Request(`https://blogroll.example/mentions/rush${i}.example.xml`), env)))
+  t.is(rows(db, 'SELECT count(*) AS n FROM blogs')[0].n, LAZY_PER_DAY)
+})
+
 test('feed: a bad domain is a 404', async t => {
   const env = { DB: makeDb() }
   for (const path of ['/mentions/.xml', '/mentions/no%20way.xml', '/mentions/a..b.xml', '/mentions/x.xml?']) {

@@ -148,7 +148,9 @@
     const mark = svg('svg', { class: 'blogroll-roll-mark', width: '48', height: '48', viewBox: '0 0 48 48', 'aria-hidden': 'true' })
     mark.appendChild(svg('circle', { cx: '24', cy: '24', r: '24', fill: color, 'fill-opacity': '0.2' }))
     const letter = svg('text', { x: '24', y: '24', 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': '22', fill: color })
-    letter.textContent = ((e.title || e.domain || '').match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase()
+    // "The Grumpy Welshman" is a G
+    const name = (e.title || e.domain || '').replace(/^\s*(the|an?)\s+(?=\S)/i, '')
+    letter.textContent = (name.match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase()
     mark.appendChild(letter)
     return mark
   }

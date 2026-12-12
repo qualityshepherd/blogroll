@@ -5,6 +5,10 @@ import { fetchText } from './fetch.js'
 import { linkTags, hasRel, webHref } from './html.js'
 import { isoDate } from './utils.js'
 
+// a feed bigger than this costs more cpu to scan for links than a run can
+// spare: ~2MB scans in tens of ms, 5MB in over 100
+export const MAX_FEED_BYTES = 2 * 1024 * 1024
+
 const newest = dates => dates.filter(Boolean).sort().at(-1) || null
 
 // post dates only: everything before the first item is the feed's own
@@ -31,6 +35,7 @@ export const looksLikeFeed = text =>
 // is the http status we ended on; moved, a permanent redirect on the way
 const fetchFeed = async (url, opts) => {
   const failed = (at, r, error, moved) => ({ url: at, text: null, error, code: r.status || null, moved: moved || null })
+  opts = { ...opts, maxBytes: MAX_FEED_BYTES }
   const r = await fetchText(url, opts)
   if (!r.ok) return failed(url, r, r.error)
   if (looksLikeFeed(r.text)) return { url: r.url, text: r.text, error: null, code: r.status, moved: r.moved || null }
