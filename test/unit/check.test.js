@@ -156,9 +156,23 @@ test('check: an https guess at an http-only blog still works, and registers the 
 
 // the cheap re-check: what the cron already read recently isn't fetched again
 
-const seed = (db, web, name, status, error, checked, code = 200) => db.sqlite.prepare(
-  'INSERT INTO blogs (domain, home, feed_status, feed_error, feed_checked, feed_code, added) VALUES (?, ?, ?, ?, ?, ?, 0)'
-).run(web.domain(name), web.home(name), status, error, checked, code)
+// what the cron stored: read from the roll entry's address unless said otherwise
+const seed = (db, web, name, status, error, checked, code = 200, from = web.feed(name)) => db.sqlite.prepare(
+  'INSERT INTO blogs (domain, home, feed_status, feed_error, feed_checked, feed_code, feed_from, added) VALUES (?, ?, ?, ?, ?, ?, ?, 0)'
+).run(web.domain(name), web.home(name), status, error, checked, code, from)
+
+// someone changed the line on their roll: what the cron read before was
+// a different address, so it says nothing about this one
+test('check: a recent cron read of a different address is fetched fresh', async t => {
+  const web = await makeWeb({ alice: { roll: ['bob'] }, bob: { posts: [{ text: full }] } })
+  const db = makeDb()
+  try {
+    seed(db, web, 'bob', 'error', 'no feed found', NOW - HOUR, 200, web.home('bob'))
+    const r = await check(db, web, 'alice')
+    t.is(r.roll[0].status, 'ok')
+    t.ok(web.hitsFor('bob').length > 0)
+  } finally { await web.close() }
+})
 
 test('check: feeds the cron read in the last few hours come from the cron, not a fetch', async t => {
   const web = await makeWeb({ alice: { roll: ['bob', 'carol'] }, bob: { posts: [{ text: full }] }, carol: { posts: [{ text: full }] } })
