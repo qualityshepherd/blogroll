@@ -321,6 +321,85 @@ test('roll opml: denied blogs are left out', async t => {
   } finally { await web.close() }
 })
 
+// the live roll: who you read, freshest post first, for a /blogroll page
+const DAY = 86400000
+const living = () => ({
+  alice: { roll: ['bob', 'carol', 'dave'], rollFormat: 'text' },
+  bob: { posts: [{ slug: 'old', title: 'Old one', date: new Date(NOW - 9 * DAY).toUTCString() }, { slug: 'newer', title: 'Newer one', date: new Date(NOW - 3 * DAY).toUTCString() }] },
+  carol: { posts: [{ slug: 'fresh', title: 'Fresh & new', date: new Date(NOW - DAY).toUTCString() }] },
+  dave: { posts: [] }
+})
+
+test('roll json: your roll, freshest post first, each with its newest post', async t => {
+  const { web, get } = await setup(living())
+  try {
+    const res = await get(`/roll/${web.domain('alice')}.json`)
+    t.is(res.status, 200)
+    t.is(res.headers.get('access-control-allow-origin'), '*')
+    const roll = await res.json()
+    t.deepEqual(roll.map(e => e.domain), [web.domain('carol'), web.domain('bob'), web.domain('dave')])
+    t.deepEqual(roll[0], {
+      domain: web.domain('carol'),
+      home: web.home('carol'),
+      title: 'carol',
+      post: { title: 'Fresh & new', url: web.post('carol', 'fresh'), date: new Date(NOW - DAY).toISOString() },
+      image: null,
+      color: roll[0].color
+    })
+    t.is(roll[1].post.url, web.post('bob', 'newer'))
+    t.is(roll[2].post, null)
+  } finally { await web.close() }
+})
+
+test('roll json: a feed that breaks keeps showing its last post', async t => {
+  const { web, db, get } = await setup(living())
+  try {
+    web.blogs.carol.status = { '/feed.xml': 500, '/': 500 }
+    await drain(db, NOW + 7 * 3600000)
+    t.is(rows(db, 'SELECT feed_status FROM blogs WHERE domain = ?', web.domain('carol'))[0].feed_status, 'error')
+    const roll = await (await get(`/roll/${web.domain('alice')}.json`)).json()
+    t.is(roll.find(e => e.domain === web.domain('carol')).post.title, 'Fresh & new')
+  } finally { await web.close() }
+})
+
+test('roll json: the newest post\'s image, else the feed\'s, else nothing; a color either way', async t => {
+  const blogs = living()
+  blogs.carol.posts[0].text = '<p><img src="/img/fresh.jpg"> words</p>'
+  blogs.bob.image = 'https://bob.example/logo.png'
+  const { web, get } = await setup(blogs)
+  try {
+    const roll = await (await get(`/roll/${web.domain('alice')}.json`)).json()
+    t.deepEqual(roll.map(e => e.image), [`${web.home('carol')}img/fresh.jpg`, 'https://bob.example/logo.png', null])
+    t.ok(roll.every(e => /^#[0-9a-f]{6}$/.test(e.color)))
+    const again = await (await get(`/roll/${web.domain('alice')}.json`)).json()
+    t.deepEqual(again.map(e => e.color), roll.map(e => e.color))
+  } finally { await web.close() }
+})
+
+test('roll json: a new post with no image doesn\'t keep the old post\'s', async t => {
+  const blogs = living()
+  blogs.carol.posts[0].text = '<p><img src="/img/fresh.jpg"> words</p>'
+  const { web, db, get } = await setup(blogs)
+  try {
+    blogs.carol.posts.unshift({ slug: 'plain', title: 'Plain', date: new Date(NOW).toUTCString() })
+    await drain(db, NOW + 7 * 3600000)
+    const carol = (await (await get(`/roll/${web.domain('alice')}.json`)).json()).find(e => e.domain === web.domain('carol'))
+    t.deepEqual([carol.post.title, carol.image], ['Plain', null])
+  } finally { await web.close() }
+})
+
+test('roll json: no roll, nothing to show', async t => {
+  t.is((await worker.fetch(new Request('https://blogroll.example/roll/nobody.example.json'), { DB: makeDb() })).status, 404)
+})
+
+test('roll json: denied blogs are left out', async t => {
+  const { web, db } = await setup(living())
+  try {
+    const res = await worker.fetch(new Request(`https://blogroll.example/roll/${web.domain('alice')}.json`), deniedEnv(db, web.domain('bob')))
+    t.deepEqual((await res.json()).map(e => e.domain), [web.domain('carol'), web.domain('dave')])
+  } finally { await web.close() }
+})
+
 // a reader subscribing to the opml may knock first
 test('circle opml: a HEAD gets the same answer, no body', async t => {
   const { web, db } = await setup()

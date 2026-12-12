@@ -144,6 +144,52 @@ export const circleOpml = (db, rawDomain, { denied } = {}) => opmlFor(db, rawDom
 // keeps opml live reads exactly who you picked
 export const rollOpml = (db, rawDomain, { denied } = {}) => opmlFor(db, rawDomain, denied, 'roll', m => m.filter(e => e.hop === 0))
 
+// a blog's own color, from its name: the same every time, never too dark
+// or too pale to see
+const colorOf = domain => {
+  let h = 0
+  for (const c of domain) h = (h * 31 + c.codePointAt(0)) >>> 0
+  const hue = h % 360
+  const f = n => {
+    const k = (n + hue / 30) % 12
+    const v = 0.5 - 0.3 * Math.max(-1, Math.min(k - 3, 9 - k, 1))
+    return Math.round(v * 255).toString(16).padStart(2, '0')
+  }
+  return `#${f(0)}${f(8)}${f(4)}`
+}
+
+// your roll with each blog's newest post, freshest first, for a /blogroll
+// page. hop 0 only: who you read, not who can mention you
+export const rollJson = async (db, rawDomain, { denied } = {}) => {
+  const domain = cleanDomain(rawDomain)
+  if (!domain || isDenied(domain, denied)) return new Response('not found', { status: 404 })
+  const { members } = await circleOf(db, domain, denied)
+  if (!members) return new Response('not found', { status: 404 })
+  const roll = members.filter(m => m.hop === 0)
+  const known = new Map()
+  if (roll.length) {
+    const { results } = await db.prepare(`SELECT domain, feed_title, post_title, post_url, post_date, post_image, feed_image FROM blogs WHERE domain IN (${roll.map(() => '?').join(',')})`)
+      .bind(...roll.map(m => m.domain)).all()
+    for (const r of results) known.set(r.domain, r)
+  }
+  const entries = roll.map(m => {
+    const b = known.get(m.domain) || {}
+    return {
+      domain: m.domain,
+      home: m.home,
+      // the roll's own name for them first: it's who you say they are
+      title: m.title || b.feed_title || m.domain,
+      post: b.post_url ? { title: b.post_title || '', url: b.post_url, date: b.post_date } : null,
+      image: b.post_image || b.feed_image || null,
+      color: colorOf(m.domain)
+    }
+  })
+  // freshest first; nothing read yet goes last, in roll order
+  const at = e => e.post?.date || ''
+  entries.sort((a, b) => at(b).localeCompare(at(a)))
+  return new Response(JSON.stringify(entries), { headers: headers('application/json') })
+}
+
 // every mention of a blog, newest first, for a /mentions page. the latest
 // hundred; the feed and the per-post embed cover the rest
 const ALL_LIMIT = 100

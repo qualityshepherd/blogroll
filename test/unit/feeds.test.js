@@ -1,5 +1,5 @@
 import { unit as test } from '../testpup.js'
-import { findFeedLink, looksLikeFeed, loadFeed, probeFeed } from '../../worker/feeds.js'
+import { findFeedLink, looksLikeFeed, loadFeed, probeFeed, feedImage } from '../../worker/feeds.js'
 import { makeWeb } from '../helpers/web.js'
 
 test('findFeedLink: rss or atom alternate, resolved', t => {
@@ -56,7 +56,7 @@ test('loadFeed: a homepage finds its feed, one extra fetch', async t => {
 test('loadFeed: errors say what broke', async t => {
   const web = await makeWeb({ bob: { status: { '/feed.xml': 500 } }, carol: { status: { '/': 404 } } })
   try {
-    t.deepEqual(await loadFeed(web.feed('bob')), { url: web.feed('bob'), posts: [], error: 'http 500', code: 500, moved: null, lastPost: null })
+    t.deepEqual(await loadFeed(web.feed('bob')), { url: web.feed('bob'), posts: [], error: 'http 500', code: 500, moved: null, lastPost: null, title: null, image: null, newestPost: null })
     t.is((await loadFeed(web.home('bob'))).error, 'http 500')
     t.is((await loadFeed(web.home('carol'))).error, 'http 404')
   } finally { await web.close() }
@@ -109,4 +109,13 @@ test('loadFeed: the newest post date too', async t => {
   try {
     t.is((await loadFeed(web.feed('bob'))).lastPost, '2024-03-05T00:00:00.000Z')
   } finally { await web.close() }
+})
+
+// the feed's own picture, for the live roll
+test('feedImage: rss <image>, atom <logo> or <icon>, never a post\'s', t => {
+  t.is(feedImage('<rss><channel><title>a</title><image><url><![CDATA[ /me.png ]]></url></image><item></item></channel></rss>', 'https://a.example/feed.xml'), 'https://a.example/me.png')
+  t.is(feedImage('<feed><icon>https://b.example/i.png</icon><entry></entry></feed>', 'https://b.example/'), 'https://b.example/i.png')
+  t.is(feedImage('<feed><logo>https://b.example/l.png</logo><icon>https://b.example/i.png</icon></feed>', 'https://b.example/'), 'https://b.example/l.png')
+  t.is(feedImage('<rss><channel><item><image><url>https://c.example/post.png</url></image></item></channel></rss>', 'https://c.example/'), null)
+  t.is(feedImage('<rss><channel><image><url>javascript:alert(1)</url></image></channel></rss>', 'https://c.example/'), null)
 })

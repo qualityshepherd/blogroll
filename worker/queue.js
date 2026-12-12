@@ -246,8 +246,15 @@ export const runQueue = async (realDb, { now = Date.now(), budget = 45, queries 
     stats.feeds++
     const { status, error, code, lastPost } = feedStatus(feed, now)
     Object.assign(blog, { feed_status: status, feed_error: error, feed_code: code ?? 0, feed_last_post: lastPost, feed_checked: now, feed_due: now + FEED_EVERY, feed_url: feedUrl, feed_from: f.url })
-    await db.prepare('UPDATE blogs SET feed_status = ?, feed_error = ?, feed_code = ?, feed_last_post = ?, seen = ?, feed_checked = ?, feed_due = ?, feed_url = ?, feed_from = ? WHERE domain = ?')
-      .bind(status, error, code ?? 0, lastPost, JSON.stringify(seenList), now, now + FEED_EVERY, feedUrl, f.url, f.domain).run()
+    // the live roll's title and newest post: a failed read keeps the last ones
+    const np = feed.newestPost || {}
+    await db.prepare('UPDATE blogs SET feed_status = ?, feed_error = ?, feed_code = ?, feed_last_post = ?, seen = ?, feed_checked = ?, feed_due = ?, feed_url = ?, feed_from = ?, ' +
+      'feed_title = COALESCE(?, feed_title), post_title = COALESCE(?, post_title), post_url = COALESCE(?, post_url), post_date = COALESCE(?, post_date), ' +
+      // a picture goes with its post or feed: a new post without one clears it
+      'post_image = CASE WHEN ? THEN ? ELSE post_image END, feed_image = CASE WHEN ? THEN ? ELSE feed_image END WHERE domain = ?')
+      .bind(status, error, code ?? 0, lastPost, JSON.stringify(seenList), now, now + FEED_EVERY, feedUrl, f.url,
+        feed.title || null, np.url ? np.title : null, np.url || null, np.date || null,
+        np.url ? 1 : 0, np.image || null, feed.error ? 0 : 1, feed.image || null, f.domain).run()
   }
 
   stats.idle = true

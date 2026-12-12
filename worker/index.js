@@ -3,7 +3,7 @@ import { limitsFor } from './plan.js'
 import { alertToSend, crashAlertToSend } from './alert.js'
 import { runLog } from './log.js'
 import { recordUsage } from './usage.js'
-import { mentionFeed, pageMentions, allMentions, circleOpml, rollOpml, cleanDomain } from './read.js'
+import { mentionFeed, pageMentions, allMentions, circleOpml, rollOpml, rollJson, cleanDomain } from './read.js'
 import { checkDomain } from './check.js'
 import { bareHost } from './utils.js'
 import { trackHit } from './hit.js'
@@ -46,6 +46,8 @@ const route = (req, env, ctx) => {
   if (all) return cached(req, ctx, () => loadDenied(env).then(denied => allMentions(env.DB, decodeURIComponent(all[1]), { denied })))
   const circle = url.pathname.match(/^\/circle\/(.+)\.opml$/)
   if (circle) return cached(req, ctx, () => loadDenied(env).then(denied => circleOpml(env.DB, decodeURIComponent(circle[1]), { denied })))
+  const live = url.pathname.match(/^\/roll\/(.+)\.json$/)
+  if (live) return cached(req, ctx, () => loadDenied(env).then(denied => rollJson(env.DB, decodeURIComponent(live[1]), { denied })))
   const roll = url.pathname.match(/^\/roll\/(.+)\.opml$/)
   if (roll) return cached(req, ctx, () => loadDenied(env).then(denied => rollOpml(env.DB, decodeURIComponent(roll[1]), { denied })))
   const feed = url.pathname.match(/^\/mentions\/(.+)\.xml$/)

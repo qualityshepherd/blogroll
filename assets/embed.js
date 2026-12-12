@@ -18,8 +18,15 @@
 // A /mentions page? Add data-all to list every mention of your site, each with
 // the page it linked.
 //
+// A /blogroll page? Add data-roll to list who you read, freshest post first,
+// each with its newest post and when it went up. Or put
+// <div data-blogroll-roll></div> anywhere, markdown included: it fills
+// itself, even when a single page app draws it later.
+//
 // No cookies, no tracking, unstyled: it wears your blog's css. Hooks are
-// .blogroll-mentions, .blogroll-mentions-heading, .blogroll-mentions-list
+// .blogroll-mentions, .blogroll-mentions-heading, .blogroll-mentions-list,
+// and for the roll .blogroll-roll, .blogroll-roll-blog, .blogroll-roll-post,
+// .blogroll-roll-image (a picture) or .blogroll-roll-mark (a color square)
 (() => {
   const script = document.currentScript
   if (!script) return
@@ -87,6 +94,130 @@
     })
   }
 
+  const web = href => {
+    try {
+      const u = new URL(href)
+      return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : null
+    } catch { return null }
+  }
+
+  // "3 days ago", in the reader's language
+  const UNITS = [['year', 31557600], ['month', 2629800], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]]
+  const ago = iso => {
+    const s = (Date.parse(iso) - Date.now()) / 1000
+    const [unit, size] = UNITS.find(([, size]) => Math.abs(s) >= size) || UNITS[6]
+    return new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(Math.round(s / size), unit)
+  }
+
+  // the newest post's image or the feed's, from their own server with no
+  // referrer; none, and it's a square of the blog's color. sized by
+  // attributes, so your css wins
+  const SVG = 'http://www.w3.org/2000/svg'
+  const picture = e => {
+    const src = e.image && web(e.image)
+    if (src) {
+      const img = document.createElement('img')
+      img.className = 'blogroll-roll-image'
+      img.src = src
+      img.alt = ''
+      img.width = img.height = 48
+      img.loading = 'lazy'
+      img.referrerPolicy = 'no-referrer'
+      img.style.objectFit = 'cover'
+      return img
+    }
+    const mark = document.createElementNS(SVG, 'svg')
+    mark.setAttribute('class', 'blogroll-roll-mark')
+    mark.setAttribute('width', '48')
+    mark.setAttribute('height', '48')
+    mark.setAttribute('viewBox', '0 0 1 1')
+    mark.setAttribute('aria-hidden', 'true')
+    const rect = document.createElementNS(SVG, 'rect')
+    rect.setAttribute('width', '1')
+    rect.setAttribute('height', '1')
+    rect.setAttribute('fill', /^#[0-9a-f]{6}$/i.test(e.color || '') ? e.color : '#888888')
+    mark.appendChild(rect)
+    return mark
+  }
+
+  // textContent only, http(s) links only
+  const buildRoll = roll => {
+    const list = document.createElement('ul')
+    list.className = 'blogroll-roll'
+    for (const e of roll) {
+      const home = web(e.home)
+      if (!home) continue
+      const li = document.createElement('li')
+      li.appendChild(picture(e))
+      li.appendChild(document.createTextNode(' '))
+      const blog = document.createElement('a')
+      blog.className = 'blogroll-roll-blog'
+      blog.href = home
+      blog.textContent = e.title || e.domain
+      blog.rel = 'noopener'
+      li.appendChild(blog)
+      const postUrl = e.post && web(e.post.url)
+      if (postUrl) {
+        li.appendChild(document.createTextNode(' '))
+        const post = document.createElement('a')
+        post.className = 'blogroll-roll-post'
+        post.href = postUrl
+        post.textContent = e.post.title || postUrl
+        post.rel = 'noopener'
+        li.appendChild(post)
+        if (e.post.date && !isNaN(Date.parse(e.post.date))) {
+          li.appendChild(document.createTextNode(' '))
+          const time = document.createElement('time')
+          time.dateTime = e.post.date
+          time.textContent = ago(e.post.date)
+          li.appendChild(time)
+        }
+      }
+      list.appendChild(li)
+    }
+    return list.children.length ? list : null
+  }
+
+  const domain = script.dataset.domain || location.host.replace(/^www\./, '')
+
+  const showRoll = (forDomain, place) => {
+    fetch(new URL(`/roll/${forDomain}.json`, script.dataset.api || script.src))
+      .then(res => (res.ok ? res.json() : null))
+      .then(roll => {
+        const list = Array.isArray(roll) && buildRoll(roll)
+        if (list) place(list)
+      })
+      .catch(() => {})
+  }
+
+  // single page apps: put an empty element in the page (markdown can hold
+  // <div data-blogroll-roll></div>) and hand it over after rendering
+  window.blogrollRoll = (el, forDomain) => {
+    showRoll(forDomain || domain, list => {
+      if (!el.isConnected || el.querySelector('.blogroll-roll')) return
+      el.appendChild(list)
+    })
+  }
+
+  // any <div data-blogroll-roll></div> fills itself, now or whenever it
+  // turns up: a markdown page, or a single page app drawing it later. the
+  // attribute's value, if any, is whose roll
+  const claimed = new WeakSet()
+  const fillRolls = () => {
+    for (const el of document.querySelectorAll('[data-blogroll-roll]')) {
+      if (claimed.has(el)) continue
+      claimed.add(el)
+      window.blogrollRoll(el, el.getAttribute('data-blogroll-roll') || undefined)
+    }
+  }
+  fillRolls()
+  let queued = false
+  new MutationObserver(() => {
+    if (queued) return
+    queued = true
+    requestAnimationFrame(() => { queued = false; fillRolls() })
+  }).observe(document.documentElement, { childList: true, subtree: true })
+
   if (script.hasAttribute('data-manual')) return
 
   const after = box => {
@@ -96,10 +227,17 @@
     script.insertAdjacentElement('afterend', box)
   }
 
+  // data-roll: your roll, live, for a /blogroll page
+  if (script.hasAttribute('data-roll')) {
+    showRoll(domain, list => {
+      if (!document.querySelector('.blogroll-roll')) script.insertAdjacentElement('afterend', list)
+    })
+    return
+  }
+
   // data-all: every mention of this site, for a /mentions page. data-domain
   // if the page lives somewhere other than the blog
   if (script.hasAttribute('data-all')) {
-    const domain = script.dataset.domain || location.host.replace(/^www\./, '')
     show(new URL(`/mentions/${domain}.json`, script.dataset.api || script.src), after)
     return
   }

@@ -1,9 +1,10 @@
 // Getting a blog's posts from whatever its roll entry points at: the feed,
 // or a homepage that links to it.
-import { parseFeed } from './feedParser.js'
+import { parseFeed, parseFeedTitle } from './feedParser.js'
 import { fetchText } from './fetch.js'
 import { linkTags, hasRel, webHref } from './html.js'
 import { isoDate } from './utils.js'
+import { extractFirstImage } from './feedRules.js'
 
 const newest = dates => dates.filter(Boolean).sort().at(-1) || null
 
@@ -44,11 +45,35 @@ const fetchFeed = async (url, opts) => {
   return { url: f.url, text: f.text, error: null, code: f.status, moved: r.moved || f.moved || null, found: true }
 }
 
-// the posts, for the cron
+// the newest post by date, its link made absolute. no dates, no newest
+const newestPost = (posts, base) => {
+  const dated = posts.map(p => ({ p, date: isoDate(p.date) })).filter(x => x.date)
+  const top = dated.sort((a, b) => b.date.localeCompare(a.date))[0]
+  const url = top && webHref(top.p.url, base)
+  return url ? { title: top.p.title || '', url, date: top.date, image: extractFirstImage(top.p.content, url) || null } : null
+}
+
+// the feed's own picture: rss <image><url>, atom <logo> or <icon>. only
+// what comes before the first post
+export const feedImage = (text, base) => {
+  const head = text.slice(0, Math.max(0, text.search(/<(item|entry)\b/i)) || text.length)
+  const m = /<image\b[^>]*>[\s\S]*?<url>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)/i.exec(head) ||
+    /<logo>\s*([^<\s]+)/i.exec(head) || /<icon>\s*([^<\s]+)/i.exec(head)
+  return (m && webHref(m[1], base)) || null
+}
+
+// the posts, for the cron, plus what the feed calls itself and its newest post
 export const loadFeed = async (url, opts = {}) => {
   const { text, ...feed } = await fetchFeed(url, opts)
   const posts = text ? parseFeed(text, { url: feed.url }) : []
-  return { ...feed, posts, lastPost: newest(posts.map(p => isoDate(p.date))) }
+  return {
+    ...feed,
+    posts,
+    lastPost: newest(posts.map(p => isoDate(p.date))),
+    title: text ? parseFeedTitle(text) || null : null,
+    image: text ? feedImage(text, feed.url) : null,
+    newestPost: newestPost(posts, feed.url)
+  }
 }
 
 // just whether it works and how many posts, for the check page. no parsing:

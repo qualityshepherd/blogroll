@@ -11,6 +11,7 @@
 //   the feed only. url, if set, is what the feed claims the post's url is.
 //   page, if set, is the post page's whole html
 // truncated: feed carries no post bodies. status: { path: code }
+// image: the feed's own <image> url
 // redirect: { path: [to, code] }
 import { createServer } from 'node:http'
 
@@ -61,6 +62,7 @@ export const makeWeb = async (blogs) => {
 
   const rss = (name, blog) => '<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>' +
     `<title>${name}</title><link>${home(name)}</link>` +
+    (blog.image ? `<image><url>${esc(blog.image)}</url><title>${name}</title></image>` : '') +
     postsOf(blog).map(p => '<item>' +
       `<title>${esc(p.title)}</title><link>${esc(p.url || post(name, p.slug))}</link><pubDate>${p.date}</pubDate>` +
       (blog.truncated
