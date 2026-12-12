@@ -141,7 +141,9 @@ test('e2e: embed: data-roll lists the roll, freshest post first, with links to b
     // alice lists bob; carol joins her roll for this one
     const alice = `alice.localhost:${port}`
     s.db.sqlite.prepare('UPDATE blogs SET roll = ? WHERE domain = ?').run(JSON.stringify(['bob', 'carol'].map(n => ({ domain: `${n}.localhost:${port}`, url: s.at(n, '/feed.xml'), home: s.at(n, '/') }))), alice)
-    latest('bob', 'Older <b>post</b>', '2026-11-01T00:00:00.000Z', s.at('bob', '/avatar.jpg'))
+    // a real image, so it loads: a missing one turns into the letter
+    const avatar = s.at('blogroll', '/favicon.svg')
+    latest('bob', 'Older <b>post</b>', '2026-11-01T00:00:00.000Z', avatar)
     latest('carol', 'Newer post', '2026-12-01T00:00:00.000Z')
     await t.goto(s.at('alice', '/blogroll'))
     await t.waitFor('.blogroll-roll li')
@@ -159,7 +161,7 @@ test('e2e: embed: data-roll lists the roll, freshest post first, with links to b
     t.is(items[1].title, 'Older <b>post</b>')
     t.is(items[0].when, '2026-12-01T00:00:00.000Z')
     // bob has an avatar, loaded without saying where from; carol gets her letter
-    t.deepEqual([items[1].image, items[1].referrer, items[1].letter], [s.at('bob', '/avatar.jpg'), 'no-referrer', null])
+    t.deepEqual([items[1].image, items[1].referrer, items[1].letter], [avatar, 'no-referrer', null])
     t.deepEqual([items[0].image, items[0].letter], [null, 'C'])
     t.ok(await t.eval(() => document.querySelector('script[src$="embed.js"]').nextElementSibling.classList.contains('blogroll-roll')))
   } finally { await s.close() }
