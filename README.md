@@ -34,6 +34,8 @@ Read your roll. Hear from your circle. `/roll/yourdomain.opml` is who you read; 
 
 `/circle/yourdomain.opml` is your roll, then your friends' rolls. That's other people's picks, which makes it great for mentions and lousy for reading.
 
+Show it, too: the embed turns your roll into a live list on any page, freshest post first, with blogs gone quiet sinking to the bottom (see [The embed](#the-embed)).
+
 The check page shows a dot by every blog on your roll: working, moved, dormant, empty, or broken. A blogroll that's mostly dots gone quiet is a badge, not a circle.
 
 ## The rules
@@ -105,7 +107,7 @@ Want a /blogroll page that isn't a badge? Add `data-roll`, and it lists your rol
 <script src="https://blogroll.brine.dev/embed.js" data-roll defer></script>
 ```
 
-Each blog gets its avatar or logo, the image its own feed carries, or else its first letter in a circle of its own color. Avatars load straight from the blog's own server, the same as in any feed reader, with no referrer, so they don't learn which page they're on. The hooks are `.blogroll-roll`, `.blogroll-roll-blog`, `.blogroll-roll-post`, and `.blogroll-roll-image` or `.blogroll-roll-mark` for the picture, 48px until your css says otherwise.
+Each blog gets its avatar or logo, the image its own feed carries, or else its first letter in a circle of its own color. An avatar that won't load turns into the letter. Avatars load straight from the blog's own server, the same as in any feed reader, with no referrer, so they don't learn which page they're on. The hooks are `.blogroll-roll`, `.blogroll-roll-blog`, `.blogroll-roll-post`, and `.blogroll-roll-image` or `.blogroll-roll-mark` for the picture, 48px until your css says otherwise.
 
 Writing the page in markdown? Load the script once in your theme, then put `<div data-blogroll-roll></div>` wherever the list goes. It fills itself, even when a single page app draws it later. Showing someone else's roll? Put their domain in it: `<div data-blogroll-roll="example.com"></div>`.
 
