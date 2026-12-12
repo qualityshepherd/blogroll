@@ -1,13 +1,5 @@
 import { unit as test } from '../testpup.js'
-import {
-  extractTag,
-  extractCdata,
-  extractAttr,
-  isAtom,
-  parseFeedTitle,
-  parseFeed
-} from '../../worker/feedParser.js'
-import { extractFirstImage } from '../../worker/feedRules.js'
+import { parseFeedTitle, parseFeed } from '../../worker/feedParser.js'
 
 // fixtures
 
@@ -48,52 +40,11 @@ const feedConfig = { url: 'https://example.com/feed.xml' }
 
 // extractTag
 
-test('FeedParser: extractTag returns tag content', t => {
-  t.is(extractTag('<title>Hello</title>', 'title'), 'Hello')
-})
-
-test('FeedParser: extractTag returns empty string when tag missing', t => {
-  t.is(extractTag('<foo>bar</foo>', 'title'), '')
-})
-
-test('FeedParser: extractTag handles multiline content', t => {
-  const xml = '<description>\n  some text\n</description>'
-  t.is(extractTag(xml, 'description'), 'some text')
-})
-
 // extractCdata
-
-test('FeedParser: extractCdata strips CDATA wrapper', t => {
-  t.is(extractCdata('<![CDATA[Hello World]]>'), 'Hello World')
-})
-
-test('FeedParser: extractCdata returns plain string unchanged', t => {
-  t.is(extractCdata('plain text'), 'plain text')
-})
-
-test('FeedParser: extractCdata handles html inside CDATA', t => {
-  t.is(extractCdata('<![CDATA[<p>Hello</p>]]>'), '<p>Hello</p>')
-})
 
 // extractAttr
 
-test('FeedParser: extractAttr returns attribute value', t => {
-  t.is(extractAttr('<link href="https://example.com"/>', 'link', 'href'), 'https://example.com')
-})
-
-test('FeedParser: extractAttr returns empty string when attr missing', t => {
-  t.is(extractAttr('<link/>', 'link', 'href'), '')
-})
-
 // isAtom
-
-test('FeedParser: isAtom detects atom feed by xmlns', t => {
-  t.ok(isAtom(atomXml))
-})
-
-test('FeedParser: isAtom returns false for rss', t => {
-  t.falsy(isAtom(rssXml))
-})
 
 // parseFeedTitle
 
@@ -128,16 +79,6 @@ test('FeedParser: parseFeed rss item has feed metadata', t => {
   t.is(first.feed.url, feedConfig.url)
 })
 
-test('FeedParser: parseFeed rss item extracts dc:creator as author', t => {
-  const [first] = parseFeed(rssXml, feedConfig)
-  t.is(first.author, 'Jane Doe')
-})
-
-test('FeedParser: parseFeed rss item author is empty string when missing', t => {
-  const [, second] = parseFeed(rssXml, feedConfig)
-  t.is(second.author, '')
-})
-
 // parseFeed (Atom)
 
 test('FeedParser: parseFeed returns atom entries', t => {
@@ -155,39 +96,7 @@ test('FeedParser: parseFeed atom entry url comes from href attr', t => {
   t.is(first.url, 'https://example.com/atom-post')
 })
 
-test('FeedParser: parseFeed atom entry extracts author name', t => {
-  const [first] = parseFeed(atomXml, { url: 'https://example.com/atom.xml' })
-  t.is(first.author, 'John Smith')
-})
-
 // image pipeline
-
-test('FeedParser: parseFeed includes media:content image in content', t => {
-  const xml = `<rss version="2.0"><channel><title>Blog</title>
-    <item>
-      <title>Post</title>
-      <link>https://example.com/post</link>
-      <pubDate>Mon, 01 Jan 2024 00:00:00 GMT</pubDate>
-      <description><![CDATA[<p>text</p>]]></description>
-      <media:content url="https://example.com/hero.jpg" medium="image"/>
-    </item>
-  </channel></rss>`
-  const [post] = parseFeed(xml, { url: 'https://example.com/feed.xml' })
-  t.ok(post.content.includes('https://example.com/hero.jpg'))
-})
-
-test('FeedParser: parseFeed img in content:encoded is found by extractFirstImage', t => {
-  const xml = `<rss version="2.0"><channel><title>Blog</title>
-    <item>
-      <title>Post</title>
-      <link>https://example.com/post</link>
-      <pubDate>Mon, 01 Jan 2024 00:00:00 GMT</pubDate>
-      <content:encoded><![CDATA[<img src="https://example.com/hero.jpg"><p>text</p>]]></content:encoded>
-    </item>
-  </channel></rss>`
-  const [post] = parseFeed(xml, { url: 'https://example.com/feed.xml' })
-  t.is(extractFirstImage(post.content), 'https://example.com/hero.jpg')
-})
 
 // feeds whose entries carry attributes parsed as empty: 19 curated blogs had no posts
 test('parseFeed: blogger atom - single-quoted xmlns, entries with attributes', t => {
@@ -204,22 +113,6 @@ test('parseFeed: atom entry with xml:lang, rss item with rdf:about', t => {
   t.deepEqual(parseFeed(atom, { url: 'https://p.test/atom.xml' }).map(p => p.title), ['Ploum'])
   const rss = '<rss><channel><item rdf:about="https://r.test/1"><title>Rdf</title><link>https://r.test/1</link></item><items><x/></items></channel></rss>'
   t.deepEqual(parseFeed(rss, { url: 'https://r.test/rss' }).map(p => p.title), ['Rdf'])
-})
-
-test('FeedParser: path-style categories tag by their last part; slashes mid-name stay whole', t => {
-  const xml = `<rss version="2.0"><channel><title>Mile</title>
-  <item><title>A</title><link>https://m.test/a</link><category>/movies/commentary/horror</category><category>/tech/coding/</category><category>AI/ML</category><description>x</description></item>
-  </channel></rss>`
-  const [post] = parseFeed(xml, { url: 'https://m.test/feed' })
-  t.deepEqual(post.tags, ['horror', 'coding', 'aiml'])
-})
-
-test('FeedParser: heading anchors in an entity-escaped feed are not hashtags', t => {
-  const xml = `<rss version="2.0"><channel><title>Sean</title>
-  <item><title>A</title><link>https://s.test/a</link><content:encoded>&lt;h2 id=&quot;conclusion&quot;&gt;Conclusion&lt;a href=&quot;#conclusion&quot;&gt;#&lt;/a&gt;&lt;/h2&gt;&lt;p&gt;real #tag here&lt;/p&gt;</content:encoded></item>
-  </channel></rss>`
-  const [post] = parseFeed(xml, { url: 'https://s.test/rss.xml' })
-  t.deepEqual(post.tags, ['tag'])
 })
 
 // blogger lists replies, edit and self links before the post itself

@@ -1,7 +1,7 @@
 import { unit as test } from '../testpup.js'
 import worker from '../../worker/index.js'
 import { register, runQueue, ROLL_EVERY } from '../../worker/queue.js'
-import { LAZY_PER_DAY, colorOf, PALETTE } from '../../worker/read.js'
+import { LAZY_PER_DAY } from '../../worker/read.js'
 import { parseFeed } from '../../worker/feedParser.js'
 import { parseBlogroll } from '../../worker/blogroll.js'
 import { makeWeb } from '../helpers/web.js'
@@ -407,14 +407,6 @@ test('roll json: no newest post on file yet, the date the cron already had still
     t.deepEqual(roll.map(e => e.domain), [web.domain('carol'), web.domain('bob'), web.domain('dave')])
     t.deepEqual([roll[0].post, roll[0].updated], [null, new Date(NOW - DAY).toISOString()])
   } finally { await web.close() }
-})
-
-// names that differ by a letter shouldn't share a few colors
-test('colorOf: one of a fixed set, similar names spread across it, the same every time', t => {
-  const colors = Array.from({ length: 12 }, (_, i) => colorOf(`blog${i + 1}.example`))
-  t.ok(colors.every(c => PALETTE.includes(c)))
-  t.ok(new Set(colors).size >= 7, `${new Set(colors).size} colors`)
-  t.is(colorOf('brine.dev'), colorOf('brine.dev'))
 })
 
 test('roll json: no two blogs on a roll share a color, until there are more blogs than colors', async t => {

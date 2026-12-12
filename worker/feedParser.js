@@ -1,15 +1,5 @@
 // RSS abuse is real! This is about that...
-import { authorName, ANY_TAG_RE } from './feedRules.js'
 import { isoDate } from './utils.js'
-
-export const safeUrl = (url) => {
-  if (!url) return ''
-  try {
-    const u = new URL(url)
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') return ''
-    return url.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
-  } catch { return '' }
-}
 
 export const extractTag = (xml, tag) => {
   const match = xml.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i'))
@@ -35,45 +25,6 @@ export const extractAttr = (xml, tag, attr) => {
   return match ? match[1] : ''
 }
 
-// Extract all <category> values (RSS text content or Atom term= attr)
-export const extractCategories = (xml) => {
-  const cats = []
-  for (const [, term] of xml.matchAll(/<category[^>]+term=["']([^"']+)["'][^>]*\/?>/gi)) cats.push(term)
-  for (const m of xml.matchAll(/<category[^>]*>([^<]+)<\/category>/gi)) {
-    if (!m[0].includes('term=')) cats.push(m[1].trim())
-  }
-  return cats
-}
-
-const HEX_COLOR = /^[0-9a-f]{3,8}$/i
-const HEX_ENTITY = /^x[0-9a-f]+$/i // &#x2019; &#xa0; etc
-const FOOTNOTE = /^fn(?:ref)?\d*$/i // fn1 fn2 fnref1 fnref2
-
-// require # not preceded by & ( " ' = to avoid entities + markdown/html anchors
-const CONTENT_TAG_RE = /(?<![&("'=])#([a-zA-Z][a-zA-Z0-9_-]*)/g
-
-export const normalizeTag = (raw) => raw.toLowerCase().replace(/[^a-z0-9]/g, '')
-
-export const extractPostTags = (categoryXml, content) => {
-  const tags = new Set()
-  for (const c of extractCategories(categoryXml)) {
-    // blosxom-style path categories (/movies/commentary/horror) tag by the last part
-    const raw = c.trim()
-    const n = normalizeTag(raw.startsWith('/') ? raw.split('/').filter(Boolean).pop() || '' : raw)
-    if (n.length >= 2 && !HEX_COLOR.test(n) && !HEX_ENTITY.test(n) && !FOOTNOTE.test(n)) tags.add(n)
-  }
-  if (content) {
-    // escaped feeds (&lt;a href=&quot;#conclusion&quot;&gt;) keep their markup
-    // past the tag strip, and every heading anchor became a hashtag
-    const text = decodeEntities(content).replace(ANY_TAG_RE, ' ')
-    for (const [, t] of text.matchAll(CONTENT_TAG_RE)) {
-      const n = normalizeTag(t)
-      if (n.length >= 2 && !HEX_COLOR.test(n) && !HEX_ENTITY.test(n) && !FOOTNOTE.test(n)) tags.add(n)
-    }
-  }
-  return [...tags].slice(0, 5)
-}
-
 // either quote style - blogger writes xmlns='...'
 export const isAtom = (xml) =>
   /xmlns=["']http:\/\/www\.w3\.org\/2005\/Atom["']/.test(xml) ||
@@ -97,33 +48,18 @@ const splitItems = (xml) => {
   return items
 }
 
-const parseRssItem = (itemXml, feedMeta, isPodcast = false) => {
-  const enclosureUrl = extractAttr(itemXml, 'enclosure', 'url')
-  const enclosureType = extractAttr(itemXml, 'enclosure', 'type') || ''
-  const isAudioEnclosure = enclosureType.startsWith('audio/')
-  const isImageEnclosure = enclosureType.startsWith('image/')
+// just what the cron reads: title, link, date and the post's own html
+const parseRssItem = (itemXml, feedMeta) => {
   const content = extractCdata(
     extractTag(itemXml, 'content:encoded') || extractTag(itemXml, 'description')
   )
-  const mediaUrl = extractAttr(itemXml, 'media:content', 'url')
-  const imgUrl = (mediaUrl && !content.includes(mediaUrl))
-    ? mediaUrl
-    : (enclosureUrl && isImageEnclosure && !content.includes(enclosureUrl))
-        ? enclosureUrl
-        : ''
-  const imgTag = imgUrl ? `<img src="${safeUrl(imgUrl)}" loading="lazy" style="max-width:100%;display:block;margin-top:0.5em;">` : ''
-  const audioTag = enclosureUrl && isPodcast && isAudioEnclosure && !content.includes('<audio')
-    ? `<audio controls src="${safeUrl(enclosureUrl)}" style="width:100%;margin-top:1em;"></audio>`
-    : ''
   const rawTitle = decodeEntities(extractCdata(extractTag(itemXml, 'title')))
   const title = rawTitle || feedMeta.title || ''
   return {
     title,
     url: decodeEntities(extractCdata(extractTag(itemXml, 'link')).replace(/<[^>]+>/g, '').trim()),
     date: isoDate(extractTag(itemXml, 'pubDate') || extractTag(itemXml, 'dc:date')) || '',
-    content: content + imgTag + audioTag,
-    author: authorName(extractCdata(extractTag(itemXml, 'dc:creator') || extractTag(itemXml, 'author'))),
-    tags: extractPostTags(itemXml, content),
+    content,
     feed: feedMeta
   }
 }
@@ -147,18 +83,12 @@ const splitEntries = (xml) => {
 }
 
 const parseAtomEntry = (entryXml, feedMeta) => {
-  const videoId = extractCdata(extractTag(entryXml, 'yt:videoId'))
-  const thumbnail = videoId
-    ? `<a href="${safeUrl(`https://www.youtube.com/watch?v=${videoId}`)}" target="_blank" rel="noopener"><img src="${safeUrl(`https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`)}" loading="lazy" style="max-width:100%;display:block;margin:0 auto;"></a>`
-    : ''
   const content = extractCdata(extractTag(entryXml, 'content') || extractTag(entryXml, 'summary'))
   return {
     title: decodeEntities(extractCdata(extractTag(entryXml, 'title'))),
     url: atomPostUrl(entryXml) || extractCdata(extractTag(entryXml, 'link')),
     date: isoDate(extractTag(entryXml, 'published') || extractTag(entryXml, 'updated')) || '',
-    content: thumbnail + content,
-    author: authorName(extractCdata(extractTag(extractTag(entryXml, 'author'), 'name'))),
-    tags: extractPostTags(entryXml, content),
+    content,
     feed: feedMeta
   }
 }
@@ -167,8 +97,7 @@ const parseAtomEntry = (entryXml, feedMeta) => {
 
 export const parseFeed = (xml, feedConfig) => {
   const feedMeta = { title: parseFeedTitle(xml, feedConfig.url), url: feedConfig.url }
-  const isPodcast = xml.includes('xmlns:itunes')
   return isAtom(xml)
     ? splitEntries(xml).map(e => parseAtomEntry(e, feedMeta))
-    : splitItems(xml).map(i => parseRssItem(i, feedMeta, isPodcast))
+    : splitItems(xml).map(i => parseRssItem(i, feedMeta))
 }

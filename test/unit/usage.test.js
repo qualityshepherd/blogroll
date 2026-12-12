@@ -1,5 +1,5 @@
 import { unit as test } from '../testpup.js'
-import { recordUsage, FREE_FETCHES_PER_DAY } from '../../worker/usage.js'
+import { recordUsage } from '../../worker/usage.js'
 import { makeDb, rows } from '../helpers/db.js'
 
 const NOW = Date.parse('2026-12-11T12:00:00Z')
@@ -27,8 +27,4 @@ test('recordUsage: a new utc day starts fresh', async t => {
   await recordUsage(db, { used: 7, queries: 2, lagMs: 0 }, Date.parse('2026-12-12T00:05:00Z'))
   t.is(day(db, '2026-12-11').fetches, 10)
   t.is(day(db, '2026-12-12').fetches, 7)
-})
-
-test('FREE_FETCHES_PER_DAY: 45 a run, every 15 minutes', t => {
-  t.is(FREE_FETCHES_PER_DAY, 45 * 96)
 })

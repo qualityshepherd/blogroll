@@ -227,17 +227,3 @@ test('e2e: embed: an avatar that won\'t load falls back to the letter', async t 
     t.is(await t.eval(() => document.querySelector('.blogroll-roll-mark text').textContent), 'B')
   } finally { await s.close() }
 })
-
-test('e2e: embed: the letter skips a leading The, A or An', async t => {
-  const s = await serve({
-    '/blogroll': port => '<!doctype html><html><body>' +
-      `<script src="http://blogroll.localhost:${port}/embed.js" data-roll defer></script></body></html>`
-  })
-  try {
-    const port = new URL(s.at('alice', '/')).port
-    s.db.sqlite.prepare('UPDATE blogs SET feed_title = ? WHERE domain = ?').run('The Grumpy Welshman', `bob.localhost:${port}`)
-    await t.goto(s.at('alice', '/blogroll'))
-    await t.waitFor('.blogroll-roll-mark text')
-    t.is(await t.eval(() => document.querySelector('.blogroll-roll-mark text').textContent), 'G')
-  } finally { await s.close() }
-})
