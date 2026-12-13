@@ -299,6 +299,18 @@ test('check: the roll it just read is kept, so the circle opml works at once', a
   } finally { await web.close() }
 })
 
+// past the cap, the check says how many were left out instead of dropping them quietly
+test('check: says how many blogs past the first 42 were left out', async t => {
+  const web = await makeWeb({ alice: {} })
+  try {
+    // 45 different blogs, plus a repeat of the first: repeats aren't extra blogs
+    const lines = Array.from({ length: 45 }, (_, i) => `https://blog${i}.example/`)
+    web.blogs.alice.rollLink = `data:text/plain,${encodeURIComponent([...lines, lines[0]].join('\n'))}`
+    const r = await check(makeDb(), web, 'alice', { budget: 1 })
+    t.deepEqual([r.roll.length, r.over], [42, 3])
+  } finally { await web.close() }
+})
+
 // five at once against a cap of two: each has to see the others' counts
 test('check: the daily cap holds when checks land at the same moment', async t => {
   const names = ['alice', 'bob', 'carol', 'dave', 'erin']

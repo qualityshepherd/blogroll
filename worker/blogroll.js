@@ -34,23 +34,18 @@ const fromLine = line => {
   return url ? { url, home: origin(url), domain: bareHost(url), title: '' } : null
 }
 
-// document order, one per domain, first 42 that are real urls
-export const parseBlogroll = (text = '') => {
+// every blog listed, in document order, one per domain
+const allEntries = (text = '') => {
   const raw = String(text ?? '')
   const entries = raw.includes('<')
     ? [...raw.matchAll(OUTLINE_RE)].map(([tag]) => fromOutline(tag))
     : raw.split('\n').map(fromLine)
-
   const seen = new Set()
-  const roll = []
-  for (const e of entries) {
-    if (!e || seen.has(e.domain)) continue
-    seen.add(e.domain)
-    roll.push(e)
-    if (roll.length === MAX_ENTRIES) break
-  }
-  return roll
+  return entries.filter(e => e && !seen.has(e.domain) && seen.add(e.domain))
 }
+
+// the first 42 count
+export const parseBlogroll = text => allEntries(text).slice(0, MAX_ENTRIES)
 
 // a text roll's lines that aren't urls (a bare domain, say). blanks and
 // # comments are fine
@@ -103,9 +98,10 @@ const fetchHome = async (home, opts) => {
 // still reads, because it has outlines
 const NOT_A_ROLL = 'that link is a web page, not OPML or a list of urls'
 const readRoll = text => {
-  const roll = parseBlogroll(text)
+  const all = allEntries(text)
+  const roll = all.slice(0, MAX_ENTRIES)
   const page = !roll.length && /<!doctype html|<html[\s>]/i.test(text)
-  return { roll, error: page ? NOT_A_ROLL : null, skipped: skippedLines(text) }
+  return { roll, error: page ? NOT_A_ROLL : null, skipped: skippedLines(text), over: all.length - roll.length }
 }
 
 // the site's root, when url is somewhere below it
@@ -144,6 +140,6 @@ const rollAt = async (url, opts) => {
     if (!file.ok) return { home, link, roll: [], error: `blogroll: ${file.error}` }
     text = file.text
   }
-  const { roll, error, skipped } = readRoll(text)
-  return { home, link, roll, error: error && `blogroll: ${error}`, skipped }
+  const { roll, error, skipped, over } = readRoll(text)
+  return { home, link, roll, error: error && `blogroll: ${error}`, skipped, over }
 }
