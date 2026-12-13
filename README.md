@@ -134,7 +134,7 @@ npx wrangler d1 create blogroll
 Paste the database `id` into `wrangler.toml`, set `DOMAIN_NAME`, then:
 
 ```bash
-npm run db:migrate:remote
+npm run migrations
 npm run deploy
 ```
 
