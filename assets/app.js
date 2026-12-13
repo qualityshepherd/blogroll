@@ -125,7 +125,7 @@
       ? [el('p', { class: 'error' }, `${r.skipped} line${r.skipped === 1 ? ' was' : 's were'} skipped: each line needs a full address, like https://example.com`)]
       : []),
     ...(r.over
-      ? [el('p', { class: 'muted' }, `${r.over} more blog${r.over === 1 ? ' is' : 's are'} listed past the first 42, and only the first 42 count. Order is priority: the top 42 are your circle.`)]
+      ? [el('p', { class: 'try' }, el('em', {}, `${r.over} more blog${r.over === 1 ? ' is' : 's are'} listed past the first 42, and only the first 42 count. Order is priority: the top 42 are your circle.`))]
       : []),
     circleLink(r),
     howToShow(r.domain)
