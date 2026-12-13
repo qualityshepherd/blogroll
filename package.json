@@ -25,7 +25,8 @@
     "rolls": "node scripts/report.js rolls",
     "usage": "node scripts/report.js usage",
     "tags": "node scripts/report.js tags",
-    "queue": "node scripts/report.js queue"
+    "queue": "node scripts/report.js queue",
+    "mentions": "node scripts/report.js mentions"
   },
   "devDependencies": {
     "puppeteer": "^25.8.0"

@@ -122,7 +122,7 @@ test('e2e: submit: a tag pointing at a web page says so, and offers the list-in-
 test('e2e: submit: every snippet has a copy button that copies exactly the snippet', async t => {
   const s = await setup({ alice: {} })
   try {
-    await t.browser.defaultBrowserContext().overridePermissions(new URL(s.home).origin, ['clipboard-read', 'clipboard-write', 'clipboard-sanitized-write'])
+    await t.context.overridePermissions(new URL(s.home).origin, ['clipboard-read', 'clipboard-write', 'clipboard-sanitized-write'])
     await t.goto(s.home)
     await submit(t, s.web.domain('alice'))
     await t.waitFor('#result .no-tag')

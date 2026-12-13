@@ -7,11 +7,15 @@ import { FEED_EVERY, queueState, toBlogs } from '../worker/queue.js'
 import { cleanDomain } from '../worker/read.js'
 import { bareHost } from '../worker/utils.js'
 
-const QUERIES = {
+export const QUERIES = {
   rolls: "SELECT domain, registered, json_array_length(roll) AS entries, datetime(added/1000, 'unixepoch') AS first_seen FROM blogs WHERE roll_link IS NOT NULL ORDER BY added DESC",
   checks: "SELECT substr(key, 7) AS domain, datetime(json_extract(value, '$.at') / 1000, 'unixepoch') AS last_checked FROM state WHERE key LIKE 'check:%' ORDER BY last_checked DESC",
   usage: "SELECT substr(key, 7) AS day, value FROM state WHERE key LIKE 'usage:%' ORDER BY key DESC LIMIT 30",
-  queue: 'SELECT domain, registered, roll_link, roll, roll_due, feed_due FROM blogs'
+  queue: 'SELECT domain, registered, roll_link, roll, roll_due, feed_due FROM blogs',
+  // weeks start monday. linking: blogs that linked; mentioned: blogs they linked
+  mentions: "SELECT week, mentions, linking, mentioned FROM (SELECT date(found_at, '-6 days', 'weekday 1') AS week, count(*) AS mentions, " +
+    'count(DISTINCT from_domain) AS linking, count(DISTINCT to_domain) AS mentioned, 0 AS last FROM mentions GROUP BY week ' +
+    "UNION ALL SELECT 'total', count(*), count(DISTINCT from_domain), count(DISTINCT to_domain), 1 FROM mentions) ORDER BY last, week DESC"
 }
 
 const width = (rows, key) => Math.max(...rows.map(r => String(r[key]).length))
@@ -74,12 +78,20 @@ export const formatQueue = s => {
     `${label}  ${String(due).padStart(dueW)} of ${`${total} due`.padEnd(totalW)}  oldest waiting ${Math.floor(oldest / 3600000)}h`).join('\n')
 }
 
+// a week a line, newest first, then all time
+export const formatMentions = rows => {
+  if (rows.length < 2) return 'none yet'
+  const n2 = x => n(x).padStart(Math.max(...rows.map(r => n(r.mentions).length)))
+  return rows.map(r => `${r.week === 'total' ? 'all time  ' : r.week}  ${n2(r.mentions)} mentions  ${r.linking} blogs linking  ${r.mentioned} mentioned`).join('\n')
+}
+
 const FORMAT = {
   rolls: formatRolls,
   checks: formatChecks,
   usage: formatUsage,
   tags: formatTags,
-  queue: rows => formatQueue(queueState(toBlogs(rows), Date.now()))
+  queue: rows => formatQueue(queueState(toBlogs(rows), Date.now())),
+  mentions: formatMentions
 }
 
 const run = (what, sql) => {
@@ -104,7 +116,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const what = process.argv[2]
   const sql = what === 'tags' ? tagsQuery(process.argv[3]) : QUERIES[what]
   if (!sql) {
-    console.error('usage: node scripts/report.js rolls|checks|usage|queue, or tags <domain>')
+    console.error('usage: node scripts/report.js rolls|checks|usage|queue|mentions, or tags <domain>')
     process.exit(1)
   }
   run(what, sql)

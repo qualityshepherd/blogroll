@@ -1,4 +1,4 @@
-import { test as nodeTest } from 'node:test'
+import { test as nodeTest, after } from 'node:test'
 import assert from 'node:assert/strict'
 import puppeteer from 'puppeteer'
 import fs from 'node:fs/promises'
@@ -32,7 +32,7 @@ function puppeteerDsl (t, page, browser) {
     wait: (ms) => new Promise(resolve => setTimeout(resolve, ms)),
     waitFor: (sel) => page.waitForSelector(sel),
     waitForNav: (opts) => page.waitForNavigation({ waitUntil: 'networkidle2', ...opts }),
-    refresh: () => page.reload({ waitUntil: 'networkidle0', timeout: 1000 }),
+    refresh: () => page.reload({ waitUntil: 'networkidle0' }),
     type: async (sel, txt) => { await page.waitForSelector(sel); await page.type(sel, txt) },
     waitAndClick: async (sel, opts) => {
       await page.waitForSelector(sel, opts)
@@ -58,16 +58,23 @@ function puppeteerDsl (t, page, browser) {
 
 export { before, after, beforeEach, afterEach, test } from 'node:test'
 
+// one browser per test file, started on first use. each test gets its own
+// incognito context: its own cookies, storage and cache, without a launch
+let shared
+const browserFor = options => (shared ??= puppeteer.launch({
+  headless: options.headless ?? (process.env.HEADLESS !== '0'),
+  slowMo: options.slowMo ?? (process.env.SLOWMO ? Number(process.env.SLOWMO) : 0),
+  args: ['--no-sandbox']
+}))
+after(async () => { if (shared) await (await shared).close() })
+
 export async function launchBrowser (options = {}) {
-  const browser = await puppeteer.launch({
-    headless: options.headless ?? (process.env.HEADLESS !== '0'),
-    slowMo: options.slowMo ?? (process.env.SLOWMO ? Number(process.env.SLOWMO) : 0),
-    args: ['--no-sandbox']
-  })
-  const page = await browser.newPage()
+  const browser = await browserFor(options)
+  const context = await browser.createBrowserContext()
+  const page = await context.newPage()
   page.on('dialog', dialog => dialog.dismiss())
   page.setDefaultTimeout(options.timeout ?? 10000)
-  const t = {}
+  const t = { context, close: () => context.close() }
   assertDsl(t)
   puppeteerDsl(t, page, browser)
   return t
@@ -80,15 +87,18 @@ export function unit (name, testFn) {
   })
 }
 
+// no retries unless a test asks: a test that only passes on a second try is
+// a flaky test, and that should be seen. a retry that rescues one says so
 export function e2e (name, testFn, options = {}) {
-  const maxRetries = options.retries ?? 2
+  const maxRetries = options.retries ?? 0
   const retryDelay = options.retryDelay ?? 1000
 
-  return nodeTest(name, async () => {
+  return nodeTest(name, async (nt) => {
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       const t = await launchBrowser(options)
       try {
         await testFn(t)
+        if (attempt) nt.diagnostic(`flaky: passed on try ${attempt + 1}`)
         return
       } catch (err) {
         if (attempt === maxRetries) {
@@ -99,7 +109,7 @@ export function e2e (name, testFn, options = {}) {
         }
         await new Promise(resolve => setTimeout(resolve, retryDelay))
       } finally {
-        await t.browser.close()
+        await t.close()
       }
     }
   })

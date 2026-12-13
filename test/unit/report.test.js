@@ -1,5 +1,6 @@
 import { unit as test } from '../testpup.js'
-import { formatUsage, tagsQuery } from '../../scripts/report.js'
+import { formatUsage, tagsQuery, QUERIES } from '../../scripts/report.js'
+import { makeDb } from '../helpers/db.js'
 
 test('formatUsage: each day against what free could do', t => {
   const out = formatUsage([
@@ -24,4 +25,20 @@ test('tagsQuery: only a real domain goes into the sql', t => {
 test('formatUsage: a day that ran late is falling behind, whatever the fetches', t => {
   t.match(formatUsage([{ day: '2026-12-12', value: JSON.stringify({ runs: 96, fetches: 4320, queries: 3000, maxLagMs: 9 * 3600000 }) }]), /worst lag 9h {2}free falls behind$/)
   t.match(formatUsage([{ day: '2026-12-12', value: JSON.stringify({ runs: 96, fetches: 4320, queries: 3000, maxLagMs: 2 * 3600000 }) }]), /free would hold$/)
+})
+
+// the real query on the real schema: a row a week, newest first, then the totals
+test('mentions query: per week, newest first, then all time', async t => {
+  const db = makeDb()
+  const add = (from, to, post, found) => db.sqlite.prepare('INSERT INTO mentions (from_domain, from_post, to_domain, to_url, found_at) VALUES (?, ?, ?, ?, ?)')
+    .run(from, `https://${from}/${post}`, to, `https://${to}/`, found)
+  add('a.example', 'x.example', 'p1', '2026-12-01 10:00:00')
+  add('b.example', 'x.example', 'p2', '2026-12-02 10:00:00')
+  add('a.example', 'y.example', 'p3', '2026-12-09 10:00:00')
+  const rows = (await db.prepare(QUERIES.mentions).all()).results.map(r => ({ ...r }))
+  t.deepEqual(rows, [
+    { week: '2026-12-07', mentions: 1, linking: 1, mentioned: 1 },
+    { week: '2026-11-30', mentions: 2, linking: 2, mentioned: 1 },
+    { week: 'total', mentions: 3, linking: 2, mentioned: 2 }
+  ])
 })
