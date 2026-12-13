@@ -172,4 +172,4 @@ npm run test:e2e
 
 No mocks. The tests stand up a fake web: one real server, every blog its own `*.localhost` host, with real feeds, rolls and post pages. The real cron runs against it with real fetches and real SQLite. The e2e tests drive the check page and the embed in a real browser.
 
-AGPL · brine
+MIT · brine

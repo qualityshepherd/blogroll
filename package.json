@@ -1,7 +1,7 @@
 {
   "name": "blogroll",
   "author": "brine",
-  "license": "AGPL-3.0-or-later",
+  "license": "MIT",
   "description": "Blogrolls as consent for mentions between blogs.",
   "version": "0.1.0",
   "type": "module",
