@@ -120,6 +120,11 @@ test('feedImage: rss <image>, atom <logo> or <icon>, never a post\'s', t => {
   t.is(feedImage('<rss><channel><image><url>javascript:alert(1)</url></image></channel></rss>', 'https://c.example/'), null)
 })
 
+// wordpress writes & in an image url as &#038;
+test('feedImage: escaped ampersands in the address are decoded', t => {
+  t.is(feedImage('<rss><channel><image><url>https://i0.wp.com/a.example/me.jpg?fit=32%2C32&#038;ssl=1</url></image><item></item></channel></rss>', 'https://a.example/'), 'https://i0.wp.com/a.example/me.jpg?fit=32%2C32&ssl=1')
+})
+
 // scanning every post for links is the cron's heaviest work: a feed past the
 // cap is turned away before it costs a run
 test('loadFeed: a feed over the size cap is an error, one under it reads', async t => {

@@ -1,6 +1,6 @@
 // Getting a blog's posts from whatever its roll entry points at: the feed,
 // or a homepage that links to it.
-import { parseFeed, parseFeedTitle } from './feedParser.js'
+import { parseFeed, parseFeedTitle, decodeEntities } from './feedParser.js'
 import { fetchText } from './fetch.js'
 import { linkTags, hasRel, webHref } from './html.js'
 import { isoDate } from './utils.js'
@@ -63,7 +63,7 @@ export const feedImage = (text, base) => {
   const head = text.slice(0, Math.max(0, text.search(/<(item|entry)\b/i)) || text.length)
   const m = /<image\b[^>]*>[\s\S]*?<url>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)/i.exec(head) ||
     /<logo>\s*([^<\s]+)/i.exec(head) || /<icon>\s*([^<\s]+)/i.exec(head)
-  return (m && webHref(m[1], base)) || null
+  return (m && webHref(decodeEntities(m[1]), base)) || null
 }
 
 // the posts, for the cron, plus what the feed calls itself and its newest post
