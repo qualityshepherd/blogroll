@@ -140,6 +140,34 @@ test('queue: an excerpt post page is read once, not every pass', async t => {
 
 // one feed that can't be saved (a post title past D1's 2MB a value) must not
 // stall the queue: it's marked broken, waits its turn, and the rest get read
+// a friend with no tag is checked once when they turn up on a roll, then left
+// alone: if they add one later they'll come check it. friends with a tag keep
+// being read daily, their rolls change
+test('queue: a friend with no tag is looked at once, a friend with one every day', async t => {
+  const blogs = { alice: { roll: ['bob', 'carol'] }, bob: { posts: [{ text: FULL }] }, carol: { roll: ['dan'], posts: [{ text: FULL }] }, dan: {} }
+  const { web, db } = await setup(blogs)
+  try {
+    await drain(db)
+    const homeHits = name => web.hitsFor(name).filter(h => h.endsWith('/')).length
+    t.deepEqual([homeHits('bob'), homeHits('carol')], [1, 1])
+    await drain(db, { now: NOW + 3 * ROLL_EVERY })
+    t.deepEqual([homeHits('bob'), homeHits('carol')], [1, 2])
+  } finally { await web.close() }
+})
+
+// the check page (or a stranger asking for their mentions) looks again right away
+test('queue: a friend with no tag who registers is looked at again', async t => {
+  const blogs = { alice: { roll: ['bob'] }, bob: { posts: [{ text: FULL }] } }
+  const { web, db } = await setup(blogs)
+  try {
+    await drain(db)
+    blogs.bob.roll = ['alice']
+    await register(db, web.home('bob'), NOW + ROLL_EVERY)
+    await drain(db, { now: NOW + ROLL_EVERY })
+    t.ok(rows(db, 'SELECT roll_link FROM blogs WHERE domain = ?', web.domain('bob'))[0].roll_link)
+  } finally { await web.close() }
+})
+
 test('queue: a feed that blows up is marked broken and the rest still get read', async t => {
   const blogs = { alice: { roll: ['bob', 'carol'] }, bob: { posts: [{ title: 'x'.repeat(2100000), text: FULL }] }, carol: { posts: [{ text: FULL }] } }
   const { web, db } = await setup(blogs)

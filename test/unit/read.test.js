@@ -458,6 +458,13 @@ test('roll json: no roll, nothing to show', async t => {
   t.is((await worker.fetch(new Request('https://blogroll.example/roll/nobody.example.json'), { DB: makeDb() })).status, 404)
 })
 
+// the embed runs on other sites: a 404 has to be readable there too, or it
+// can't tell "no such roll" from a network failure
+test('roll json: a missing roll is a 404 the embed can read from anywhere', async t => {
+  const res = await worker.fetch(new Request('https://blogroll.example/roll/nobody.example.json'), { DB: makeDb() })
+  t.deepEqual([res.status, res.headers.get('access-control-allow-origin')], [404, '*'])
+})
+
 test('roll json: denied blogs are left out', async t => {
   const { web, db } = await setup(living())
   try {

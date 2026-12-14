@@ -227,3 +227,19 @@ test('e2e: embed: an avatar that won\'t load falls back to the letter', async t 
     t.is(await t.eval(() => document.querySelector('.blogroll-roll-mark text').textContent), 'B')
   } finally { await s.close() }
 })
+
+// testing somewhere that isn't the blog (jsbin, localhost): say why nothing showed
+test('e2e: embed: a roll that isn\'t there leaves a hint in the console, nothing on the page', async t => {
+  const s = await serve({
+    '/blogroll': port => '<!doctype html><html><body>' +
+      `<script src="http://blogroll.localhost:${port}/embed.js" data-roll data-domain="nobody.example" defer></script></body></html>`
+  })
+  try {
+    const logged = []
+    t.page.on('console', m => logged.push(m.text()))
+    await t.goto(s.at('alice', '/blogroll'))
+    await settled(t)
+    t.falsy(await t.exists('.blogroll-roll'))
+    t.ok(logged.some(l => l.includes('nobody.example') && l.includes('data-domain')), logged.join(' | '))
+  } finally { await s.close() }
+})

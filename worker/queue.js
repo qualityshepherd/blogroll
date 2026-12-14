@@ -17,6 +17,9 @@ import { isDenied } from './denied.js'
 const HOUR = 3600000
 export const ROLL_EVERY = 24 * HOUR
 export const FEED_EVERY = 6 * HOUR
+// a blog with no tag isn't looked at again until it registers (the check
+// page, or someone asking for its mentions). the latest date js can hold
+const NEVER = 8.64e15
 
 export const register = (db, home, now = Date.now()) => db.prepare(
   `INSERT INTO blogs (domain, home, registered, roll_due, feed_due, added) VALUES (?, ?, 1, ?, 0, ?)
@@ -133,11 +136,13 @@ const readRoll = async (job, { db, blogs, opts, stats, now, denied }) => {
     await db.prepare('UPDATE blogs SET home = ?, roll_error = ?, roll_checked = ?, roll_due = ? WHERE domain = ?')
       .bind(r.home, r.error, now, now + ROLL_EVERY, b.domain).run()
   } else {
-    // an owner with no tag is let go; asking again (form, feed, embed) re-registers
+    // an owner with no tag is let go; asking again (form, feed, embed) re-registers.
+    // no tag, no next look: a blog that adds one later comes and checks
     const registered = job.owner && !r.link ? 0 : blog.registered
-    Object.assign(blog, { home: r.home, registered, roll_link: r.link, roll: r.roll, roll_error: null, roll_checked: now, roll_due: now + ROLL_EVERY })
+    const due = r.link ? now + ROLL_EVERY : NEVER
+    Object.assign(blog, { home: r.home, registered, roll_link: r.link, roll: r.roll, roll_error: null, roll_checked: now, roll_due: due })
     await db.prepare('UPDATE blogs SET home = ?, registered = ?, roll_link = ?, roll = ?, roll_error = NULL, roll_checked = ?, roll_due = ? WHERE domain = ?')
-      .bind(r.home, registered, r.link, r.link ? JSON.stringify(r.roll) : null, now, now + ROLL_EVERY, b.domain).run()
+      .bind(r.home, registered, r.link, r.link ? JSON.stringify(r.roll) : null, now, due, b.domain).run()
   }
   stats.rolls++
   if (job.owner && blog.roll_link) await track(db, blogs, blog.roll.filter(e => e.domain !== b.domain && !isDenied(e.domain, denied)), now)

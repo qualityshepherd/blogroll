@@ -197,14 +197,22 @@
 
   const domain = script.dataset.domain || location.host.replace(/^www\./, '')
 
+  // nothing shows on the page when it fails, so whoever is setting it up
+  // (jsbin, localhost) gets a hint in the console instead
+  const hint = why => console.info(`blogroll: ${why}`)
+
   const showRoll = (forDomain, place) => {
-    fetch(new URL(`/roll/${forDomain}.json`, script.dataset.api || script.src))
-      .then(res => (res.ok ? res.json() : null))
+    const at = new URL(`/roll/${forDomain}.json`, script.dataset.api || script.src)
+    fetch(at)
+      .then(res => {
+        if (res.status === 404) hint(`no roll for ${forDomain}. Is that your blog? Set data-domain="yourblog.example" on the script tag.`)
+        return res.ok ? res.json() : null
+      })
       .then(roll => {
         const list = Array.isArray(roll) && buildRoll(roll)
         if (list) place(list)
       })
-      .catch(() => {})
+      .catch(() => hint(`${at} didn't answer with a roll. Check data-api points at a Blogroll server.`))
   }
 
   // SINGLE PAGE APPS: put an empty element in the page (markdown can hold

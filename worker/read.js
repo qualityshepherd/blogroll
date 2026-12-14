@@ -29,7 +29,9 @@ export const headers = type => ({
   'Access-Control-Allow-Origin': '*'
 })
 export const json = body => new Response(JSON.stringify(body), { headers: headers('application/json') })
-export const notFound = () => new Response('not found', { status: 404 })
+// readable from other sites too: the embed needs to tell "no such blog" from
+// a network failure
+export const notFound = () => new Response('not found', { status: 404, headers: { 'Access-Control-Allow-Origin': '*' } })
 
 // the domain to serve, or null for junk and the denied
 export const servable = (raw, denied) => {
