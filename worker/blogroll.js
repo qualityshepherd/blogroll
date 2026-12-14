@@ -1,5 +1,6 @@
 // A blogroll is the list a blog points at with <link rel="blogroll">:
-// OPML, or plain text with one url per line. Whoever's on it can mention you.
+// OPML, plain text with one url per line, or a markdown list of links.
+// Whoever's on it can mention you.
 import { bareHost } from './utils.js'
 import { tagRe, attrs, linkTags, hasRel, webHref } from './html.js'
 import { fetchText } from './fetch.js'
@@ -29,15 +30,35 @@ const fromOutline = tag => {
   return { url, home, domain: bareHost(home), title }
 }
 
+const entry = (url, title = '') => ({ url, home: origin(url), domain: bareHost(url), title })
+
+// markdown: - [name](url), * url, 1. <url>. a link in a paragraph isn't an entry
+const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+(.*)$/
+const MD_LINK = /\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/
+const ONLY_LINK = new RegExp(`^\\s*${MD_LINK.source}\\s*$`)
+const bareUrl = s => webUrl((s || '').trim().replace(/^<(.*)>$/, '$1'))
+const nameOf = text => text.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim()
+
 const fromLine = line => {
-  const url = webUrl(line.trim())
-  return url ? { url, home: origin(url), domain: bareHost(url), title: '' } : null
+  const item = LIST_ITEM.exec(line)
+  const body = item ? item[1] : line
+  const link = MD_LINK.exec(body)
+  if (link && (item || ONLY_LINK.test(line))) {
+    const url = webUrl(link[2])
+    return url ? entry(url, nameOf(link[1])) : null
+  }
+  const url = item ? bareUrl(body.split(/\s+/)[0]) : bareUrl(line)
+  return url ? entry(url) : null
 }
+
+const isOpml = raw => /<(opml|outline)\b/i.test(raw)
+// a markdown roll: prose and headings are fine there, only list items count
+const isMarkdown = raw => raw.split('\n').some(l => LIST_ITEM.test(l) || MD_LINK.test(l))
 
 // every blog listed, in document order, one per domain
 const allEntries = (text = '') => {
   const raw = String(text ?? '')
-  const entries = raw.includes('<')
+  const entries = isOpml(raw)
     ? [...raw.matchAll(OUTLINE_RE)].map(([tag]) => fromOutline(tag))
     : raw.split('\n').map(fromLine)
   const seen = new Set()
@@ -47,12 +68,14 @@ const allEntries = (text = '') => {
 // the first 42 count
 export const parseBlogroll = text => allEntries(text).slice(0, MAX_ENTRIES)
 
-// a text roll's lines that aren't urls (a bare domain, say). blanks and
-// # comments are fine
+// lines that were meant as blogs but aren't urls (a bare domain, say). in a
+// text roll that's any line but blanks and # comments; in markdown, list items
 export const skippedLines = (text = '') => {
   const raw = String(text ?? '')
-  if (raw.includes('<')) return 0
-  return raw.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#') && !webUrl(l)).length
+  if (isOpml(raw)) return 0
+  const lines = raw.split('\n')
+  if (isMarkdown(raw)) return lines.filter(l => LIST_ITEM.test(l) && !fromLine(l)).length
+  return lines.map(l => l.trim()).filter(l => l && !l.startsWith('#') && !webUrl(l)).length
 }
 
 // the first <link> with blogroll among its rel words decides. matched on rel

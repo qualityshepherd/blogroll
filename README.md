@@ -18,7 +18,15 @@ The idea is written up on brine.dev: [What If Blogrolls Were Infrastructure?](ht
 
 ## How it works
 
-1. **Publish your blogroll:** an OPML file, or a plain text file with one `https://` url per line. Only the first 42 count, in order. It shouldn't be a badge in your sidebar. Keep it tight.
+1. **Publish your blogroll:** an OPML file, a markdown list of links, or a plain text file with one `https://` url per line. Only the first 42 count, in order. It shouldn't be a badge in your sidebar. Keep it tight.
+
+   In markdown, each list item is a blog and its link text is the name the live roll shows. Headings and notes are yours to organize with; only list items count:
+
+   ```markdown
+   ## Friends
+   - [Manu](https://manuelmoreale.com)
+   - [Small Sustainable Notes](https://smallsustainablenotes.bearblog.dev) - she writes well
+   ```
 2. **Point to it** from the `<head>` of your homepage: `<link rel="blogroll" type="text/x-opml" href="/blogroll.opml">`. Can't host a file? The list can go right inside the tag, and the [check page](https://blogroll.brine.dev) builds that tag for you.
 3. **Subscribe to your mentions feed** (`/mentions/yourdomain.xml`), or drop the zero-tracking script onto your posts. New mentions show up within a few hours. Then keep blogging.
 

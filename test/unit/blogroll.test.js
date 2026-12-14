@@ -344,3 +344,36 @@ test('loadRoll: a home that is already the root costs one fetch', async t => {
     t.is(web.hits.length, 1)
   } finally { await web.close() }
 })
+
+// a roll written in markdown: list items, names from the link text, the rest ignored
+const MD = `# Blogroll
+
+Blogs I read, the ones I'd want to hear from.
+
+## Friends
+- [Manu](https://manuelmoreale.com/feed/rss)
+* [Small *Sustainable* Notes](https://smallsustainablenotes.bearblog.dev) - she writes well
+1. https://chriscoyier.net
+- <https://adactio.com>
+
+Some closing words with a [stray link](https://not-a-roll-entry.example) in them.
+`
+
+test('parseBlogroll: markdown list items, named by their link text, in order', t => {
+  t.deepEqual(parseBlogroll(MD).map(e => [e.domain, e.title, e.url]), [
+    ['manuelmoreale.com', 'Manu', 'https://manuelmoreale.com/feed/rss'],
+    ['smallsustainablenotes.bearblog.dev', 'Small Sustainable Notes', 'https://smallsustainablenotes.bearblog.dev'],
+    ['chriscoyier.net', '', 'https://chriscoyier.net'],
+    ['adactio.com', '', 'https://adactio.com']
+  ])
+})
+
+test('skippedLines: in markdown only list items without a link are mistakes', t => {
+  t.is(skippedLines(MD), 0)
+  t.is(skippedLines(`${MD}\n- manuelmoreale.com\n`), 1)
+})
+
+// a bare-url text roll is still a text roll: nothing changes for it
+test('parseBlogroll: a plain text roll reads the same as before', t => {
+  t.deepEqual(parseBlogroll('https://a.example\nhttps://b.example/feed.xml\n').map(e => e.domain), ['a.example', 'b.example'])
+})
