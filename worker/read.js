@@ -107,16 +107,21 @@ const explainer = (domain, site) => '<item>' +
   `Just added it? It gets checked within the hour. More at <a href="${xmlAttr(site)}">${xmlAttr(site)}</a>.</p>]]></description>` +
   '</item>'
 
-const rss = (domain, site, items) => new Response('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>' +
+// the feed's own address and when its newest mention landed, as validators like
+const rss = (domain, site, items, newest) => new Response('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>' +
   `<title>Mentions of ${xmlAttr(domain)}</title><link>${xmlAttr(site)}</link>` +
   `<description>Posts from ${xmlAttr(domain)}'s blogroll that link to it</description>` +
+  `<atom:link href="${xmlAttr(`${site}/mentions/${domain}.xml`)}" rel="self" type="application/rss+xml"/>` +
+  (newest ? `<lastBuildDate>${rfc822(newest)}</lastBuildDate>` : '') +
   items.join('') + '</channel></rss>', { headers: headers('application/rss+xml; charset=utf-8') })
 
 export const mentionFeed = async (db, raw, { site, now = Date.now(), denied }) => {
   const domain = servable(raw, denied)
   if (!domain) return notFound()
   const mentions = await mentionsOf(db, domain, denied, now)
-  return rss(domain, site, mentions ? mentions.slice(0, FEED_ITEMS).map(item) : [explainer(domain, site)])
+  if (!mentions) return rss(domain, site, [explainer(domain, site)])
+  const shown = mentions.slice(0, FEED_ITEMS)
+  return rss(domain, site, shown.map(item), shown[0])
 }
 
 // every mention of a blog, for a /mentions page

@@ -46,6 +46,18 @@ test('feed: an owner\'s mentions, newest first, as rss', async t => {
   } finally { await web.close() }
 })
 
+// what feed validators look for: the feed's own address, and when it last changed
+test('feed: says where it lives and when its newest mention landed', async t => {
+  const { web, get } = await setup()
+  try {
+    const xml = await (await get(`/mentions/${web.domain('alice')}.xml`)).text()
+    t.contains(xml, `<atom:link href="https://blogroll.example/mentions/${web.domain('alice')}.xml" rel="self" type="application/rss+xml"/>`)
+    const built = /<lastBuildDate>([^<]+)<\/lastBuildDate>/.exec(xml)?.[1]
+    const newest = [...xml.matchAll(/<pubDate>([^<]+)<\/pubDate>/g)].map(m => Date.parse(m[1])).sort((a, b) => b - a)[0]
+    t.is(Date.parse(built), newest)
+  } finally { await web.close() }
+})
+
 test('feed: each item says who, what they linked, and who brought them in', async t => {
   const { web, get } = await setup()
   try {
