@@ -12,14 +12,18 @@ const extractCdata = (str) => {
   return match ? match[1].trim() : str.trim()
 }
 
-export const decodeEntities = (str) => str
-  .replace(/&amp;/g, '&')
-  .replace(/&lt;/g, '<')
-  .replace(/&gt;/g, '>')
-  .replace(/&quot;/g, '"')
-  .replace(/&apos;/g, "'")
-  .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
-  .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(parseInt(n, 10)))
+// one pass, so an escaped &amp;lt; stays &lt;
+const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+export const decodeEntities = (str) => str.replace(/&(amp|lt|gt|quot|apos|#x[0-9a-f]+|#\d+);/gi, (all, e) => {
+  if (e[0] !== '#') return NAMED[e.toLowerCase()]
+  return String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10))
+})
+
+// a post's html: cdata as is, else xml text, escaped
+const postHtml = (str) => {
+  const match = str.match(/<!\[CDATA\[([\s\S]*?)\]\]>/)
+  return match ? match[1].trim() : decodeEntities(str.trim())
+}
 
 // either quote style: blogger writes xmlns='...'
 const isAtom = (xml) =>
@@ -35,7 +39,7 @@ const parseRssItem = itemXml => ({
   title: decodeEntities(extractCdata(extractTag(itemXml, 'title'))),
   url: decodeEntities(extractCdata(extractTag(itemXml, 'link')).replace(/<[^>]+>/g, '').trim()),
   date: isoDate(extractTag(itemXml, 'pubDate') || extractTag(itemXml, 'dc:date')) || '',
-  content: extractCdata(extractTag(itemXml, 'content:encoded') || extractTag(itemXml, 'description'))
+  content: postHtml(extractTag(itemXml, 'content:encoded') || extractTag(itemXml, 'description'))
 })
 
 // the post is rel="alternate" (or no rel); blogger lists replies, edit, self first
@@ -50,7 +54,7 @@ const parseAtomEntry = entryXml => ({
   title: decodeEntities(extractCdata(extractTag(entryXml, 'title'))),
   url: atomPostUrl(entryXml) || extractCdata(extractTag(entryXml, 'link')),
   date: isoDate(extractTag(entryXml, 'published') || extractTag(entryXml, 'updated')) || '',
-  content: extractCdata(extractTag(entryXml, 'content') || extractTag(entryXml, 'summary'))
+  content: postHtml(extractTag(entryXml, 'content') || extractTag(entryXml, 'summary'))
 })
 
 export const parseFeed = xml => isAtom(xml)

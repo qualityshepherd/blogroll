@@ -142,3 +142,18 @@ test('parseFeed: an untitled rss item has no title', t => {
   const rss = '<rss version="2.0"><channel><title>The Blog</title><item><link>https://b.test/p</link><description>hi</description></item></channel></rss>'
   t.is(parseFeed(rss)[0].title, '')
 })
+
+// most rss escapes the post's html instead of wrapping it in cdata: its
+// links have to read as links (shellsharks' feed)
+test('FeedParser: escaped html content reads as html', t => {
+  const xml = '<rss><channel><item><link>https://a.com/p</link>' +
+    '<description>&lt;p&gt;go &lt;a href=&quot;https://b.com/x?a=1&amp;amp;b=2&quot;&gt;here&lt;/a&gt;&lt;/p&gt;</description>' +
+    '</item></channel></rss>'
+  t.is(parseFeed(xml)[0].content, '<p>go <a href="https://b.com/x?a=1&amp;b=2">here</a></p>')
+})
+
+test('FeedParser: escaped atom content reads as html', t => {
+  const xml = '<feed xmlns="http://www.w3.org/2005/Atom"><entry><link href="https://a.com/p"/>' +
+    '<content type="html">&lt;a href=&quot;https://b.com/x&quot;&gt;here&lt;/a&gt;</content></entry></feed>'
+  t.is(parseFeed(xml)[0].content, '<a href="https://b.com/x">here</a>')
+})
