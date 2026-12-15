@@ -1,8 +1,16 @@
 // A blog's roll and circle, served: OPML for a feed reader, and the live roll
 // as json for a /blogroll page.
-import { xmlAttr } from './utils.js'
-import { blogsIn } from './db.js'
+import { xmlAttr, mapPool } from './utils.js'
+import { blogsIn, getState, setState } from './db.js'
 import { servable, circleOf, headers, json, notFound } from './read.js'
+import { loadRoll } from './blogroll.js'
+import { peekFeed } from './feeds.js'
+import { isDenied } from './denied.js'
+
+// a roll looked at gets a fresh look at its blogs, at most this often
+export const FRESHEN_EVERY = 15 * 60000
+// and is kept at the edge and in browsers only briefly, so the fresh look shows
+const ROLL_MAX_AGE = 300
 
 // a set's members, or null for junk, the denied and blogs that aren't set up
 const membersOf = async (db, raw, denied) => {
@@ -63,9 +71,46 @@ const colorPicker = () => {
   }
 }
 
+// someone's looking: read the roll again, and each blog's newest post. only
+// moves a post forward; a blog that fails keeps what the cron had. a blog new
+// to the roll gets a row, so the cron picks it up too
+const freshen = async (db, domain, { now = Date.now(), budget = 45, self, denied } = {}) => {
+  const key = `fresh:${domain}`
+  if (now - Number(await getState(db, key) || 0) < FRESHEN_EVERY) return
+  await setState(db, key, now)
+  const opts = { meter: { used: 0, limit: budget }, domain: self }
+  const owner = await db.prepare('SELECT home, roll FROM blogs WHERE domain = ?').bind(domain).first()
+  const r = await loadRoll(owner.home || `https://${domain}/`, opts)
+  const read = r.link && !r.error
+  if (read) {
+    await db.prepare('UPDATE blogs SET roll_link = ?, roll = ?, roll_checked = ? WHERE domain = ?')
+      .bind(r.link, JSON.stringify(r.roll), now, domain).run()
+  }
+  const roll = (read ? r.roll : JSON.parse(owner.roll || '[]')).filter(e => !isDenied(e.domain, denied))
+  const known = new Map((await blogsIn(db, 'domain, feed_url, feed_from, post_date', roll.map(e => e.domain))).map(b => [b.domain, b]))
+  const peeks = await mapPool(roll, 6, async e => {
+    const b = known.get(e.domain)
+    return { e, b, peek: await peekFeed(b?.feed_url && b.feed_from === e.url ? b.feed_url : e.url, opts) }
+  })
+  const writes = []
+  for (const { e, b, peek } of peeks) {
+    if (!b) {
+      writes.push(db.prepare('INSERT OR IGNORE INTO blogs (domain, home, roll_due, feed_due, added) VALUES (?, ?, ?, ?, ?)')
+        .bind(e.domain, e.home, now, now, now))
+    }
+    const p = peek.newestPost
+    if (p && p.date > (b?.post_date || '')) {
+      writes.push(db.prepare('UPDATE blogs SET post_title = ?, post_url = ?, post_date = ? WHERE domain = ?')
+        .bind(p.title, p.url, p.date, e.domain))
+    }
+  }
+  if (writes.length) await db.batch(writes)
+}
+
 // your roll with each blog's newest post, freshest first. hop 0 only: who
-// you read, not who can mention you
-export const rollJson = async (db, raw, { denied } = {}) => {
+// you read, not who can mention you. a view kicks off a fresh look, which
+// the next view gets
+export const rollJson = async (db, raw, { denied, ctx, budget, self } = {}) => {
   const found = await membersOf(db, raw, denied)
   if (!found) return notFound()
   const roll = found.members.filter(m => m.hop === 0)
@@ -88,5 +133,9 @@ export const rollJson = async (db, raw, { denied } = {}) => {
   })
   // freshest first; nothing read yet goes last, in roll order
   const at = e => e.updated || ''
-  return json(entries.sort((a, b) => at(b).localeCompare(at(a))))
+  const res = json(entries.sort((a, b) => at(b).localeCompare(at(a))), ROLL_MAX_AGE)
+  const work = freshen(db, found.domain, { budget, self, denied }).catch(err => console.error('blogroll freshen failed:', err))
+  if (ctx?.waitUntil) ctx.waitUntil(work)
+  else await work
+  return res
 }

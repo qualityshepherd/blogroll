@@ -183,6 +183,19 @@ test('queue: a roll\'s own blogs are read every 6 hours, friends of friends ever
   } finally { await web.close() }
 })
 
+// paid can afford a fresher live roll: the pace comes from the plan
+test('queue: a faster plan reads a roll\'s own blogs every hour, friends of friends every 2', async t => {
+  const { web, db } = await setup(pals())
+  try {
+    const feedHits = name => web.hitsFor(name).filter(h => h.endsWith('/feed.xml')).length
+    await drain(db, { feedEvery: HOUR })
+    await drain(db, { now: NOW + HOUR + 1, feedEvery: HOUR })
+    t.deepEqual([feedHits('bob'), feedHits('carol')], [2, 1])
+    await drain(db, { now: NOW + 2 * HOUR + 1, feedEvery: HOUR })
+    t.deepEqual([feedHits('bob'), feedHits('carol')], [3, 2])
+  } finally { await web.close() }
+})
+
 // on one roll and a friend of a friend for another: the roll wins
 test('queue: a blog that is anyone\'s own pick gets the 6 hour pace', async t => {
   const blogs = { ...pals(), dave: { roll: ['carol'] } }

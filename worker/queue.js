@@ -16,9 +16,8 @@ import { isDenied } from './denied.js'
 
 const HOUR = 3600000
 export const ROLL_EVERY = 24 * HOUR
+// the free plan's pace; the plan sets it (plan.js)
 export const FEED_EVERY = 6 * HOUR
-// friends of friends only ever mention: half the pace is still blog speed
-const HOP1_EVERY = 2 * FEED_EVERY
 // a blog with no tag isn't looked at again until it registers (the check
 // page, or someone asking for its mentions). the latest date js can hold
 const NEVER = 8.64e15
@@ -250,7 +249,8 @@ const readFeed = async (f, ctx) => {
 
   stats.feeds++
   const { status, error, code, lastPost } = feedStatus(feed, now)
-  const next = now + (f.hop === 0 ? FEED_EVERY : HOP1_EVERY)
+  // friends of friends only ever mention: half the pace is still blog speed
+  const next = now + (f.hop === 0 ? ctx.feedEvery : 2 * ctx.feedEvery)
   Object.assign(blog, { feed_status: status, feed_error: error, feed_code: code ?? 0, feed_last_post: lastPost, feed_checked: now, feed_due: next, feed_url: feed.remember, feed_from: f.url })
   // the live roll's title and newest post: a failed read keeps the last ones
   const np = feed.newestPost || {}
@@ -264,7 +264,7 @@ const readFeed = async (f, ctx) => {
   return true
 }
 
-export const runQueue = async (realDb, { now = Date.now(), budget = 45, queries = 45, deadline = Infinity, domain, denied = new Set() } = {}) => {
+export const runQueue = async (realDb, { now = Date.now(), budget = 45, queries = 45, deadline = Infinity, domain, denied = new Set(), feedEvery = FEED_EVERY } = {}) => {
   const meter = { used: 0, limit: budget, queries: 0 }
   const db = metered(realDb, meter)
   const opts = { meter, domain }
@@ -277,7 +277,7 @@ export const runQueue = async (realDb, { now = Date.now(), budget = 45, queries 
     if (!known.has(owner)) known.set(owner, await knownMentions(db, owner))
     return known.get(owner)
   }
-  const ctx = { db, blogs, opts, stats, now, denied, knownFor }
+  const ctx = { db, blogs, opts, stats, now, denied, knownFor, feedEvery }
 
   // rolls first: they decide the circles, and so which feeds to read
   for (let job = nextRoll(blogs, now, denied); job; job = nextRoll(blogs, now, denied)) {
@@ -308,7 +308,7 @@ export const runQueue = async (realDb, { now = Date.now(), budget = 45, queries 
       // input) is marked broken and waits its turn, so it can't stall the rest
       stats.errors.push({ domain: f.domain, error: `feed: ${err.message}` })
       await db.prepare('UPDATE blogs SET feed_status = ?, feed_error = ?, feed_checked = ?, feed_due = ? WHERE domain = ?')
-        .bind('error', `failed: ${err.message}`.slice(0, 200), now, now + FEED_EVERY, f.domain).run()
+        .bind('error', `failed: ${err.message}`.slice(0, 200), now, now + feedEvery, f.domain).run()
     }
   }
 

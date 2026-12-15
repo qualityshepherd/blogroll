@@ -27,7 +27,7 @@ const setup = async (blogs = pals()) => {
   await register(db, web.home('alice'), NOW)
   await drain(db)
   const env = { DB: db, DOMAIN_NAME: 'blogroll.example' }
-  const get = path => worker.fetch(new Request(`https://blogroll.example${path}`), env)
+  const get = (path, ctx) => worker.fetch(new Request(`https://blogroll.example${path}`), env, ctx)
   return { web, db, get }
 }
 
@@ -451,6 +451,61 @@ test('roll json: past twelve, the colors go round evenly', async t => {
     const roll = await (await get(`/roll/${web.domain('alice')}.json`)).json()
     const counts = Object.values(roll.reduce((c, e) => ({ ...c, [e.color]: (c[e.color] || 0) + 1 }), {}))
     t.deepEqual([roll.length, Math.min(...counts), Math.max(...counts)], [25, 2, 3])
+  } finally { await web.close() }
+})
+
+// the live roll catches up when someone looks at it, not only when the cron
+// comes round. the view gets what's on file; the next one gets the update
+const later = () => {
+  const waits = []
+  return { ctx: { waitUntil: p => waits.push(p) }, done: () => Promise.all(waits) }
+}
+const today = (slug, title) => ({ slug, title, date: new Date().toUTCString() })
+
+test('roll json: a friend\'s new post shows on the next view, without waiting for the cron', async t => {
+  const { web, get } = await setup(living())
+  try {
+    web.blogs.bob.posts.unshift(today('today', 'Today'))
+    const bg = later()
+    const first = await (await get(`/roll/${web.domain('alice')}.json`, bg.ctx)).json()
+    t.is(first[0].domain, web.domain('carol'))
+    await bg.done()
+    const next = await (await get(`/roll/${web.domain('alice')}.json`)).json()
+    t.deepEqual([next[0].domain, next[0].post.title], [web.domain('bob'), 'Today'])
+  } finally { await web.close() }
+})
+
+test('roll json: a blog just added to the roll shows on the next view', async t => {
+  const { web, get } = await setup(living())
+  try {
+    web.blogs.erin = { posts: [today('hello', 'Hello')] }
+    web.blogs.alice.roll.push('erin')
+    await get(`/roll/${web.domain('alice')}.json`)
+    const next = await (await get(`/roll/${web.domain('alice')}.json`)).json()
+    t.deepEqual([next[0].domain, next[0].post.title], [web.domain('erin'), 'Hello'])
+  } finally { await web.close() }
+})
+
+// every view would be a knock on every blog on the roll: once per 15 minutes
+test('roll json: views close together look at the roll\'s blogs once', async t => {
+  const { web, get } = await setup(living())
+  try {
+    const feedHits = () => web.hitsFor('bob').filter(h => h.endsWith('/feed.xml')).length
+    const before = feedHits()
+    await get(`/roll/${web.domain('alice')}.json`)
+    const after = feedHits()
+    await get(`/roll/${web.domain('alice')}.json`)
+    t.deepEqual([after - before, feedHits() - after], [1, 0])
+  } finally { await web.close() }
+})
+
+test('roll json: a roll that won\'t load on a view keeps the one on file', async t => {
+  const { web, get } = await setup(living())
+  try {
+    web.blogs.alice.status = { '/': 500 }
+    await get(`/roll/${web.domain('alice')}.json`)
+    const next = await (await get(`/roll/${web.domain('alice')}.json`)).json()
+    t.is(next.length, 3)
   } finally { await web.close() }
 })
 

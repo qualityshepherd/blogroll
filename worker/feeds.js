@@ -94,3 +94,19 @@ export const probeFeed = async (url, opts = {}) => {
     moved: feed.moved
   }
 }
+
+// the first n posts' worth of a feed: enough to find the newest without
+// parsing a whole archive
+const firstItems = (text, n) => {
+  const item = /<(item|entry)\b/gi
+  for (let i = 0, m; (m = item.exec(text));) if (++i > n) return text.slice(0, m.index)
+  return text
+}
+
+// just the newest post, for the live roll on a view: one request's cpu has
+// to cover a whole roll of these
+export const peekFeed = async (url, opts = {}) => {
+  const { text, ...feed } = await fetchFeed(url, opts)
+  const newest = text ? newestPost(parseFeed(firstItems(text, 20)), feed.url) : { date: null, post: null }
+  return { error: feed.error, lastPost: newest.date, newestPost: newest.post }
+}

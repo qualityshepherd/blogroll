@@ -23,12 +23,12 @@ export const cleanDomain = raw => {
   return d.length <= 253 && DOMAIN_RE.test(d) ? d : null
 }
 
-export const headers = type => ({
+export const headers = (type, maxAge = 1800) => ({
   'Content-Type': type,
-  'Cache-Control': 'public, max-age=1800',
+  'Cache-Control': `public, max-age=${maxAge}`,
   'Access-Control-Allow-Origin': '*'
 })
-export const json = body => new Response(JSON.stringify(body), { headers: headers('application/json') })
+export const json = (body, maxAge) => new Response(JSON.stringify(body), { headers: headers('application/json', maxAge) })
 // readable from other sites too: the embed needs to tell "no such blog" from
 // a network failure
 export const notFound = () => new Response('not found', { status: 404, headers: { 'Access-Control-Allow-Origin': '*' } })

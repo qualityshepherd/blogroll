@@ -54,7 +54,7 @@ const route = (req, env, ctx) => {
   if (url.pathname === '/check') return check(env, url.searchParams.get('domain'))
   for (const [path, serve] of READS) {
     const m = url.pathname.match(path)
-    if (m) return cached(req, ctx, () => loadDenied(env).then(denied => serve(env.DB, decodeURIComponent(m[1]), { site, denied })))
+    if (m) return cached(req, ctx, () => loadDenied(env).then(denied => serve(env.DB, decodeURIComponent(m[1]), { site, denied, ctx, budget: limitsFor(env).fetches, self: env.DOMAIN_NAME })))
   }
   // the homepage runs the worker first (run_worker_first) only to be counted
   if (env.ASSETS) return env.ASSETS.fetch(req)
@@ -73,11 +73,11 @@ export default {
 
   async scheduled (event, env) {
     const now = Date.now()
-    const { plan, fetches, queries } = limitsFor(env)
+    const { plan, fetches, queries, feedEvery } = limitsFor(env)
     let alert
     try {
       const denied = await loadDenied(env)
-      const stats = await runQueue(env.DB, { now, budget: fetches, queries, deadline: now + RUN_FOR_MS, domain: env.DOMAIN_NAME, denied })
+      const stats = await runQueue(env.DB, { now, budget: fetches, queries, deadline: now + RUN_FOR_MS, domain: env.DOMAIN_NAME, denied, feedEvery })
       console.log(runLog(plan, stats))
       await recordUsage(env.DB, stats, now)
       alert = await alertToSend(env.DB, { plan, lagMs: stats.lagMs }, now)

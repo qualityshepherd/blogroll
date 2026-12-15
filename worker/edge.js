@@ -11,8 +11,10 @@ export const cached = async (req, ctx, make) => {
   if (hit) return hit
   const res = await make()
   if (res.status !== 200) return res
+  // a read that asks for a shorter stay gets it
+  const asked = Number(/max-age=(\d+)/.exec(res.headers.get('Cache-Control') || '')?.[1])
   const keep = new Response(res.clone().body, { status: res.status, headers: new Headers(res.headers) })
-  keep.headers.set('Cache-Control', `public, max-age=${CACHE_SECONDS}`)
+  keep.headers.set('Cache-Control', `public, max-age=${asked > 0 ? Math.min(asked, CACHE_SECONDS) : CACHE_SECONDS}`)
   const put = cache.put(key, keep)
   if (ctx?.waitUntil) ctx.waitUntil(put)
   else await put
