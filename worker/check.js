@@ -4,7 +4,7 @@
 import { loadRoll } from './blogroll.js'
 import { probeFeed } from './feeds.js'
 import { feedStatus } from './feed-status.js'
-import { register, FEED_EVERY } from './queue.js'
+import { register } from './queue.js'
 import { mapPool, bareHost } from './utils.js'
 import { getState, setState, bump, blogsIn, today } from './db.js'
 
@@ -17,10 +17,11 @@ const status = (feed, now) => feed.error === 'over budget' ? { status: 'unchecke
 // what the cron knows about each blog on the roll
 const known = async (db, domains) => new Map((await blogsIn(db, 'domain, feed_status, feed_error, feed_code, feed_last_post, feed_checked, feed_from', domains)).map(r => [r.domain, r]))
 
-// the cron read this feed recently enough to trust what it saw, from the
-// address the roll lists now (readings from before codes were stored don't
-// count: no code to show)
-const fresh = (row, url, now) => row?.feed_status && row.feed_code != null && row.feed_checked && now - row.feed_checked < FEED_EVERY && row.feed_from === url
+// the cron's last reading of this feed, from the address the roll lists now.
+// however old: a cron running behind mustn't empty the check page's dots, and
+// it keeps them current in the background (readings from before codes were
+// stored don't count: no code to show)
+const fresh = (row, url) => row?.feed_status && row.feed_code != null && row.feed_checked && row.feed_from === url
 
 // checksPerDay comes from the plan: every check is up to a budget of fetches
 // to other people's sites, so the day has a ceiling across everyone
@@ -42,7 +43,7 @@ export const checkDomain = async (db, home, { now = Date.now(), budget = 45, che
     const rows = await known(db, r.roll.map(e => e.domain))
     const roll = await mapPool(r.roll, 6, async e => {
       const row = rows.get(e.domain)
-      const seen = fresh(row, e.url, now)
+      const seen = fresh(row, e.url)
         ? { status: row.feed_status, error: row.feed_error, code: row.feed_code || null, lastPost: row.feed_last_post || null }
         : status(await probeFeed(e.url, opts), now)
       return { domain: e.domain, home: e.home, url: e.url, title: e.title, ...seen }

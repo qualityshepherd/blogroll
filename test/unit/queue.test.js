@@ -168,6 +168,45 @@ test('queue: a friend with no tag who registers is looked at again', async t => 
   } finally { await web.close() }
 })
 
+// the blogs on someone's roll fill their live roll and most mentions: every 6
+// hours. friends of friends only ever mention: every 12 is blog speed
+test('queue: a roll\'s own blogs are read every 6 hours, friends of friends every 12', async t => {
+  const { web, db } = await setup(pals())
+  try {
+    await drain(db)
+    const feedHits = name => web.hitsFor(name).filter(h => h.endsWith('/feed.xml')).length
+    t.deepEqual([feedHits('bob'), feedHits('carol')], [1, 1])
+    await drain(db, { now: NOW + FEED_EVERY + 1 })
+    t.deepEqual([feedHits('bob'), feedHits('carol')], [2, 1])
+    await drain(db, { now: NOW + 2 * FEED_EVERY + 1 })
+    t.deepEqual([feedHits('bob'), feedHits('carol')], [3, 2])
+  } finally { await web.close() }
+})
+
+// on one roll and a friend of a friend for another: the roll wins
+test('queue: a blog that is anyone\'s own pick gets the 6 hour pace', async t => {
+  const blogs = { ...pals(), dave: { roll: ['carol'] } }
+  const { web, db } = await setup(blogs, ['alice', 'dave'])
+  try {
+    await drain(db)
+    await drain(db, { now: NOW + FEED_EVERY + 1 })
+    t.is(web.hitsFor('carol').filter(h => h.endsWith('/feed.xml')).length, 2)
+  } finally { await web.close() }
+})
+
+// when there isn't room for both, the live rolls come first
+test('queue: a roll\'s own blogs go before friends of friends when both are due', async t => {
+  const { web, db } = await setup(pals())
+  try {
+    await drain(db)
+    // carol has waited longer: oldest-first alone would pick her
+    db.sqlite.prepare('UPDATE blogs SET feed_due = ? WHERE domain = ?').run(NOW, web.domain('carol'))
+    const later = NOW + 3 * FEED_EVERY
+    await runQueue(db, { now: later, budget: 1 })
+    t.deepEqual([web.hitsFor('bob').filter(h => h.endsWith('/feed.xml')).length, web.hitsFor('carol').filter(h => h.endsWith('/feed.xml')).length], [2, 1])
+  } finally { await web.close() }
+})
+
 test('queue: a feed that blows up is marked broken and the rest still get read', async t => {
   const blogs = { alice: { roll: ['bob', 'carol'] }, bob: { posts: [{ title: 'x'.repeat(2100000), text: FULL }] }, carol: { posts: [{ text: FULL }] } }
   const { web, db } = await setup(blogs)
@@ -521,8 +560,9 @@ test('queueState: feeds come due again, and it says how long the oldest has wait
   const { web, db } = await setup(pals())
   try {
     await drain(db)
+    // bob is alice's own pick, back every 6 hours; carol, a friend of a friend, every 12
     const s = await stateOf(db, NOW + FEED_EVERY + 2 * HOUR)
-    t.is(s.feedsDue, 2)
+    t.is(s.feedsDue, 1)
     t.is(s.oldestFeedMs, 2 * HOUR)
   } finally { await web.close() }
 })
@@ -554,7 +594,7 @@ test('queue: a feed found from a home page is remembered, so the home page isn\'
     await drain(db)
     t.is(homeHits(web, 'carol'), 1)
     t.is(rows(db, 'SELECT feed_url FROM blogs WHERE domain = ?', web.domain('carol'))[0].feed_url, web.feed('carol'))
-    await drain(db, { now: NOW + FEED_EVERY + HOUR })
+    await drain(db, { now: NOW + 2 * FEED_EVERY + HOUR })
     t.is(homeHits(web, 'carol'), 1)
     t.is(web.hitsFor('carol').filter(h => h.endsWith('/feed.xml')).length, 2)
   } finally { await web.close() }
@@ -565,7 +605,7 @@ test('queue: a remembered feed that stops working is looked for again, then forg
   try {
     await drain(db)
     web.blogs.carol.status = { '/feed.xml': 410 }
-    await drain(db, { now: NOW + FEED_EVERY + HOUR })
+    await drain(db, { now: NOW + 2 * FEED_EVERY + HOUR })
     t.is(homeHits(web, 'carol'), 2)
     const carol = rows(db, 'SELECT feed_url, feed_status FROM blogs WHERE domain = ?', web.domain('carol'))[0]
     t.deepEqual([carol.feed_url, carol.feed_status], [null, 'error'])

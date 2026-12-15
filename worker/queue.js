@@ -17,6 +17,8 @@ import { isDenied } from './denied.js'
 const HOUR = 3600000
 export const ROLL_EVERY = 24 * HOUR
 export const FEED_EVERY = 6 * HOUR
+// friends of friends only ever mention: half the pace is still blog speed
+const HOP1_EVERY = 2 * FEED_EVERY
 // a blog with no tag isn't looked at again until it registers (the check
 // page, or someone asking for its mentions). the latest date js can hold
 const NEVER = 8.64e15
@@ -68,13 +70,16 @@ const circles = (blogs, denied) => {
   return owners(blogs, denied).map(o => ({ owner: o.domain, circle: circleFor(o.domain, all) }))
 }
 
-// every feed in any circle, once, with the owners it serves
+// every feed in any circle, once, with the owners it serves. hop is the
+// closest it gets: 0 if it's anyone's own pick
 const feedTargets = (blogs, denied) => {
   const feeds = new Map()
   for (const { owner, circle } of circles(blogs, denied)) {
     for (const m of circle) {
-      if (!feeds.has(m.domain)) feeds.set(m.domain, { url: m.url, domain: m.domain, owners: [] })
-      feeds.get(m.domain).owners.push(owner)
+      if (!feeds.has(m.domain)) feeds.set(m.domain, { url: m.url, domain: m.domain, owners: [], hop: m.hop })
+      const f = feeds.get(m.domain)
+      f.owners.push(owner)
+      f.hop = Math.min(f.hop, m.hop)
     }
   }
   return feeds
@@ -236,14 +241,15 @@ const readFeed = async (f, ctx) => {
 
   stats.feeds++
   const { status, error, code, lastPost } = feedStatus(feed, now)
-  Object.assign(blog, { feed_status: status, feed_error: error, feed_code: code ?? 0, feed_last_post: lastPost, feed_checked: now, feed_due: now + FEED_EVERY, feed_url: feed.remember, feed_from: f.url })
+  const next = now + (f.hop === 0 ? FEED_EVERY : HOP1_EVERY)
+  Object.assign(blog, { feed_status: status, feed_error: error, feed_code: code ?? 0, feed_last_post: lastPost, feed_checked: now, feed_due: next, feed_url: feed.remember, feed_from: f.url })
   // the live roll's title and newest post: a failed read keeps the last ones
   const np = feed.newestPost || {}
   await db.prepare('UPDATE blogs SET feed_status = ?, feed_error = ?, feed_code = ?, feed_last_post = ?, seen = ?, feed_checked = ?, feed_due = ?, feed_url = ?, feed_from = ?, ' +
     'feed_title = COALESCE(?, feed_title), post_title = COALESCE(?, post_title), post_url = COALESCE(?, post_url), post_date = COALESCE(?, post_date), ' +
     // the feed's picture as it is now: one it dropped goes too
     'feed_image = CASE WHEN ? THEN ? ELSE feed_image END WHERE domain = ?')
-    .bind(status, error, code ?? 0, lastPost, JSON.stringify(seen), now, now + FEED_EVERY, feed.remember, f.url,
+    .bind(status, error, code ?? 0, lastPost, JSON.stringify(seen), now, next, feed.remember, f.url,
       feed.title || null, np.url ? np.title : null, np.url || null, np.date || null,
       feed.error ? 0 : 1, feed.image || null, f.domain).run()
   return true
@@ -278,10 +284,11 @@ export const runQueue = async (realDb, { now = Date.now(), budget = 45, queries 
   const homes = new Map([...rolls(blogs, denied).values()].flat().map(e => [e.domain, e.home]).reverse())
   await track(db, blogs, [...feeds.values()].map(f => ({ domain: f.domain, home: homes.get(f.domain) })), now)
 
+  // someone's own picks first: they fill live rolls. then oldest first
   const due = [...feeds.values()]
     .map(f => ({ ...f, due: blogs.get(f.domain).feed_due }))
     .filter(f => f.due <= now)
-    .sort(oldestFirst)
+    .sort((a, b) => a.hop - b.hop || oldestFirst(a, b))
 
   for (const f of due) {
     if (out(feedQueries(f))) return done()

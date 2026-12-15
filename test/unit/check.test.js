@@ -188,14 +188,16 @@ test('check: feeds the cron read in the last few hours come from the cron, not a
   } finally { await web.close() }
 })
 
-test('check: an old reading is fetched fresh', async t => {
+// the check page is the front door: a cron running behind mustn't empty its
+// dots. the last reading counts however old, if it's from the roll's address
+test('check: the cron\'s last reading counts however old it is', async t => {
   const web = await makeWeb({ alice: { roll: ['bob'] }, bob: { posts: [{ text: full }] } })
   const db = makeDb()
   try {
-    seed(db, web, 'bob', 'error', 'http 500', NOW - FEED_EVERY - 1)
+    seed(db, web, 'bob', 'error', 'http 500', NOW - 3 * FEED_EVERY)
     const r = await check(db, web, 'alice')
-    t.deepEqual([r.roll[0].status, r.roll[0].error], ['ok', null])
-    t.is(web.hitsFor('bob').length, 1)
+    t.deepEqual([r.roll[0].status, r.roll[0].error], ['error', 'http 500'])
+    t.is(web.hitsFor('bob').length, 0)
   } finally { await web.close() }
 })
 
