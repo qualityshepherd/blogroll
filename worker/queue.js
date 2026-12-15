@@ -10,7 +10,7 @@ import { mentionCandidates, verifyMention, knownMentions, saveMentions, postBody
 import { isFullText } from './fulltext.js'
 import { fetchText } from './fetch.js'
 import { webHref } from './html.js'
-import { bareHost } from './utils.js'
+import { bareHost, isoDate } from './utils.js'
 import { feedStatus } from './feed-status.js'
 import { isDenied } from './denied.js'
 
@@ -128,6 +128,14 @@ const ROLL_QUERIES = 2
 const feedQueries = f => f.owners.length + 3
 // post pages already read, per excerpt blog. a feed holds 10 or 20 posts
 const SEEN_KEEP = 200
+// mentions only count going forward: a feed's newest posts are plenty. one
+// carrying hundreds would otherwise never finish (more pages than SEEN_KEEP)
+const POSTS_PER_FEED = 20
+const newestPosts = posts => posts
+  .map((p, i) => ({ p, i, date: isoDate(p.date) || '' }))
+  .sort((a, b) => b.date.localeCompare(a.date) || a.i - b.i)
+  .slice(0, POSTS_PER_FEED)
+  .map(x => x.p)
 
 // one roll job: read it, keep it, and for an owner start tracking its friends
 const readRoll = async (job, { db, blogs, opts, stats, now, denied }) => {
@@ -220,6 +228,7 @@ const readFeed = async (f, ctx) => {
   const blog = blogs.get(f.domain)
   const feed = await fetchFeedFor(blog, f, opts)
   if (!feed) return false
+  feed.posts = newestPosts(feed.posts)
 
   const read = new Set(blog.seen || [])
   let found = { verified: [], finished: true }

@@ -207,6 +207,19 @@ test('queue: a roll\'s own blogs go before friends of friends when both are due'
   } finally { await web.close() }
 })
 
+// a feed carrying hundreds of excerpt posts once read a page at a time,
+// forgot the oldest pages it had read, and never finished: every run went to
+// it. mentions only count going forward, so the newest 20 are plenty
+test('queue: only a feed\'s newest 20 posts are looked at, so a huge one still finishes', async t => {
+  const blogs = { alice: { roll: ['bob'] }, bob: { truncated: true, posts: Array.from({ length: 30 }, (_, i) => ({ slug: `p${i}`, text: '<p>A teaser.</p>' })) } }
+  const { web, db } = await setup(blogs)
+  try {
+    await drain(db)
+    t.is(web.hitsFor('bob').filter(h => h.includes('/posts/')).length, 20)
+    t.ok(rows(db, 'SELECT feed_checked FROM blogs WHERE domain = ?', web.domain('bob'))[0].feed_checked)
+  } finally { await web.close() }
+})
+
 test('queue: a feed that blows up is marked broken and the rest still get read', async t => {
   const blogs = { alice: { roll: ['bob', 'carol'] }, bob: { posts: [{ title: 'x'.repeat(2100000), text: FULL }] }, carol: { posts: [{ text: FULL }] } }
   const { web, db } = await setup(blogs)
