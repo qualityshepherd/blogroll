@@ -10,24 +10,31 @@ const TIMEOUT_MS = 10000
 // each mirror says who it is; one with no domain set says nothing
 export const userAgent = domain => domain ? `blogroll/0.1 (+https://${domain})` : 'blogroll/0.1'
 
-export const readLimitedText = async (res, maxBytes) => {
+// over the limit: null, or with head, the first maxBytes and cut: true
+export const readLimitedText = async (res, maxBytes, { head = false } = {}) => {
   const reader = res.body.getReader()
   const chunks = []
   let total = 0
+  let cut = false
   while (true) {
     const { done, value } = await reader.read()
     if (done) break
-    total += value.length
-    if (total > maxBytes) {
+    if (total + value.length > maxBytes) {
       await reader.cancel()
-      return null
+      if (!head) return null
+      chunks.push(value.subarray(0, maxBytes - total))
+      total = maxBytes
+      cut = true
+      break
     }
+    total += value.length
     chunks.push(value)
   }
   const merged = new Uint8Array(total)
   let offset = 0
   for (const chunk of chunks) { merged.set(chunk, offset); offset += chunk.length }
-  return new TextDecoder().decode(merged)
+  const text = new TextDecoder().decode(merged)
+  return head ? { text, cut } : text
 }
 
 const fail = (url, status, error) => ({ ok: false, status, url, text: null, error })
@@ -36,7 +43,8 @@ const fail = (url, status, error) => ({ ok: false, status, url, text: null, erro
 // goes up once per request actually sent. moved is the first permanent
 // redirect on the way (301/308): it still works, but the address is old
 const PERMANENT = new Set([301, 308])
-export const fetchText = async (url, { domain, maxBytes = MAX_BYTES, meter = { used: 0 } } = {}) => {
+// head: a body over maxBytes comes back as its first maxBytes, cut: true
+export const fetchText = async (url, { domain, maxBytes = MAX_BYTES, meter = { used: 0 }, head = false } = {}) => {
   let current = url
   let moved = null
   try {
@@ -60,9 +68,10 @@ export const fetchText = async (url, { domain, maxBytes = MAX_BYTES, meter = { u
         continue
       }
       if (!res.ok) return fail(current, res.status, `http ${res.status}`)
-      const text = await readLimitedText(res, maxBytes)
-      if (text === null) return fail(current, res.status, 'response too large')
-      return { ok: true, status: res.status, url: current, text, error: null, moved }
+      const read = await readLimitedText(res, maxBytes, { head })
+      if (read === null) return fail(current, res.status, 'response too large')
+      const { text, cut } = head ? read : { text: read }
+      return { ok: true, status: res.status, url: current, text, error: null, moved, ...(cut && { cut }) }
     }
     return fail(current, 0, 'too many redirects')
   } catch (err) {

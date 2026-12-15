@@ -6,8 +6,35 @@ import { linkTags, hasRel, webHref } from './html.js'
 import { isoDate } from './utils.js'
 
 // a feed bigger than this costs more cpu to scan for links than a run can
-// spare: ~2MB scans in tens of ms, 5MB in over 100
+// spare: ~2MB scans in tens of ms, 5MB in over 100. a whole archive in one
+// feed gets cut to this much, from whichever end has the newest posts
 export const MAX_FEED_BYTES = 2 * 1024 * 1024
+
+// a feed cut off mid-post: keep it up to the last post that came in whole
+const wholePosts = text => {
+  const ends = [...text.matchAll(/<\/(item|entry)>/gi)]
+  return ends.length ? text.slice(0, ends.at(-1).index + ends.at(-1)[0].length) : null
+}
+
+const firstItem = text => text.search(/<(item|entry)\b/i)
+const firstDate = text => isoDate((/<(pubDate|published|updated|dc:date)>([^<]+)</i.exec(text) || [])[2]?.trim())
+
+// a feed over the cap: its first MAX_FEED_BYTES, or for an archive that runs
+// oldest first, its header and last MAX_FEED_BYTES. null if no post fits
+const fitFeed = text => {
+  if (text.length <= MAX_FEED_BYTES) return text
+  const head = wholePosts(text.slice(0, MAX_FEED_BYTES))
+  if (!head) return null
+  const start = firstItem(head)
+  const lastStart = Math.max(head.lastIndexOf('<item'), head.lastIndexOf('<entry'))
+  const first = firstDate(head.slice(start))
+  const last = firstDate(head.slice(lastStart))
+  if (!(first && last && first < last)) return head
+  const tail = text.slice(-MAX_FEED_BYTES)
+  const from = firstItem(tail)
+  const posts = from < 0 ? null : wholePosts(tail.slice(from))
+  return posts ? head.slice(0, start) + posts : head
+}
 
 const newest = dates => dates.filter(Boolean).sort().at(-1) || null
 
@@ -35,10 +62,11 @@ export const looksLikeFeed = text =>
 // is the http status we ended on; moved, a permanent redirect on the way
 const fetchFeed = async (url, opts) => {
   const failed = (at, r, error, moved) => ({ url: at, text: null, error, code: r.status || null, moved: moved || null })
-  opts = { ...opts, maxBytes: MAX_FEED_BYTES }
+  // up to fetch's own cap, cut there rather than refused; fitFeed trims it
+  opts = { ...opts, head: true }
   const r = await fetchText(url, opts)
   if (!r.ok) return failed(url, r, r.error)
-  if (looksLikeFeed(r.text)) return { url: r.url, text: r.text, error: null, code: r.status, moved: r.moved || null }
+  if (looksLikeFeed(r.text)) return asFeed(url, r)
 
   const feed = findFeedLink(r.text, r.url)
   if (!feed) return failed(url, r, 'no feed found', r.moved)
@@ -46,7 +74,14 @@ const fetchFeed = async (url, opts) => {
   if (!f.ok) return failed(feed, f, f.error, r.moved)
   if (!looksLikeFeed(f.text)) return failed(feed, f, 'not a feed', r.moved || f.moved)
   // found: the feed came from a page's link, worth remembering
-  return { url: f.url, text: f.text, error: null, code: f.status, moved: r.moved || f.moved || null, found: true }
+  return { ...asFeed(feed, f, r.moved), found: true }
+}
+
+// a feed's text, cut down to the cap if it ran past it
+const asFeed = (url, f, movedBefore) => {
+  const text = fitFeed(f.cut ? wholePosts(f.text) || '' : f.text) || null
+  if (text === null) return { url, text: null, error: 'feed too big', code: f.status || null, moved: movedBefore || f.moved || null }
+  return { url: f.url, text, error: null, code: f.status, moved: movedBefore || f.moved || null }
 }
 
 // the newest post by date, its link made absolute. no dates, no newest
@@ -95,18 +130,22 @@ export const probeFeed = async (url, opts = {}) => {
   }
 }
 
-// the first n posts' worth of a feed: enough to find the newest without
-// parsing a whole archive
-const firstItems = (text, n) => {
-  const item = /<(item|entry)\b/gi
-  for (let i = 0, m; (m = item.exec(text));) if (++i > n) return text.slice(0, m.index)
-  return text
+// n posts' worth of a feed, from its newest end: enough to find the newest
+// without parsing a whole archive. the header stays, for the parser
+const newestItems = (text, n) => {
+  const starts = [...text.matchAll(/<(item|entry)\b/gi)].map(m => m.index)
+  if (starts.length <= n) return text
+  const first = firstDate(text.slice(starts[0]))
+  const last = firstDate(text.slice(starts.at(-1)))
+  return first && last && first < last
+    ? text.slice(0, starts[0]) + text.slice(starts[starts.length - n])
+    : text.slice(0, starts[n])
 }
 
 // just the newest post, for the live roll on a view: one request's cpu has
 // to cover a whole roll of these
 export const peekFeed = async (url, opts = {}) => {
   const { text, ...feed } = await fetchFeed(url, opts)
-  const newest = text ? newestPost(parseFeed(firstItems(text, 20)), feed.url) : { date: null, post: null }
+  const newest = text ? newestPost(parseFeed(newestItems(text, 20)), feed.url) : { date: null, post: null }
   return { error: feed.error, lastPost: newest.date, newestPost: newest.post }
 }

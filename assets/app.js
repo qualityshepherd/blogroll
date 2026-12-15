@@ -84,12 +84,14 @@
     )
   }
 
-  // the dot is the status, its hover the http code, or why there isn't one;
-  // the domain links the blog
+  // the dot is the status, its hover the http code, or what broke; the
+  // domain links the blog
   const month = iso => new Date(iso).toLocaleString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })
-  const hover = e => e.status === 'dormant'
-    ? `last post ${month(e.lastPost)}`
-    : e.code ? String(e.code) : e.status === 'unchecked' ? 'not checked' : 'no answer'
+  const hover = e => {
+    if (e.status === 'dormant') return `last post ${month(e.lastPost)}`
+    if (e.status === 'error' && e.error) return e.error
+    return e.code ? String(e.code) : e.status === 'unchecked' ? 'not checked' : 'no answer'
+  }
   const rollItem = e => el('li', {},
     el('span', { class: `status-dot status-${e.status}`, title: hover(e) }),
     ' ',

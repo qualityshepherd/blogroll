@@ -63,11 +63,12 @@ test('e2e: submit: tag found, every blog on the roll with a status dot', async t
       text: li.textContent
     })))
     t.deepEqual(items.map(i => i.dot), ['status-ok', 'status-error', 'status-ok'])
-    // just the domain, linked to the blog; the dot's hover is the http code
+    // just the domain, linked to the blog; the dot's hover is the http code,
+    // or for a broken feed, what broke
     t.deepEqual(items.map(i => i.text.trim()), [s.web.domain('good'), s.web.domain('broken'), s.web.domain('excerpts')])
     t.deepEqual(await t.eval(() => [...document.querySelectorAll('#result .roll li a')].map(a => a.getAttribute('href'))),
       [s.web.home('good'), s.web.home('broken'), s.web.home('excerpts')])
-    t.deepEqual(await t.eval(() => [...document.querySelectorAll('#result .roll .status-dot')].map(d => d.title)), ['200', '500', '200'])
+    t.deepEqual(await t.eval(() => [...document.querySelectorAll('#result .roll .status-dot')].map(d => d.title)), ['200', 'http 500', '200'])
     t.ok(await t.exists('#result .roll-found .mark-ok'))
     t.falsy(await t.exists('#result .roll-found .mark-bad'))
     t.is(rows(s.db, 'SELECT registered FROM blogs WHERE domain = ?', s.web.domain('alice'))[0].registered, 1)
