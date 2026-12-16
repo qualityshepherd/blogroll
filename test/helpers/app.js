@@ -44,9 +44,9 @@ export const serveApp = async (env, pages = {}) => {
       }
       // headers go through too, as cloudflare passes them: the page's
       // x-toilet-paper header has to reach the worker
-      const r = await worker.fetch(new Request(`http://${host}${req.url}`, { headers: req.headers }), env)
-      res.writeHead(r.status, Object.fromEntries(r.headers))
-      return res.end(await r.text())
+      const response = await worker.fetch(new Request(`http://${host}${req.url}`, { headers: req.headers }), env)
+      res.writeHead(response.status, Object.fromEntries(response.headers))
+      return res.end(await response.text())
     }
     const page = pages[path]
     if (!page) { res.writeHead(404); return res.end() }

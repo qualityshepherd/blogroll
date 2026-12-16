@@ -4,7 +4,7 @@ import { makeDb, rows } from '../helpers/db.js'
 
 const NOW = Date.parse('2026-12-11T12:00:00Z')
 const HOUR = 3600000
-const day = (db, d) => JSON.parse(rows(db, 'SELECT value FROM state WHERE key = ?', `usage:${d}`)[0]?.value || 'null')
+const day = (db, date) => JSON.parse(rows(db, 'SELECT value FROM state WHERE key = ?', `usage:${date}`)[0]?.value || 'null')
 
 test('recordUsage: each run adds to its day, worst lag kept', async t => {
   const db = makeDb()

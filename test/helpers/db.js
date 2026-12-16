@@ -10,18 +10,18 @@ export const D1_MAX_VALUE_BYTES = 2000000
 
 export const makeDb = () => {
   const sqlite = new DatabaseSync(':memory:')
-  for (const f of readdirSync('migrations').filter(n => n.endsWith('.sql')).sort()) {
-    sqlite.exec(readFileSync(`migrations/${f}`, 'utf8'))
+  for (const file of readdirSync('migrations').filter(name => name.endsWith('.sql')).sort()) {
+    sqlite.exec(readFileSync(`migrations/${file}`, 'utf8'))
   }
   const db = { sqlite, changes: 0, queries: 0 }
   const wrap = (stmt, params) => ({
-    bind: (...p) => {
+    bind: (...values) => {
       // D1's limit, not sqlite's: developers.cloudflare.com/d1/platform/limits
-      if (p.length > D1_MAX_PARAMS) throw new Error(`too many SQL variables: ${p.length}, D1 allows ${D1_MAX_PARAMS}`)
-      if (p.some(v => typeof v === 'string' && Buffer.byteLength(v) > D1_MAX_VALUE_BYTES)) throw new Error('string or blob too big')
-      return wrap(stmt, p)
+      if (values.length > D1_MAX_PARAMS) throw new Error(`too many SQL variables: ${values.length}, D1 allows ${D1_MAX_PARAMS}`)
+      if (values.some(value => typeof value === 'string' && Buffer.byteLength(value) > D1_MAX_VALUE_BYTES)) throw new Error('string or blob too big')
+      return wrap(stmt, values)
     },
-    _run: () => { const r = stmt.run(...params); db.changes += Number(r.changes); return r },
+    _run: () => { const result = stmt.run(...params); db.changes += Number(result.changes); return result },
     run: async function () { db.queries++; return { meta: { changes: this._run().changes } } },
     all: async () => { db.queries++; return { results: stmt.all(...params) } },
     first: async () => { db.queries++; return stmt.get(...params) ?? null }
@@ -32,12 +32,12 @@ export const makeDb = () => {
     sqlite.exec('BEGIN')
     // like D1: one result per statement
     try {
-      const results = stmts.map(s => ({ meta: { changes: Number(s._run().changes) } }))
+      const results = stmts.map(stmt => ({ meta: { changes: Number(stmt._run().changes) } }))
       sqlite.exec('COMMIT')
       return results
-    } catch (e) { sqlite.exec('ROLLBACK'); throw e }
+    } catch (err) { sqlite.exec('ROLLBACK'); throw err }
   }
   return db
 }
 
-export const rows = (db, sql, ...p) => db.sqlite.prepare(sql).all(...p)
+export const rows = (db, sql, ...values) => db.sqlite.prepare(sql).all(...values)

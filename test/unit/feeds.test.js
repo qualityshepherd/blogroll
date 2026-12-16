@@ -36,19 +36,19 @@ test('looksLikeFeed: an html page is not a feed, even one that says <feed', t =>
 test('loadFeed: a feed url gives posts', async t => {
   const web = await makeWeb({ bob: { posts: [{ title: 'one' }, { title: 'two' }] } })
   try {
-    const r = await loadFeed(web.feed('bob'))
-    t.deepEqual(r.posts.map(p => p.title), ['one', 'two'])
-    t.is(r.url, web.feed('bob'))
-    t.is(r.error, null)
+    const loaded = await loadFeed(web.feed('bob'))
+    t.deepEqual(loaded.posts.map(post => post.title), ['one', 'two'])
+    t.is(loaded.url, web.feed('bob'))
+    t.is(loaded.error, null)
   } finally { await web.close() }
 })
 
 test('loadFeed: a homepage finds its feed, one extra fetch', async t => {
   const web = await makeWeb({ bob: { posts: [{ title: 'one' }] } })
   try {
-    const r = await loadFeed(web.home('bob'))
-    t.deepEqual(r.posts.map(p => p.title), ['one'])
-    t.is(r.url, web.feed('bob'))
+    const loaded = await loadFeed(web.home('bob'))
+    t.deepEqual(loaded.posts.map(post => post.title), ['one'])
+    t.is(loaded.url, web.feed('bob'))
     t.is(web.hits.length, 2)
   } finally { await web.close() }
 })
@@ -99,8 +99,8 @@ test('probeFeed: the newest post date, never the feed\'s own last-built date', a
   const older = new Date(Date.UTC(2023, 0, 1)).toUTCString()
   const web = await makeWeb({ bob: { posts: [{ date: old }, { date: older }] } })
   try {
-    const p = await probeFeed(web.feed('bob'))
-    t.is(p.lastPost, '2024-03-05T00:00:00.000Z')
+    const probe = await probeFeed(web.feed('bob'))
+    t.is(probe.lastPost, '2024-03-05T00:00:00.000Z')
   } finally { await web.close() }
 })
 
@@ -131,7 +131,7 @@ test('feedImage: escaped ampersands in the address are decoded', t => {
 // all we use. read up to the cap, keep the posts that came in whole
 test('loadFeed: a feed over the size cap reads the posts that fit', async t => {
   const big = '<p>' + 'w '.repeat(5000) + '</p>'
-  const posts = n => Array.from({ length: n }, (_, i) => ({ slug: `p${i}`, text: big }))
+  const posts = count => Array.from({ length: count }, (_, i) => ({ slug: `p${i}`, text: big }))
   const per = 10000
   const web = await makeWeb({ huge: { posts: posts(Math.ceil(MAX_FEED_BYTES / per) + 5) }, fine: { posts: posts(Math.floor(MAX_FEED_BYTES / per) - 20) } })
   try {
@@ -146,14 +146,14 @@ test('loadFeed: a feed over the size cap reads the posts that fit', async t => {
 // some archives run oldest first: the newest posts are at the bottom
 test('loadFeed: a feed over the size cap, oldest first, reads its newest posts', async t => {
   const big = '<p>' + 'w '.repeat(5000) + '</p>'
-  const n = Math.ceil(MAX_FEED_BYTES / 10000) + 5
+  const count = Math.ceil(MAX_FEED_BYTES / 10000) + 5
   const start = Date.UTC(2009, 0, 1)
-  const posts = Array.from({ length: n }, (_, i) => ({ slug: `p${i}`, text: big, date: new Date(start + i * 86400000).toUTCString() }))
+  const posts = Array.from({ length: count }, (_, i) => ({ slug: `p${i}`, text: big, date: new Date(start + i * 86400000).toUTCString() }))
   const web = await makeWeb({ old: { posts } })
   try {
     const feed = await loadFeed(web.feed('old'))
     t.is(feed.error, null)
-    t.is(feed.newestPost.url, web.post('old', `p${n - 1}`))
+    t.is(feed.newestPost.url, web.post('old', `p${count - 1}`))
   } finally { await web.close() }
 })
 

@@ -40,7 +40,7 @@ test('makeWeb: the opml roll parses to the friends, in order', async t => {
   const web = await makeWeb({ alice: { roll: ['carol', 'bob'] }, bob: {}, carol: {} })
   try {
     const roll = parseBlogroll((await get(`${web.home('alice')}blogroll.opml`)).body)
-    t.deepEqual(roll.map(e => [e.domain, e.url]), [
+    t.deepEqual(roll.map(blog => [blog.domain, blog.url]), [
       [web.domain('carol'), web.feed('carol')],
       [web.domain('bob'), web.feed('bob')]
     ])
@@ -52,7 +52,7 @@ test('makeWeb: a plain text roll', async t => {
   try {
     t.match((await get(web.home('alice'))).body, /<link rel="blogroll" type="text\/plain" href="\/blogroll\.txt">/)
     const roll = parseBlogroll((await get(`${web.home('alice')}blogroll.txt`)).body)
-    t.deepEqual(roll.map(e => e.domain), [web.domain('bob')])
+    t.deepEqual(roll.map(blog => blog.domain), [web.domain('bob')])
   } finally { await web.close() }
 })
 

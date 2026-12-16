@@ -41,7 +41,7 @@ function puppeteerDsl (t, page, browser) {
     exists: (sel) => page.$(sel).then(el => !!el),
     count: (sel) => page.$$eval(sel, els => els.length),
     getText: (sel) => page.$eval(sel, el => el.textContent),
-    hasClass: (sel, cls) => page.$eval(sel, (el, c) => el.classList.contains(c), cls),
+    hasClass: (sel, cls) => page.$eval(sel, (el, className) => el.classList.contains(className), cls),
     inDom: async (sel) => { try { return !!(await page.$(sel)) } catch { return false } },
     isVisible: async (sel) => {
       try {

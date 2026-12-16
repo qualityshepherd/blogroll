@@ -53,7 +53,7 @@ test('feed: says where it lives and when its newest mention landed', async t => 
     const xml = await (await get(`/mentions/${web.domain('alice')}.xml`)).text()
     t.contains(xml, `<atom:link href="https://blogroll.example/mentions/${web.domain('alice')}.xml" rel="self" type="application/rss+xml"/>`)
     const built = /<lastBuildDate>([^<]+)<\/lastBuildDate>/.exec(xml)?.[1]
-    const newest = [...xml.matchAll(/<pubDate>([^<]+)<\/pubDate>/g)].map(m => Date.parse(m[1])).sort((a, b) => b - a)[0]
+    const newest = [...xml.matchAll(/<pubDate>([^<]+)<\/pubDate>/g)].map(match => Date.parse(match[1])).sort((a, b) => b - a)[0]
     t.is(Date.parse(built), newest)
   } finally { await web.close() }
 })
@@ -103,7 +103,7 @@ test('feed: not on blogroll gets one item saying how, and a check is queued', as
   const [item] = parseFeed(await res.text(), { url: 'https://blogroll.example/' })
   t.contains(item.content, 'rel="blogroll"')
   t.contains(item.content, 'https://blogroll.example')
-  t.deepEqual(rows(db, 'SELECT domain, home, registered FROM blogs').map(r => ({ ...r })),
+  t.deepEqual(rows(db, 'SELECT domain, home, registered FROM blogs').map(row => ({ ...row })),
     [{ domain: 'new.blog', home: 'https://new.blog/', registered: 1 }])
 })
 
@@ -168,7 +168,7 @@ test('for: one page\'s mentions, matched however the url is spelled', async t =>
     t.is(res.status, 200)
     t.is(res.headers.get('access-control-allow-origin'), '*')
     const body = await res.json()
-    t.deepEqual(body.map(m => m.from_post).sort(), [web.post('bob', 'hi-alice'), web.post('carol', 'me-too')].sort())
+    t.deepEqual(body.map(mention => mention.from_post).sort(), [web.post('bob', 'hi-alice'), web.post('carol', 'me-too')].sort())
     t.deepEqual(Object.keys(body[0]).sort(), ['from_date', 'from_domain', 'from_post', 'from_title', 'via'])
   } finally { await web.close() }
 })
@@ -177,7 +177,7 @@ test('for: only that page, only the current circle', async t => {
   const { web, db, get } = await setup()
   try {
     const home = await (await get(`/mentions/for?url=${encodeURIComponent(web.home('alice'))}`)).json()
-    t.deepEqual(home.map(m => m.from_post), [web.post('carol', 'me-too')])
+    t.deepEqual(home.map(mention => mention.from_post), [web.post('carol', 'me-too')])
     web.blogs.bob.roll = []
     await drain(db, NOW + ROLL_EVERY)
     t.deepEqual(await (await get(`/mentions/for?url=${encodeURIComponent(web.home('alice'))}`)).json(), [])
@@ -193,8 +193,8 @@ test('for: a page on a blog we do not know is an empty list, and queues a check'
 
 test('for: no url or a junk one is a 400', async t => {
   const env = { DB: makeDb() }
-  for (const q of ['', '?url=', '?url=nope', '?url=javascript%3Aalert(1)']) {
-    t.is((await worker.fetch(new Request(`https://blogroll.example/mentions/for${q}`), env)).status, 400, q)
+  for (const query of ['', '?url=', '?url=nope', '?url=javascript%3Aalert(1)']) {
+    t.is((await worker.fetch(new Request(`https://blogroll.example/mentions/for${query}`), env)).status, 400, query)
   }
 })
 
@@ -214,7 +214,7 @@ test('denied: their mentions vanish from feeds and embeds on the next read, rows
     t.deepEqual(feed.map(i => i.url), [web.post('bob', 'hi-alice')])
     const page = encodeURIComponent(`${web.home('alice')}posts/1`)
     const json = await (await worker.fetch(new Request(`https://blogroll.example/mentions/for?url=${page}`), env)).json()
-    t.deepEqual(json.map(m => m.from_domain), [web.domain('bob')])
+    t.deepEqual(json.map(mention => mention.from_domain), [web.domain('bob')])
     t.is(rows(db, 'SELECT count(*) AS n FROM mentions')[0].n, 3)
   } finally { await web.close() }
 })
@@ -239,7 +239,7 @@ test('denied: no feed, no embed data, no check, and nothing queued for them', as
 
 // busy embeds: cached per data center so a page view doesn't read D1
 
-const ctx = () => { const waits = []; return { waits, waitUntil: p => waits.push(p) } }
+const ctx = () => { const waits = []; return { waits, waitUntil: promise => waits.push(promise) } }
 
 test('cache: the same embed request twice reads D1 once', async t => {
   const { web, db } = await setup()
@@ -266,9 +266,9 @@ test('cache: the mentions feed is cached too, each url on its own', async t => {
     await withCache(cache, async () => {
       const env = { DB: db, DOMAIN_NAME: 'blogroll.example' }
       for (const path of [`/mentions/${web.domain('alice')}.xml`, `/mentions/${web.domain('bob')}.xml`]) {
-        const c = ctx()
-        await worker.fetch(new Request(`https://blogroll.example${path}`), env, c)
-        await Promise.all(c.waits)
+        const context = ctx()
+        await worker.fetch(new Request(`https://blogroll.example${path}`), env, context)
+        await Promise.all(context.waits)
       }
       t.is(cache.store.size, 2)
     })
@@ -280,9 +280,9 @@ test('cache: errors and the check are never cached', async t => {
   await withCache(cache, async () => {
     const env = { DB: makeDb() }
     for (const path of ['/mentions/for?url=nope', '/mentions/a..b.xml', '/check?domain=nope']) {
-      const c = ctx()
-      await worker.fetch(new Request(`https://blogroll.example${path}`), env, c)
-      await Promise.all(c.waits)
+      const context = ctx()
+      await worker.fetch(new Request(`https://blogroll.example${path}`), env, context)
+      await Promise.all(context.waits)
     }
     t.is(cache.store.size, 0)
   })
@@ -297,7 +297,7 @@ test('circle opml: your roll and your friends\' rolls, ready for a feed reader',
     t.is(res.status, 200)
     t.match(res.headers.get('content-type'), /opml|xml/)
     const roll = parseBlogroll(await res.text())
-    t.deepEqual(roll.map(e => [e.domain, e.url]), [
+    t.deepEqual(roll.map(blog => [blog.domain, blog.url]), [
       [web.domain('bob'), web.feed('bob')],
       [web.domain('carol'), web.feed('carol')]
     ])
@@ -310,9 +310,9 @@ test('circle opml: your roll and your friends\' rolls, ready for a feed reader',
 // three friends with 40 picks each: more blogs than D1 takes in one query
 test('circle opml: a circle bigger than one query can hold', async t => {
   const blogs = { alice: { roll: ['f1', 'f2', 'f3'] } }
-  for (const f of ['f1', 'f2', 'f3']) {
-    blogs[f] = { roll: Array.from({ length: 40 }, (_, i) => `${f}p${i}`) }
-    for (const p of blogs[f].roll) blogs[p] = {}
+  for (const friend of ['f1', 'f2', 'f3']) {
+    blogs[friend] = { roll: Array.from({ length: 40 }, (_, i) => `${friend}p${i}`) }
+    for (const pal of blogs[friend].roll) blogs[pal] = {}
   }
   const { web, get } = await setup(blogs)
   try {
@@ -328,7 +328,7 @@ test('roll opml: just your roll, no friends\' picks', async t => {
     const res = await worker.fetch(new Request(`https://blogroll.example/roll/${web.domain('alice')}.opml`), { DB: db })
     t.is(res.status, 200)
     t.match(res.headers.get('content-type'), /opml/)
-    t.deepEqual(parseBlogroll(await res.text()).map(e => e.domain), [web.domain('bob')])
+    t.deepEqual(parseBlogroll(await res.text()).map(blog => blog.domain), [web.domain('bob')])
   } finally { await web.close() }
 })
 
@@ -339,7 +339,7 @@ test('roll opml: the feeds found for home pages, not the pages', async t => {
   blogs.alice.rollFormat = 'text'
   const { web, get } = await setup(blogs)
   try {
-    t.deepEqual(parseBlogroll(await (await get(`/roll/${web.domain('alice')}.opml`)).text()).map(e => e.url), [web.feed('bob')])
+    t.deepEqual(parseBlogroll(await (await get(`/roll/${web.domain('alice')}.opml`)).text()).map(blog => blog.url), [web.feed('bob')])
   } finally { await web.close() }
 })
 
@@ -352,7 +352,7 @@ test('roll opml: denied blogs are left out', async t => {
   try {
     const res = await worker.fetch(new Request(`https://blogroll.example/roll/${web.domain('alice')}.opml`), deniedEnv(db, web.domain('bob')))
     t.is(res.status, 200)
-    t.deepEqual(parseBlogroll(await res.text()).map(e => e.domain), [])
+    t.deepEqual(parseBlogroll(await res.text()).map(blog => blog.domain), [])
   } finally { await web.close() }
 })
 
@@ -372,7 +372,7 @@ test('roll json: your roll, freshest post first, each with its newest post', asy
     t.is(res.status, 200)
     t.is(res.headers.get('access-control-allow-origin'), '*')
     const roll = await res.json()
-    t.deepEqual(roll.map(e => e.domain), [web.domain('carol'), web.domain('bob'), web.domain('dave')])
+    t.deepEqual(roll.map(blog => blog.domain), [web.domain('carol'), web.domain('bob'), web.domain('dave')])
     t.deepEqual(roll[0], {
       domain: web.domain('carol'),
       home: web.home('carol'),
@@ -392,7 +392,7 @@ test('roll json: an untitled newest post shows no post line, just when', async t
   blogs.carol.posts[0].title = ''
   const { web, get } = await setup(blogs)
   try {
-    const carol = (await (await get(`/roll/${web.domain('alice')}.json`)).json()).find(e => e.domain === web.domain('carol'))
+    const carol = (await (await get(`/roll/${web.domain('alice')}.json`)).json()).find(blog => blog.domain === web.domain('carol'))
     t.deepEqual([carol.post, carol.updated], [null, new Date(NOW - DAY).toISOString()])
   } finally { await web.close() }
 })
@@ -404,7 +404,7 @@ test('roll json: a feed that breaks keeps showing its last post', async t => {
     await drain(db, NOW + 7 * 3600000)
     t.is(rows(db, 'SELECT feed_status FROM blogs WHERE domain = ?', web.domain('carol'))[0].feed_status, 'error')
     const roll = await (await get(`/roll/${web.domain('alice')}.json`)).json()
-    t.is(roll.find(e => e.domain === web.domain('carol')).post.title, 'Fresh & new')
+    t.is(roll.find(blog => blog.domain === web.domain('carol')).post.title, 'Fresh & new')
   } finally { await web.close() }
 })
 
@@ -415,8 +415,8 @@ test('roll json: the feed\'s own image, their avatar or logo; a post\'s never; a
   const { web, get } = await setup(blogs)
   try {
     const roll = await (await get(`/roll/${web.domain('alice')}.json`)).json()
-    t.deepEqual(roll.map(e => e.image), [null, 'https://bob.example/logo.png', null])
-    t.ok(roll.every(e => /^#[0-9a-f]{6}$/.test(e.color)))
+    t.deepEqual(roll.map(blog => blog.image), [null, 'https://bob.example/logo.png', null])
+    t.ok(roll.every(blog => /^#[0-9a-f]{6}$/.test(blog.color)))
   } finally { await web.close() }
 })
 
@@ -426,7 +426,7 @@ test('roll json: no newest post on file yet, the date the cron already had still
   try {
     db.sqlite.prepare('UPDATE blogs SET post_title = NULL, post_url = NULL, post_date = NULL').run()
     const roll = await (await get(`/roll/${web.domain('alice')}.json`)).json()
-    t.deepEqual(roll.map(e => e.domain), [web.domain('carol'), web.domain('bob'), web.domain('dave')])
+    t.deepEqual(roll.map(blog => blog.domain), [web.domain('carol'), web.domain('bob'), web.domain('dave')])
     t.deepEqual([roll[0].post, roll[0].updated], [null, new Date(NOW - DAY).toISOString()])
   } finally { await web.close() }
 })
@@ -434,22 +434,22 @@ test('roll json: no newest post on file yet, the date the cron already had still
 test('roll json: no two blogs on a roll share a color, until there are more blogs than colors', async t => {
   const names = Array.from({ length: 12 }, (_, i) => `pal${i}`)
   const blogs = { alice: { roll: names } }
-  for (const n of names) blogs[n] = { posts: [] }
+  for (const name of names) blogs[name] = { posts: [] }
   const { web, get } = await setup(blogs)
   try {
     const roll = await (await get(`/roll/${web.domain('alice')}.json`)).json()
-    t.is(new Set(roll.map(e => e.color)).size, 12)
+    t.is(new Set(roll.map(blog => blog.color)).size, 12)
   } finally { await web.close() }
 })
 
 test('roll json: past twelve, the colors go round evenly', async t => {
   const names = Array.from({ length: 25 }, (_, i) => `lap${i}`)
   const blogs = { alice: { roll: names } }
-  for (const n of names) blogs[n] = { posts: [] }
+  for (const name of names) blogs[name] = { posts: [] }
   const { web, get } = await setup(blogs)
   try {
     const roll = await (await get(`/roll/${web.domain('alice')}.json`)).json()
-    const counts = Object.values(roll.reduce((c, e) => ({ ...c, [e.color]: (c[e.color] || 0) + 1 }), {}))
+    const counts = Object.values(roll.reduce((tally, blog) => ({ ...tally, [blog.color]: (tally[blog.color] || 0) + 1 }), {}))
     t.deepEqual([roll.length, Math.min(...counts), Math.max(...counts)], [25, 2, 3])
   } finally { await web.close() }
 })
@@ -458,7 +458,7 @@ test('roll json: past twelve, the colors go round evenly', async t => {
 // comes round. the view gets what's on file; the next one gets the update
 const later = () => {
   const waits = []
-  return { ctx: { waitUntil: p => waits.push(p) }, done: () => Promise.all(waits) }
+  return { ctx: { waitUntil: promise => waits.push(promise) }, done: () => Promise.all(waits) }
 }
 const today = (slug, title) => ({ slug, title, date: new Date().toUTCString() })
 
@@ -490,7 +490,7 @@ test('roll json: a blog just added to the roll shows on the next view', async t 
 test('roll json: views close together look at the roll\'s blogs once', async t => {
   const { web, get } = await setup(living())
   try {
-    const feedHits = () => web.hitsFor('bob').filter(h => h.endsWith('/feed.xml')).length
+    const feedHits = () => web.hitsFor('bob').filter(hit => hit.endsWith('/feed.xml')).length
     const before = feedHits()
     await get(`/roll/${web.domain('alice')}.json`)
     const after = feedHits()
@@ -524,7 +524,7 @@ test('roll json: denied blogs are left out', async t => {
   const { web, db } = await setup(living())
   try {
     const res = await worker.fetch(new Request(`https://blogroll.example/roll/${web.domain('alice')}.json`), deniedEnv(db, web.domain('bob')))
-    t.deepEqual((await res.json()).map(e => e.domain), [web.domain('carol'), web.domain('dave')])
+    t.deepEqual((await res.json()).map(blog => blog.domain), [web.domain('carol'), web.domain('dave')])
   } finally { await web.close() }
 })
 
@@ -547,7 +547,7 @@ test('circle opml: denied blogs are left out', async t => {
   const { web, db } = await setup()
   try {
     const res = await worker.fetch(new Request(`https://blogroll.example/circle/${web.domain('alice')}.opml`), deniedEnv(db, web.domain('carol')))
-    t.deepEqual(parseBlogroll(await res.text()).map(e => e.domain), [web.domain('bob')])
+    t.deepEqual(parseBlogroll(await res.text()).map(blog => blog.domain), [web.domain('bob')])
   } finally { await web.close() }
 })
 
@@ -555,7 +555,7 @@ test('circle opml: blogs go by their names, a feed reader shows them', async t =
   const { web, db } = await setup()
   try {
     const res = await worker.fetch(new Request(`https://blogroll.example/circle/${web.domain('alice')}.opml`), { DB: db })
-    t.deepEqual(parseBlogroll(await res.text()).map(e => e.title), ['bob', 'carol'])
+    t.deepEqual(parseBlogroll(await res.text()).map(blog => blog.title), ['bob', 'carol'])
   } finally { await web.close() }
 })
 
@@ -566,7 +566,7 @@ test('circle opml: a roll with no names falls back to the domain', async t => {
     await register(db, web.home('alice'), NOW)
     await drain(db)
     const res = await worker.fetch(new Request(`https://blogroll.example/circle/${web.domain('alice')}.opml`), { DB: db })
-    t.deepEqual(parseBlogroll(await res.text()).map(e => e.title), [web.domain('bob')])
+    t.deepEqual(parseBlogroll(await res.text()).map(blog => blog.title), [web.domain('bob')])
   } finally { await web.close() }
 })
 
@@ -581,7 +581,7 @@ test('all: every mention of the blog, newest first, with which page it linked', 
     const all = await res.json()
     t.is(all.length, 3)
     t.deepEqual(Object.keys(all[0]).sort(), ['from_date', 'from_domain', 'from_post', 'from_title', 'to_url', 'via'])
-    t.deepEqual(all.map(m => m.to_url).sort(), [`${web.home('alice')}`, `${web.home('alice')}posts/1`, `${web.home('alice')}posts/1/`].sort())
+    t.deepEqual(all.map(mention => mention.to_url).sort(), [`${web.home('alice')}`, `${web.home('alice')}posts/1`, `${web.home('alice')}posts/1/`].sort())
   } finally { await web.close() }
 })
 
@@ -591,7 +591,7 @@ test('all: only the current circle', async t => {
     web.blogs.bob.roll = []
     await drain(db, NOW + ROLL_EVERY)
     const all = await (await get(`/mentions/${web.domain('alice')}.json`)).json()
-    t.deepEqual(all.map(m => m.from_domain), [web.domain('bob')])
+    t.deepEqual(all.map(mention => mention.from_domain), [web.domain('bob')])
   } finally { await web.close() }
 })
 

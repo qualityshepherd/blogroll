@@ -35,7 +35,7 @@ test('mentions query: per week, newest first, then all time', async t => {
   add('a.example', 'x.example', 'p1', '2026-12-01 10:00:00')
   add('b.example', 'x.example', 'p2', '2026-12-02 10:00:00')
   add('a.example', 'y.example', 'p3', '2026-12-09 10:00:00')
-  const rows = (await db.prepare(QUERIES.mentions).all()).results.map(r => ({ ...r }))
+  const rows = (await db.prepare(QUERIES.mentions).all()).results.map(row => ({ ...row }))
   t.deepEqual(rows, [
     { week: '2026-12-07', mentions: 1, linking: 1, mentioned: 1 },
     { week: '2026-11-30', mentions: 2, linking: 2, mentioned: 1 },

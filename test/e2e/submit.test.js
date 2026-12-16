@@ -21,132 +21,132 @@ const submit = async (t, domain) => {
 }
 
 test('e2e: submit: no tag yet, here is the tag to add, and the embed and feed', async t => {
-  const s = await setup({ alice: {} })
+  const site = await setup({ alice: {} })
   try {
-    await t.goto(s.home)
-    await submit(t, s.web.domain('alice'))
+    await t.goto(site.home)
+    await submit(t, site.web.domain('alice'))
     await t.waitFor('#result .no-tag')
     const text = await t.getText('#result')
     t.contains(text, '<link rel="blogroll" href="/blogroll.opml">')
-    t.contains(text, `<script src="http://blogroll.localhost:${new URL(s.home).port}/embed.js" defer></script>`)
-    t.contains(text, `http://blogroll.localhost:${new URL(s.home).port}/mentions/${s.web.domain('alice')}.xml`)
-    t.deepEqual(rows(s.db, 'SELECT * FROM blogs'), [])
-  } finally { await s.close() }
+    t.contains(text, `<script src="http://blogroll.localhost:${new URL(site.home).port}/embed.js" defer></script>`)
+    t.contains(text, `http://blogroll.localhost:${new URL(site.home).port}/mentions/${site.web.domain('alice')}.xml`)
+    t.deepEqual(rows(site.db, 'SELECT * FROM blogs'), [])
+  } finally { await site.close() }
 })
 
 test('e2e: submit: no file to host? the list goes inside the tag', async t => {
-  const s = await setup({ alice: {} })
+  const site = await setup({ alice: {} })
   try {
-    await t.goto(s.home)
-    await submit(t, s.web.domain('alice'))
+    await t.goto(site.home)
+    await submit(t, site.web.domain('alice'))
     await t.waitFor('#roll-list')
     await t.type('#roll-list', 'https://a.blog/feed.xml\nhttps://b.blog\n')
     const tag = await t.getText('#data-tag')
     const href = tag.match(/href="([^"]+)"/)[1]
-    t.deepEqual(parseBlogroll(decodeDataUrl(href)).map(e => e.domain), ['a.blog', 'b.blog'])
-  } finally { await s.close() }
+    t.deepEqual(parseBlogroll(decodeDataUrl(href)).map(blog => blog.domain), ['a.blog', 'b.blog'])
+  } finally { await site.close() }
 })
 
 test('e2e: submit: tag found, every blog on the roll with a status dot', async t => {
-  const s = await setup({
+  const site = await setup({
     alice: { roll: ['good', 'broken', 'excerpts'] },
     good: { posts: [{ text: full }] },
     broken: { status: { '/feed.xml': 500 } },
     excerpts: { posts: [{ text: '<p>A teaser.</p>' }] }
   })
   try {
-    await t.goto(s.home)
-    await submit(t, s.web.domain('alice'))
+    await t.goto(site.home)
+    await submit(t, site.web.domain('alice'))
     await t.waitFor('#result .roll li')
     const items = await t.eval(() => [...document.querySelectorAll('#result .roll li')].map(li => ({
-      dot: [...li.querySelector('.status-dot').classList].find(c => c.startsWith('status-') && c !== 'status-dot'),
+      dot: [...li.querySelector('.status-dot').classList].find(className => className.startsWith('status-') && className !== 'status-dot'),
       text: li.textContent
     })))
     t.deepEqual(items.map(i => i.dot), ['status-ok', 'status-error', 'status-ok'])
     // just the domain, linked to the blog; the dot's hover is the http code,
     // or for a broken feed, what broke
-    t.deepEqual(items.map(i => i.text.trim()), [s.web.domain('good'), s.web.domain('broken'), s.web.domain('excerpts')])
-    t.deepEqual(await t.eval(() => [...document.querySelectorAll('#result .roll li a')].map(a => a.getAttribute('href'))),
-      [s.web.home('good'), s.web.home('broken'), s.web.home('excerpts')])
-    t.deepEqual(await t.eval(() => [...document.querySelectorAll('#result .roll .status-dot')].map(d => d.title)), ['200', 'http 500', '200'])
+    t.deepEqual(items.map(i => i.text.trim()), [site.web.domain('good'), site.web.domain('broken'), site.web.domain('excerpts')])
+    t.deepEqual(await t.eval(() => [...document.querySelectorAll('#result .roll li a')].map(link => link.getAttribute('href'))),
+      [site.web.home('good'), site.web.home('broken'), site.web.home('excerpts')])
+    t.deepEqual(await t.eval(() => [...document.querySelectorAll('#result .roll .status-dot')].map(dot => dot.title)), ['200', 'http 500', '200'])
     t.ok(await t.exists('#result .roll-found .mark-ok'))
     t.falsy(await t.exists('#result .roll-found .mark-bad'))
-    t.is(rows(s.db, 'SELECT registered FROM blogs WHERE domain = ?', s.web.domain('alice'))[0].registered, 1)
-  } finally { await s.close() }
+    t.is(rows(site.db, 'SELECT registered FROM blogs WHERE domain = ?', site.web.domain('alice'))[0].registered, 1)
+  } finally { await site.close() }
 })
 
 test('e2e: submit: a homepage we cannot load says so', async t => {
-  const s = await setup({ alice: { status: { '/': 503 } } })
+  const site = await setup({ alice: { status: { '/': 503 } } })
   try {
-    await t.goto(s.home)
-    await submit(t, s.web.domain('alice'))
+    await t.goto(site.home)
+    await submit(t, site.web.domain('alice'))
     await t.waitFor('#result .error')
     t.contains(await t.getText('#result .error'), 'http 503')
-  } finally { await s.close() }
+  } finally { await site.close() }
 })
 
 test('e2e: submit: a pasted post url works, and the check is a link you can share', async t => {
-  const s = await setup({ alice: { roll: [] } })
+  const site = await setup({ alice: { roll: [] } })
   try {
-    await t.goto(s.home)
-    await submit(t, `${s.web.home('alice')}posts/whatever`)
+    await t.goto(site.home)
+    await submit(t, `${site.web.home('alice')}posts/whatever`)
     await t.waitFor('#result .roll-found')
-    t.contains(t.url(), `?domain=${encodeURIComponent(s.web.domain('alice'))}`)
+    t.contains(t.url(), `?domain=${encodeURIComponent(site.web.domain('alice'))}`)
     await t.goto(t.url())
     await t.waitFor('#result .roll-found')
-    t.is(await t.eval(() => document.getElementById('domain').value), s.web.domain('alice'))
-  } finally { await s.close() }
+    t.is(await t.eval(() => document.getElementById('domain').value), site.web.domain('alice'))
+  } finally { await site.close() }
 })
 
 test('e2e: submit: junk in the box is a nudge, not a request', async t => {
-  const s = await setup({})
+  const site = await setup({})
   try {
-    await t.goto(s.home)
+    await t.goto(site.home)
     await submit(t, 'not a domain')
     await t.waitFor('#result .error')
-    t.is(t.url(), s.home)
-  } finally { await s.close() }
+    t.is(t.url(), site.home)
+  } finally { await site.close() }
 })
 
 test('e2e: submit: a tag pointing at a web page says so, and offers the list-in-the-tag box', async t => {
-  const s = await setup({ alice: { rollLink: '/' } })
+  const site = await setup({ alice: { rollLink: '/' } })
   try {
-    await t.goto(s.home)
-    await submit(t, s.web.domain('alice'))
+    await t.goto(site.home)
+    await submit(t, site.web.domain('alice'))
     await t.waitFor('#result .roll-found .error')
     t.ok(await t.exists('#result .roll-found .mark-bad'))
     t.falsy(await t.exists('#result .roll-found .mark-ok'))
     t.ok(await t.exists('#roll-list'))
-  } finally { await s.close() }
+  } finally { await site.close() }
 })
 
 test('e2e: submit: every snippet has a copy button that copies exactly the snippet', async t => {
-  const s = await setup({ alice: {} })
+  const site = await setup({ alice: {} })
   try {
-    await t.context.overridePermissions(new URL(s.home).origin, ['clipboard-read', 'clipboard-write', 'clipboard-sanitized-write'])
-    await t.goto(s.home)
-    await submit(t, s.web.domain('alice'))
+    await t.context.overridePermissions(new URL(site.home).origin, ['clipboard-read', 'clipboard-write', 'clipboard-sanitized-write'])
+    await t.goto(site.home)
+    await submit(t, site.web.domain('alice'))
     await t.waitFor('#result .no-tag')
     const boxes = await t.count('#result pre')
     t.is(await t.count('#result pre .copy'), boxes)
-    const feed = `http://blogroll.localhost:${new URL(s.home).port}/mentions/${s.web.domain('alice')}.xml`
-    const pre = await t.eval(feed => [...document.querySelectorAll('#result pre')].findIndex(p => p.querySelector('code').textContent === feed), feed)
+    const feed = `http://blogroll.localhost:${new URL(site.home).port}/mentions/${site.web.domain('alice')}.xml`
+    const pre = await t.eval(feed => [...document.querySelectorAll('#result pre')].findIndex(block => block.querySelector('code').textContent === feed), feed)
     t.ok(pre >= 0)
     const buttons = await t.page.$$('#result pre .copy')
     await buttons[pre].click()
     await t.page.waitForFunction(i => document.querySelectorAll('#result pre .copy')[i].classList.contains('copied'), {}, pre)
     t.is(await t.eval(() => navigator.clipboard.readText()), feed)
-  } finally { await s.close() }
+  } finally { await site.close() }
 })
 
 test('e2e: submit: the self-host tag points back at this site', async t => {
-  const s = await setup({ alice: {} })
-  const origin = `http://blogroll.localhost:${new URL(s.home).port}`
+  const site = await setup({ alice: {} })
+  const origin = `http://blogroll.localhost:${new URL(site.home).port}`
   try {
-    await t.goto(s.home)
-    await submit(t, s.web.domain('alice'))
+    await t.goto(site.home)
+    await submit(t, site.web.domain('alice'))
     await t.waitFor('#result .use')
     t.contains(await t.getText('#result .use'), `<script src="/embed.js" data-api="${origin}" defer></script>`)
     t.ok(await t.exists('#result .use a[href="/embed.js"][download]'))
-  } finally { await s.close() }
+  } finally { await site.close() }
 })

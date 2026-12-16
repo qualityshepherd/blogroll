@@ -15,7 +15,7 @@
 // redirect: { path: [to, code] }
 import { createServer } from 'node:http'
 
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+const esc = text => String(text).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]))
 const DAY = 86400000
 
 export const makeWeb = async (blogs) => {
@@ -28,20 +28,20 @@ export const makeWeb = async (blogs) => {
   const domain = name => `${name}.localhost:${port}`
   const home = name => `http://${domain(name)}/`
   const feed = name => `${home(name)}feed.xml`
-  const post = (name, slug) => `${home(name)}posts/${slug}`
+  const postUrl = (name, slug) => `${home(name)}posts/${slug}`
   const href = link => typeof link === 'string'
     ? /^https?:/.test(link) ? link : home(link)
     : `${home(link.to)}${link.path.replace(/^\//, '')}`
 
-  const postsOf = blog => (blog.posts || []).map((p, i) => ({
+  const postsOf = blog => (blog.posts || []).map((post, i) => ({
     slug: `post-${i + 1}`,
     title: `Post ${i + 1}`,
     date: new Date(Date.now() - i * DAY).toUTCString(),
     links: [],
-    ...p
+    ...post
   }))
 
-  const body = (links, text = '<p>Words.</p>') => `${text}${links.map(l => `<p><a href="${esc(href(l))}">a link</a></p>`).join('')}`
+  const body = (links, text = '<p>Words.</p>') => `${text}${links.map(link => `<p><a href="${esc(href(link))}">a link</a></p>`).join('')}`
 
   const homepage = (name, blog) => {
     const rollTag = blog.rollLink
@@ -57,17 +57,17 @@ export const makeWeb = async (blogs) => {
   }
 
   const opml = blog => '<?xml version="1.0"?><opml version="2.0"><body>' +
-    blog.roll.map(f => `<outline text="${f}" type="rss" xmlUrl="${feed(f)}" htmlUrl="${home(f)}"/>`).join('') +
+    blog.roll.map(friend => `<outline text="${friend}" type="rss" xmlUrl="${feed(friend)}" htmlUrl="${home(friend)}"/>`).join('') +
     '</body></opml>'
 
   const rss = (name, blog) => '<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>' +
     `<title>${name}</title><link>${home(name)}</link>` +
     (blog.image ? `<image><url>${esc(blog.image)}</url><title>${name}</title></image>` : '') +
-    postsOf(blog).map(p => '<item>' +
-      `<title>${esc(p.title)}</title><link>${esc(p.url || post(name, p.slug))}</link><pubDate>${p.date}</pubDate>` +
+    postsOf(blog).map(post => '<item>' +
+      `<title>${esc(post.title)}</title><link>${esc(post.url || postUrl(name, post.slug))}</link><pubDate>${post.date}</pubDate>` +
       (blog.truncated
         ? '<description>Words.</description>'
-        : `<content:encoded><![CDATA[${body(p.feedLinks || p.links, p.text)}]]></content:encoded>`) +
+        : `<content:encoded><![CDATA[${body(post.feedLinks || post.links, post.text)}]]></content:encoded>`) +
       '</item>').join('') +
     '</channel></rss>'
 
@@ -76,8 +76,8 @@ export const makeWeb = async (blogs) => {
     if (path === '/feed.xml') return ['application/rss+xml', rss(name, blog)]
     if (path === '/blogroll.opml' && blog.roll && blog.rollFormat !== 'text') return ['text/x-opml', opml(blog)]
     if (path === '/blogroll.txt' && blog.roll && blog.rollFormat === 'text') return ['text/plain', blog.roll.map(home).join('\n')]
-    const p = postsOf(blog).find(p => path === `/posts/${p.slug}`)
-    if (p) return ['text/html', p.page || `<!doctype html><html><body><article><h1>${esc(p.title)}</h1>${body(p.links, p.text)}</article></body></html>`]
+    const post = postsOf(blog).find(candidate => path === `/posts/${candidate.slug}`)
+    if (post) return ['text/html', post.page || `<!doctype html><html><body><article><h1>${esc(post.title)}</h1>${body(post.links, post.text)}</article></body></html>`]
     return null
   }
 
@@ -104,11 +104,11 @@ export const makeWeb = async (blogs) => {
   return {
     blogs,
     hits,
-    hitsFor: name => hits.filter(h => h.startsWith(`${domain(name)}/`)),
+    hitsFor: name => hits.filter(hit => hit.startsWith(`${domain(name)}/`)),
     domain,
     home,
     feed,
-    post,
+    post: postUrl,
     close: () => new Promise(resolve => server.close(resolve))
   }
 }

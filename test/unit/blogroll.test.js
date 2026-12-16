@@ -7,8 +7,8 @@ import { makeWeb } from '../helpers/web.js'
 const fixture = name => readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8')
 
 const opml = outlines => `<?xml version="1.0"?><opml version="2.0"><body>${outlines}</body></opml>`
-const outline = (n, host = `blog${n}.com`) =>
-  `<outline text="Blog ${n}" type="rss" xmlUrl="https://${host}/feed.xml" htmlUrl="https://${host}"/>`
+const outline = (num, host = `blog${num}.com`) =>
+  `<outline text="Blog ${num}" type="rss" xmlUrl="https://${host}/feed.xml" htmlUrl="https://${host}"/>`
 
 test('parseBlogroll: a folder outline is not a blog', t => {
   const roll = parseBlogroll(fixture('folder.opml'))
@@ -36,7 +36,7 @@ test('parseBlogroll: an ordinary small roll', t => {
 
 test('parseBlogroll: document order is kept', t => {
   const roll = parseBlogroll(opml(outline(3) + outline(1) + outline(2)))
-  t.deepEqual(roll.map(e => e.domain), ['blog3.com', 'blog1.com', 'blog2.com'])
+  t.deepEqual(roll.map(blog => blog.domain), ['blog3.com', 'blog1.com', 'blog2.com'])
 })
 
 test('parseBlogroll: one blog per domain, first one wins', t => {
@@ -45,7 +45,7 @@ test('parseBlogroll: one blog per domain, first one wins', t => {
     '<outline text="again" xmlUrl="https://WWW.blog1.com/rss" htmlUrl="http://www.blog1.com/"/>' +
     outline(2)
   ))
-  t.deepEqual(roll.map(e => e.url), ['https://blog1.com/feed.xml', 'https://blog2.com/feed.xml'])
+  t.deepEqual(roll.map(blog => blog.url), ['https://blog1.com/feed.xml', 'https://blog2.com/feed.xml'])
 })
 
 test('parseBlogroll: htmlUrl only still counts, the fetch finds the feed', t => {
@@ -87,7 +87,7 @@ test('skippedLines: opml skips nothing by line', t => {
 
 test('parseBlogroll: ports are part of the domain', t => {
   const roll = parseBlogroll('http://alice.localhost:8787/\nhttp://alice.localhost:9999/')
-  t.deepEqual(roll.map(e => e.domain), ['alice.localhost:8787', 'alice.localhost:9999'])
+  t.deepEqual(roll.map(blog => blog.domain), ['alice.localhost:8787', 'alice.localhost:9999'])
 })
 
 test('parseBlogroll: an html page with no outlines is an empty roll', t => {
@@ -100,8 +100,8 @@ test('parseBlogroll: an html page with no outlines is an empty roll', t => {
 // items that go to other sites. nav, paragraphs and footers aren't the roll
 test('parseBlogroll: a blogroll page reads its list of links to other sites', t => {
   const roll = parseBlogroll(fixture('page.roll.html'), 'https://wren.example/blogroll/')
-  t.deepEqual(roll.map(e => e.domain), ['alder.example', 'birch.example', 'cedar.example', 'dogwood.example'])
-  t.deepEqual(roll.map(e => e.title), ['Alder & Ash', 'Birch', 'Cedar Notes', 'Dogwood'])
+  t.deepEqual(roll.map(blog => blog.domain), ['alder.example', 'birch.example', 'cedar.example', 'dogwood.example'])
+  t.deepEqual(roll.map(blog => blog.title), ['Alder & Ash', 'Birch', 'Cedar Notes', 'Dogwood'])
   t.is(roll[1].url, 'https://birch.example/blog/index.html')
 })
 
@@ -208,17 +208,17 @@ test('decodeDataUrl: broken encodings and non data urls are null', t => {
 test('loadRoll: a blog on blogroll, its roll in order', async t => {
   const web = await makeWeb({ alice: { roll: ['carol', 'bob'] }, bob: {}, carol: {} })
   try {
-    const r = await loadRoll(web.home('alice'))
-    t.is(r.link, `${web.home('alice')}blogroll.opml`)
-    t.deepEqual(r.roll.map(e => e.domain), [web.domain('carol'), web.domain('bob')])
-    t.is(r.error, null)
+    const loaded = await loadRoll(web.home('alice'))
+    t.is(loaded.link, `${web.home('alice')}blogroll.opml`)
+    t.deepEqual(loaded.roll.map(blog => blog.domain), [web.domain('carol'), web.domain('bob')])
+    t.is(loaded.error, null)
   } finally { await web.close() }
 })
 
 test('loadRoll: plain text roll', async t => {
   const web = await makeWeb({ alice: { roll: ['bob'], rollFormat: 'text' }, bob: {} })
   try {
-    t.deepEqual((await loadRoll(web.home('alice'))).roll.map(e => e.domain), [web.domain('bob')])
+    t.deepEqual((await loadRoll(web.home('alice'))).roll.map(blog => blog.domain), [web.domain('bob')])
   } finally { await web.close() }
 })
 
@@ -232,8 +232,8 @@ test('loadRoll: no tag means not on blogroll, and that is not an error', async t
 test('loadRoll: a data: roll needs no second fetch', async t => {
   const web = await makeWeb({ alice: { rollLink: 'data:,https://x.blog%0Ahttps://y.blog' } })
   try {
-    const r = await loadRoll(web.home('alice'))
-    t.deepEqual(r.roll.map(e => e.domain), ['x.blog', 'y.blog'])
+    const loaded = await loadRoll(web.home('alice'))
+    t.deepEqual(loaded.roll.map(blog => blog.domain), ['x.blog', 'y.blog'])
     t.is(web.hits.length, 1)
   } finally { await web.close() }
 })
@@ -241,10 +241,10 @@ test('loadRoll: a data: roll needs no second fetch', async t => {
 test('loadRoll: a data: roll we cannot read is an error', async t => {
   const web = await makeWeb({ alice: { rollLink: 'data:image/png;base64,iVBORw0KGgo=' } })
   try {
-    const r = await loadRoll(web.home('alice'))
-    t.is(r.link, 'data:image/png;base64,iVBORw0KGgo=')
-    t.deepEqual(r.roll, [])
-    t.is(r.error, 'unreadable data: url')
+    const loaded = await loadRoll(web.home('alice'))
+    t.is(loaded.link, 'data:image/png;base64,iVBORw0KGgo=')
+    t.deepEqual(loaded.roll, [])
+    t.is(loaded.error, 'unreadable data: url')
   } finally { await web.close() }
 })
 
@@ -258,10 +258,10 @@ test('loadRoll: homepage down, we cannot tell, so it is an error', async t => {
 test('loadRoll: tag is there but the roll is broken', async t => {
   const web = await makeWeb({ alice: { roll: ['bob'], status: { '/blogroll.opml': 404 } } })
   try {
-    const r = await loadRoll(web.home('alice'))
-    t.is(r.link, `${web.home('alice')}blogroll.opml`)
-    t.deepEqual(r.roll, [])
-    t.is(r.error, 'blogroll: http 404')
+    const loaded = await loadRoll(web.home('alice'))
+    t.is(loaded.link, `${web.home('alice')}blogroll.opml`)
+    t.deepEqual(loaded.roll, [])
+    t.is(loaded.error, 'blogroll: http 404')
   } finally { await web.close() }
 })
 
@@ -269,25 +269,25 @@ test('loadRoll: a roll on another host', async t => {
   const web = await makeWeb({ alice: {}, bob: {}, files: { roll: ['bob'] } })
   web.blogs.alice.rollLink = `${web.home('files')}blogroll.opml`
   try {
-    const r = await loadRoll(web.home('alice'))
-    t.deepEqual(r.roll.map(e => e.domain), [web.domain('bob')])
+    const loaded = await loadRoll(web.home('alice'))
+    t.deepEqual(loaded.roll.map(blog => blog.domain), [web.domain('bob')])
   } finally { await web.close() }
 })
 
 test('loadRoll: https that cannot connect falls back to http once, and says which worked', async t => {
   const web = await makeWeb({ alice: { roll: ['bob'] }, bob: {} })
   try {
-    const r = await loadRoll(web.home('alice').replace('http:', 'https:'))
-    t.is(r.home, web.home('alice'))
-    t.deepEqual(r.roll.map(e => e.domain), [web.domain('bob')])
+    const loaded = await loadRoll(web.home('alice').replace('http:', 'https:'))
+    t.is(loaded.home, web.home('alice'))
+    t.deepEqual(loaded.roll.map(blog => blog.domain), [web.domain('bob')])
   } finally { await web.close() }
 })
 
 test('loadRoll: an https error page is an answer, no http retry', async t => {
   const web = await makeWeb({ alice: { status: { '/': 500 } } })
   try {
-    const r = await loadRoll(web.home('alice'))
-    t.is(r.error, 'homepage: http 500')
+    const loaded = await loadRoll(web.home('alice'))
+    t.is(loaded.error, 'homepage: http 500')
     t.is(web.hits.length, 1)
   } finally { await web.close() }
 })
@@ -295,10 +295,10 @@ test('loadRoll: an https error page is an answer, no http retry', async t => {
 test('loadRoll: a tag pointing at a web page is a clear error, not an empty roll', async t => {
   const web = await makeWeb({ alice: { rollLink: '/', posts: [{ links: ['https://friend.blog/'] }] } })
   try {
-    const r = await loadRoll(web.home('alice'))
-    t.is(r.link, web.home('alice'))
-    t.deepEqual(r.roll, [])
-    t.is(r.error, 'blogroll: that page has no list of links to other blogs')
+    const loaded = await loadRoll(web.home('alice'))
+    t.is(loaded.link, web.home('alice'))
+    t.deepEqual(loaded.roll, [])
+    t.is(loaded.error, 'blogroll: that page has no list of links to other blogs')
   } finally { await web.close() }
 })
 
@@ -306,26 +306,26 @@ test('loadRoll: a tag pointing at a blogroll page reads the page', async t => {
   const page = fixture('page.roll.html')
   const web = await makeWeb({ alice: { rollLink: 'data:text/html;base64,' + Buffer.from(page).toString('base64') } })
   try {
-    const r = await loadRoll(web.home('alice'))
-    t.is(r.error, null)
-    t.is(r.roll.length, 4)
+    const loaded = await loadRoll(web.home('alice'))
+    t.is(loaded.error, null)
+    t.is(loaded.roll.length, 4)
   } finally { await web.close() }
 })
 
 test('loadRoll: opml inside a page layout still reads', async t => {
   const web = await makeWeb({ alice: { rollLink: 'data:text/html;base64,' + Buffer.from(fixture('layout.opml')).toString('base64') } })
   try {
-    const r = await loadRoll(web.home('alice'))
-    t.is(r.error, null)
-    t.is(r.roll.length, 17)
+    const loaded = await loadRoll(web.home('alice'))
+    t.is(loaded.error, null)
+    t.is(loaded.roll.length, 17)
   } finally { await web.close() }
 })
 
 test('loadRoll: an empty roll file is just empty', async t => {
   const web = await makeWeb({ alice: { roll: [] } })
   try {
-    const r = await loadRoll(web.home('alice'))
-    t.deepEqual([r.roll, r.error], [[], null])
+    const loaded = await loadRoll(web.home('alice'))
+    t.deepEqual([loaded.roll, loaded.error], [[], null])
   } finally { await web.close() }
 })
 
@@ -340,18 +340,18 @@ test('parseBlogroll: html in a title is stripped', t => {
 test('loadRoll: a listed home that is really the feed falls back to the site root', async t => {
   const web = await makeWeb({ alice: { roll: ['bob'] }, bob: {} })
   try {
-    const r = await loadRoll(web.feed('alice'))
-    t.is(r.link, `${web.home('alice')}blogroll.opml`)
-    t.is(r.home, web.home('alice'))
-    t.deepEqual(r.roll.map(e => e.domain), [web.domain('bob')])
+    const loaded = await loadRoll(web.feed('alice'))
+    t.is(loaded.link, `${web.home('alice')}blogroll.opml`)
+    t.is(loaded.home, web.home('alice'))
+    t.deepEqual(loaded.roll.map(blog => blog.domain), [web.domain('bob')])
   } finally { await web.close() }
 })
 
 test('loadRoll: no tag at the listed page or the root is just no tag', async t => {
   const web = await makeWeb({ bob: { posts: [{ slug: 'p' }] } })
   try {
-    const r = await loadRoll(web.post('bob', 'p'))
-    t.deepEqual([r.link, r.error], [null, null])
+    const loaded = await loadRoll(web.post('bob', 'p'))
+    t.deepEqual([loaded.link, loaded.error], [null, null])
     t.is(web.hits.length, 2)
   } finally { await web.close() }
 })
@@ -379,7 +379,7 @@ Some closing words with a [stray link](https://not-a-roll-entry.example) in them
 `
 
 test('parseBlogroll: markdown list items, named by their link text, in order', t => {
-  t.deepEqual(parseBlogroll(MD).map(e => [e.domain, e.title, e.url]), [
+  t.deepEqual(parseBlogroll(MD).map(blog => [blog.domain, blog.title, blog.url]), [
     ['manuelmoreale.com', 'Manu', 'https://manuelmoreale.com/feed/rss'],
     ['smallsustainablenotes.bearblog.dev', 'Small Sustainable Notes', 'https://smallsustainablenotes.bearblog.dev'],
     ['chriscoyier.net', '', 'https://chriscoyier.net'],
@@ -394,5 +394,5 @@ test('skippedLines: in markdown only list items without a link are mistakes', t 
 
 // a bare-url text roll is still a text roll: nothing changes for it
 test('parseBlogroll: a plain text roll reads the same as before', t => {
-  t.deepEqual(parseBlogroll('https://a.example\nhttps://b.example/feed.xml\n').map(e => e.domain), ['a.example', 'b.example'])
+  t.deepEqual(parseBlogroll('https://a.example\nhttps://b.example/feed.xml\n').map(blog => blog.domain), ['a.example', 'b.example'])
 })

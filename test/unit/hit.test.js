@@ -28,7 +28,7 @@ const chalk = async () => {
   const hits = []
   const server = createServer((req, res) => {
     let body = ''
-    req.on('data', c => { body += c })
+    req.on('data', chunk => { body += chunk })
     req.on('end', () => {
       hits.push({ secret: req.headers['x-hit-secret'], ...JSON.parse(body) })
       res.end('ok')
@@ -43,11 +43,11 @@ const visit = (path, headers = {}) => new Request(`https://blogroll.example${pat
 })
 
 test('trackHit: sends chalk the raw signal, chalk does the classifying', async t => {
-  const c = await chalk()
+  const chalkServer = await chalk()
   try {
-    const env = { CHALK_URL: c.url, CHALK_HIT_SECRET: 's3cret', DOMAIN_NAME: 'blogroll.example' }
+    const env = { CHALK_URL: chalkServer.url, CHALK_HIT_SECRET: 's3cret', DOMAIN_NAME: 'blogroll.example' }
     await trackHit(visit('/mentions/brine.dev.xml', { referer: 'https://elsewhere.example/x' }), env, 200)
-    const [hit] = c.hits
+    const [hit] = chalkServer.hits
     t.is(hit.secret, 's3cret')
     t.is(hit.domain, 'blogroll.example')
     t.is(hit.path, '/mentions/brine.dev.xml')
@@ -56,32 +56,32 @@ test('trackHit: sends chalk the raw signal, chalk does the classifying', async t
     t.is(hit.ua, 'Feedbin')
     t.is(hit.referrer, 'https://elsewhere.example/x')
     t.is(hit.status, 200)
-  } finally { await c.close() }
+  } finally { await chalkServer.close() }
 })
 
 test('trackHit: our own pages are not a referrer', async t => {
-  const c = await chalk()
+  const chalkServer = await chalk()
   try {
-    await trackHit(visit('/', { referer: 'https://blogroll.example/?domain=x' }), { CHALK_URL: c.url, CHALK_HIT_SECRET: 's' }, 200)
-    t.is(c.hits[0].referrer, '')
-  } finally { await c.close() }
+    await trackHit(visit('/', { referer: 'https://blogroll.example/?domain=x' }), { CHALK_URL: chalkServer.url, CHALK_HIT_SECRET: 's' }, 200)
+    t.is(chalkServer.hits[0].referrer, '')
+  } finally { await chalkServer.close() }
 })
 
 test('trackHit: the embed\'s data is never sent', async t => {
-  const c = await chalk()
+  const chalkServer = await chalk()
   try {
-    await trackHit(visit('/mentions/for?url=https%3A%2F%2Fbrine.dev%2F'), { CHALK_URL: c.url, CHALK_HIT_SECRET: 's' }, 200)
-    t.deepEqual(c.hits, [])
-  } finally { await c.close() }
+    await trackHit(visit('/mentions/for?url=https%3A%2F%2Fbrine.dev%2F'), { CHALK_URL: chalkServer.url, CHALK_HIT_SECRET: 's' }, 200)
+    t.deepEqual(chalkServer.hits, [])
+  } finally { await chalkServer.close() }
 })
 
 test('trackHit: a mirror with no chalk set, or no secret, sends nothing', async t => {
-  const c = await chalk()
+  const chalkServer = await chalk()
   try {
     await trackHit(visit('/'), { CHALK_HIT_SECRET: 's' }, 200)
-    await trackHit(visit('/'), { CHALK_URL: c.url }, 200)
-    t.deepEqual(c.hits, [])
-  } finally { await c.close() }
+    await trackHit(visit('/'), { CHALK_URL: chalkServer.url }, 200)
+    t.deepEqual(chalkServer.hits, [])
+  } finally { await chalkServer.close() }
 })
 
 test('trackHit: chalk being down never breaks a page', async t => {
@@ -92,38 +92,38 @@ test('trackHit: chalk being down never breaks a page', async t => {
 // through the worker: the homepage runs the worker first so it can be counted
 
 test('fetch: the homepage is served from assets and counted', async t => {
-  const c = await chalk()
+  const chalkServer = await chalk()
   const waits = []
   try {
-    const env = { DB: makeDb(), ASSETS: assetsBinding(), CHALK_URL: c.url, CHALK_HIT_SECRET: 's' }
-    const res = await worker.fetch(visit('/'), env, { waitUntil: p => waits.push(p) })
+    const env = { DB: makeDb(), ASSETS: assetsBinding(), CHALK_URL: chalkServer.url, CHALK_HIT_SECRET: 's' }
+    const res = await worker.fetch(visit('/'), env, { waitUntil: promise => waits.push(promise) })
     t.is(res.status, 200)
     t.contains(await res.text(), '<title>blogroll</title>')
     await Promise.all(waits)
-    t.deepEqual(c.hits.map(h => h.path), ['/'])
-  } finally { await c.close() }
+    t.deepEqual(chalkServer.hits.map(hit => hit.path), ['/'])
+  } finally { await chalkServer.close() }
 })
 
 test('fetch: the embed\'s json is served and not counted', async t => {
-  const c = await chalk()
+  const chalkServer = await chalk()
   const waits = []
   try {
-    const env = { DB: makeDb(), ASSETS: assetsBinding(), CHALK_URL: c.url, CHALK_HIT_SECRET: 's' }
-    await worker.fetch(visit('/mentions/for?url=https%3A%2F%2Fnew.blog%2F'), env, { waitUntil: p => waits.push(p) })
+    const env = { DB: makeDb(), ASSETS: assetsBinding(), CHALK_URL: chalkServer.url, CHALK_HIT_SECRET: 's' }
+    await worker.fetch(visit('/mentions/for?url=https%3A%2F%2Fnew.blog%2F'), env, { waitUntil: promise => waits.push(promise) })
     await Promise.all(waits)
-    t.deepEqual(c.hits, [])
-  } finally { await c.close() }
+    t.deepEqual(chalkServer.hits, [])
+  } finally { await chalkServer.close() }
 })
 
 // a reader knocking before it fetches isn't a second read
 test('fetch: a HEAD is answered but not counted', async t => {
-  const c = await chalk()
+  const chalkServer = await chalk()
   const waits = []
   try {
-    const env = { DB: makeDb(), ASSETS: assetsBinding(), CHALK_URL: c.url, CHALK_HIT_SECRET: 's' }
-    const res = await worker.fetch(new Request('https://blogroll.example/', { method: 'HEAD', headers: { 'cf-connecting-ip': '203.0.113.9' } }), env, { waitUntil: p => waits.push(p) })
+    const env = { DB: makeDb(), ASSETS: assetsBinding(), CHALK_URL: chalkServer.url, CHALK_HIT_SECRET: 's' }
+    const res = await worker.fetch(new Request('https://blogroll.example/', { method: 'HEAD', headers: { 'cf-connecting-ip': '203.0.113.9' } }), env, { waitUntil: promise => waits.push(promise) })
     t.is(res.status, 200)
     await Promise.all(waits)
-    t.deepEqual(c.hits, [])
-  } finally { await c.close() }
+    t.deepEqual(chalkServer.hits, [])
+  } finally { await chalkServer.close() }
 })
