@@ -1,8 +1,10 @@
 // A blogroll is the list a blog points at with <link rel="blogroll">:
-// OPML, plain text with one url per line, or a markdown list of links.
+// OPML, plain text with one url per line, a markdown list of links, or a
+// web page with a list of links.
 // Whoever's on it can mention you.
 import { bareHost } from './utils.js'
 import { tagRe, attrs, linkTags, hasRel, webHref } from './html.js'
+import { decodeEntities } from './feedParser.js'
 import { fetchText } from './fetch.js'
 
 export const MAX_ENTRIES = 42
@@ -52,27 +54,46 @@ const fromLine = line => {
 }
 
 const isOpml = raw => /<(opml|outline)\b/i.test(raw)
+const isPage = raw => /<!doctype html|<html[\s>]/i.test(raw)
+
+// a blogroll page: the first link in each list item, when it goes to another
+// site. menus, headers and footers are the site, not the roll. a weird page
+// gets a text file, never a special case here
+const CHROME_RE = /<(nav|header|footer)\b[\s\S]*?<\/\1>/gi
+const ITEM_RE = /<li\b[^>]*>([\s\S]*?)(?=<li\b|<\/[ou]l>|$)/gi
+const A_RE = /<a\b(?:[^>"']|"[^"]*"|'[^']*')*>([\s\S]*?)<\/a>/i
+const fromItem = (item, base, self) => {
+  const a = A_RE.exec(item)
+  const url = a && webHref(attrs(a[0]).href, base)
+  if (!url || self.has(bareHost(url))) return null
+  return entry(url, decodeEntities(a[1].replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim())
+}
+const pageEntries = (raw, base, self) => [...raw.replace(/<!--[\s\S]*?-->/g, '').replace(CHROME_RE, '').matchAll(ITEM_RE)]
+  .map(([, item]) => fromItem(item, base, self))
 // a markdown roll: prose and headings are fine there, only list items count
 const isMarkdown = raw => raw.split('\n').some(l => LIST_ITEM.test(l) || MD_LINK.test(l))
 
-// every blog listed, in document order, one per domain
-const allEntries = (text = '') => {
+// every blog listed, in document order, one per domain. base resolves a
+// page's relative links; self is the blog's own hosts, never its own roll
+const allEntries = (text = '', base, self = new Set()) => {
   const raw = String(text ?? '')
   const entries = isOpml(raw)
     ? [...raw.matchAll(OUTLINE_RE)].map(([tag]) => fromOutline(tag))
-    : raw.split('\n').map(fromLine)
+    : isPage(raw)
+      ? pageEntries(raw, base, new Set([...self, base && bareHost(base)].filter(Boolean)))
+      : raw.split('\n').map(fromLine)
   const seen = new Set()
   return entries.filter(e => e && !seen.has(e.domain) && seen.add(e.domain))
 }
 
 // the first 42 count
-export const parseBlogroll = text => allEntries(text).slice(0, MAX_ENTRIES)
+export const parseBlogroll = (text, base, self) => allEntries(text, base, self).slice(0, MAX_ENTRIES)
 
 // lines that were meant as blogs but aren't urls (a bare domain, say). in a
 // text roll that's any line but blanks and # comments; in markdown, list items
 export const skippedLines = (text = '') => {
   const raw = String(text ?? '')
-  if (isOpml(raw)) return 0
+  if (isOpml(raw) || isPage(raw)) return 0
   const lines = raw.split('\n')
   if (isMarkdown(raw)) return lines.filter(l => LIST_ITEM.test(l) && !fromLine(l)).length
   return lines.map(l => l.trim()).filter(l => l && !l.startsWith('#') && !webUrl(l)).length
@@ -116,14 +137,14 @@ const fetchHome = async (home, opts) => {
   return retry.ok || retry.status ? { home: plain, page: retry } : { home, page }
 }
 
-// a roll that reads as nothing from what's plainly a web page is a tag
-// pointed at a blogroll page instead of a file. an opml-in-a-layout
-// still reads, because it has outlines
-const NOT_A_ROLL = 'that link is a web page, not OPML or a list of urls'
-const readRoll = text => {
-  const all = allEntries(text)
+// a page with no list of links to other sites reads as nothing: say so,
+// rather than show an empty roll. an opml-in-a-layout still reads, because
+// it has outlines
+const NOT_A_ROLL = 'that page has no list of links to other blogs'
+const readRoll = (text, base, self) => {
+  const all = allEntries(text, base, self)
   const roll = all.slice(0, MAX_ENTRIES)
-  const page = !roll.length && /<!doctype html|<html[\s>]/i.test(text)
+  const page = !roll.length && isPage(text)
   return { roll, error: page ? NOT_A_ROLL : null, skipped: skippedLines(text), over: all.length - roll.length }
 }
 
@@ -155,6 +176,7 @@ const rollAt = async (url, opts) => {
   if (!link) return { home, link: null, roll: [], error: null }
 
   let text
+  let base = page.url
   if (/^data:/i.test(link)) {
     text = decodeDataUrl(link)
     if (text === null) return { home, link, roll: [], error: 'unreadable data: url' }
@@ -162,7 +184,8 @@ const rollAt = async (url, opts) => {
     const file = await fetchText(link, { ...opts, maxBytes: MAX_ROLL_BYTES })
     if (!file.ok) return { home, link, roll: [], error: `blogroll: ${file.error}` }
     text = file.text
+    base = file.url
   }
-  const { roll, error, skipped, over } = readRoll(text)
+  const { roll, error, skipped, over } = readRoll(text, base, new Set([bareHost(page.url)]))
   return { home, link, roll, error: error && `blogroll: ${error}`, skipped, over }
 }

@@ -27,7 +27,7 @@ test('e2e: submit: no tag yet, here is the tag to add, and the embed and feed', 
     await submit(t, s.web.domain('alice'))
     await t.waitFor('#result .no-tag')
     const text = await t.getText('#result')
-    t.contains(text, '<link rel="blogroll" type="text/x-opml" href="/blogroll.opml">')
+    t.contains(text, '<link rel="blogroll" href="/blogroll.opml">')
     t.contains(text, `<script src="http://blogroll.localhost:${new URL(s.home).port}/embed.js" defer></script>`)
     t.contains(text, `http://blogroll.localhost:${new URL(s.home).port}/mentions/${s.web.domain('alice')}.xml`)
     t.deepEqual(rows(s.db, 'SELECT * FROM blogs'), [])

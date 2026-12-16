@@ -96,6 +96,15 @@ test('parseBlogroll: an html page with no outlines is an empty roll', t => {
   t.deepEqual(parseBlogroll(undefined), [])
 })
 
+// most blogrolls are a page of links, not a file: the links in its list
+// items that go to other sites. nav, paragraphs and footers aren't the roll
+test('parseBlogroll: a blogroll page reads its list of links to other sites', t => {
+  const roll = parseBlogroll(fixture('page.roll.html'), 'https://wren.example/blogroll/')
+  t.deepEqual(roll.map(e => e.domain), ['alder.example', 'birch.example', 'cedar.example', 'dogwood.example'])
+  t.deepEqual(roll.map(e => e.title), ['Alder & Ash', 'Birch', 'Cedar Notes', 'Dogwood'])
+  t.is(roll[1].url, 'https://birch.example/blog/index.html')
+})
+
 // findBlogrollLink: the <link rel="blogroll"> on a homepage, as a url
 
 test('findBlogrollLink: unquoted attributes and a relative href', t => {
@@ -289,7 +298,17 @@ test('loadRoll: a tag pointing at a web page is a clear error, not an empty roll
     const r = await loadRoll(web.home('alice'))
     t.is(r.link, web.home('alice'))
     t.deepEqual(r.roll, [])
-    t.is(r.error, 'blogroll: that link is a web page, not OPML or a list of urls')
+    t.is(r.error, 'blogroll: that page has no list of links to other blogs')
+  } finally { await web.close() }
+})
+
+test('loadRoll: a tag pointing at a blogroll page reads the page', async t => {
+  const page = fixture('page.roll.html')
+  const web = await makeWeb({ alice: { rollLink: 'data:text/html;base64,' + Buffer.from(page).toString('base64') } })
+  try {
+    const r = await loadRoll(web.home('alice'))
+    t.is(r.error, null)
+    t.is(r.roll.length, 4)
   } finally { await web.close() }
 })
 

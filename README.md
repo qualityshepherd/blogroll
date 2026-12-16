@@ -18,7 +18,7 @@ The idea is written up on brine.dev: [What If Blogrolls Were Infrastructure?](ht
 
 ## How it works
 
-1. **Publish your blogroll:** an OPML file, a markdown list of links, or a plain text file with one `https://` url per line. Only the first 42 count, in order. It shouldn't be a badge in your sidebar. Keep it tight.
+1. **Publish your blogroll:** a web page with your links in a list (`<li>`), an OPML file, a markdown list, or plain text with one `https://` url per line. On a page, each list link to another site is a blog; menus, headers and footers are skipped. Page laid out some other way? A text file always works. Only the first 42 count, in order. It shouldn't be a badge in your sidebar. Keep it tight.
 
    In markdown, each list item is a blog and its link text is the name the live roll shows. Headings and notes are yours to organize with; only list items count:
 
@@ -27,7 +27,7 @@ The idea is written up on brine.dev: [What If Blogrolls Were Infrastructure?](ht
    - [Manu](https://manuelmoreale.com)
    - [Small Sustainable Notes](https://smallsustainablenotes.bearblog.dev) - she writes well
    ```
-2. **Point to it** from the `<head>` of your homepage: `<link rel="blogroll" type="text/x-opml" href="/blogroll.opml">`. Can't host a file? The list can go right inside the tag, and the [check page](https://blogroll.brine.dev) builds that tag for you.
+2. **Point to it** from the `<head>` of your homepage: `<link rel="blogroll" href="/blogroll.opml">`. Can't host a file? The list can go right inside the tag, and the [check page](https://blogroll.brine.dev) builds that tag for you.
 3. **Subscribe to your mentions feed** (`/mentions/yourdomain.xml`), or drop the zero-tracking script onto your posts. New mentions show up within a few hours. Then keep blogging.
 
 That tag is the whole opt-in. Some blogs already have one and don't need to do anything. Remove it and you're out.
@@ -38,7 +38,7 @@ Under the hood: your roll and your friends' rolls get re-read once a day, and ev
 
 Read your roll. Hear from your circle. `/roll/yourdomain.opml` is who you read; `/circle/yourdomain.opml` is everyone who can mention you.
 
-`/roll/yourdomain.opml` is your roll as OPML, whatever form you published it in: OPML, a text file, or the list inside the tag. It's re-read daily. Subscribe to it in a feed reader that keeps OPML live (Inoreader calls them OPML subscriptions) and your reading follows your roll. Add a blog, it shows up in your reader. Drop one, it's gone.
+`/roll/yourdomain.opml` is your roll as OPML, whatever form you published it in: a page, OPML, a text file, or the list inside the tag. It's re-read daily. Subscribe to it in a feed reader that keeps OPML live (Inoreader calls them OPML subscriptions) and your reading follows your roll. Add a blog, it shows up in your reader. Drop one, it's gone.
 
 `/circle/yourdomain.opml` is your roll, then your friends' rolls. That's other people's picks, which makes it great for mentions and lousy for reading.
 
