@@ -14,21 +14,21 @@ const MAX_ROLL_BYTES = 256 * 1024
 const OUTLINE_RE = tagRe('outline')
 
 // kept as written; only http(s) makes it in
-const webUrl = u => {
-  try { return /^https?:$/.test(new URL(u).protocol) ? u : null } catch { return null }
+const webUrl = url => {
+  try { return /^https?:$/.test(new URL(url).protocol) ? url : null } catch { return null }
 }
 
-const origin = u => `${new URL(u).origin}/`
+const origin = url => `${new URL(url).origin}/`
 
 // folders are outlines too; a blog has a url. home is where its own
 // blogroll tag would be
 const fromOutline = tag => {
-  const a = attrs(tag)
-  const url = webUrl(a.xmlurl) || webUrl(a.htmlurl)
+  const outline = attrs(tag)
+  const url = webUrl(outline.xmlurl) || webUrl(outline.htmlurl)
   if (!url) return null
-  const home = webUrl(a.htmlurl) || origin(url)
+  const home = webUrl(outline.htmlurl) || origin(url)
   // some put html in a title: &lt;span&gt;Songs&lt;/span&gt; on the Security of Networks
-  const title = (a.text || a.title || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim()
+  const title = (outline.text || outline.title || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim()
   return { url, home, domain: bareHost(home), title }
 }
 
@@ -38,7 +38,7 @@ const entry = (url, title = '') => ({ url, home: origin(url), domain: bareHost(u
 const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+(.*)$/
 const MD_LINK = /\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/
 const ONLY_LINK = new RegExp(`^\\s*${MD_LINK.source}\\s*$`)
-const bareUrl = s => webUrl((s || '').trim().replace(/^<(.*)>$/, '$1'))
+const bareUrl = text => webUrl((text || '').trim().replace(/^<(.*)>$/, '$1'))
 const nameOf = text => text.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim()
 
 const fromLine = line => {
@@ -63,15 +63,15 @@ const CHROME_RE = /<(nav|header|footer)\b[\s\S]*?<\/\1>/gi
 const ITEM_RE = /<li\b[^>]*>([\s\S]*?)(?=<li\b|<\/[ou]l>|$)/gi
 const A_RE = /<a\b(?:[^>"']|"[^"]*"|'[^']*')*>([\s\S]*?)<\/a>/i
 const fromItem = (item, base, self) => {
-  const a = A_RE.exec(item)
-  const url = a && webHref(attrs(a[0]).href, base)
+  const anchor = A_RE.exec(item)
+  const url = anchor && webHref(attrs(anchor[0]).href, base)
   if (!url || self.has(bareHost(url))) return null
-  return entry(url, decodeEntities(a[1].replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim())
+  return entry(url, decodeEntities(anchor[1].replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim())
 }
 const pageEntries = (raw, base, self) => [...raw.replace(/<!--[\s\S]*?-->/g, '').replace(CHROME_RE, '').matchAll(ITEM_RE)]
   .map(([, item]) => fromItem(item, base, self))
 // a markdown roll: prose and headings are fine there, only list items count
-const isMarkdown = raw => raw.split('\n').some(l => LIST_ITEM.test(l) || MD_LINK.test(l))
+const isMarkdown = raw => raw.split('\n').some(line => LIST_ITEM.test(line) || MD_LINK.test(line))
 
 // every blog listed, in document order, one per domain. base resolves a
 // page's relative links; self is the blog's own hosts, never its own roll
@@ -83,10 +83,9 @@ const allEntries = (text = '', base, self = new Set()) => {
       ? pageEntries(raw, base, new Set([...self, base && bareHost(base)].filter(Boolean)))
       : raw.split('\n').map(fromLine)
   const seen = new Set()
-  return entries.filter(e => e && !seen.has(e.domain) && seen.add(e.domain))
+  return entries.filter(blog => blog && !seen.has(blog.domain) && seen.add(blog.domain))
 }
 
-// the first 42 count
 export const parseBlogroll = (text, base, self) => allEntries(text, base, self).slice(0, MAX_ENTRIES)
 
 // lines that were meant as blogs but aren't urls (a bare domain, say). in a
@@ -95,14 +94,14 @@ export const skippedLines = (text = '') => {
   const raw = String(text ?? '')
   if (isOpml(raw) || isPage(raw)) return 0
   const lines = raw.split('\n')
-  if (isMarkdown(raw)) return lines.filter(l => LIST_ITEM.test(l) && !fromLine(l)).length
-  return lines.map(l => l.trim()).filter(l => l && !l.startsWith('#') && !webUrl(l)).length
+  if (isMarkdown(raw)) return lines.filter(line => LIST_ITEM.test(line) && !fromLine(line)).length
+  return lines.map(line => line.trim()).filter(line => line && !line.startsWith('#') && !webUrl(line)).length
 }
 
 // the first <link> with blogroll among its rel words decides. matched on rel
 // alone: real sites say type="text/xml", not text/x-opml
 export const findBlogrollLink = (html, base) => {
-  const tag = linkTags(html).find(a => hasRel(a, 'blogroll'))
+  const tag = linkTags(html).find(link => hasRel(link, 'blogroll'))
   const href = (tag?.href || '').trim()
   return /^data:/i.test(href) ? href : webHref(href, base)
 }
@@ -112,14 +111,15 @@ const TEXT_TYPE = /^text\/|[/+]xml$|opml/
 // a blogroll inside the tag itself, for hosts that won't let you upload a file.
 // decoded here, never fetched
 export const decodeDataUrl = (url, maxBytes = MAX_ROLL_BYTES) => {
-  const m = /^data:([^,]*),([\s\S]*)$/i.exec(url ?? '')
-  if (!m) return null
-  const meta = m[1].split(';').map(s => s.trim().toLowerCase())
+  const parts = /^data:([^,]*),([\s\S]*)$/i.exec(url ?? '')
+  if (!parts) return null
+  const [, header, data] = parts
+  const meta = header.split(';').map(part => part.trim().toLowerCase())
   if (!TEXT_TYPE.test(meta[0] || 'text/plain')) return null
   try {
     const bytes = meta.includes('base64')
-      ? Uint8Array.from(atob(m[2]), c => c.charCodeAt(0))
-      : new TextEncoder().encode(decodeURIComponent(m[2]))
+      ? Uint8Array.from(atob(data), char => char.charCodeAt(0))
+      : new TextEncoder().encode(decodeURIComponent(data))
     if (bytes.length > maxBytes) return null
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   } catch { return null }
@@ -151,8 +151,8 @@ const readRoll = (text, base, self) => {
 // the site's root, when url is somewhere below it
 const rootOf = url => {
   try {
-    const u = new URL(url)
-    return u.pathname === '/' && !u.search ? null : `${u.origin}/`
+    const parsed = new URL(url)
+    return parsed.pathname === '/' && !parsed.search ? null : `${parsed.origin}/`
   } catch { return null }
 }
 

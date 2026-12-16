@@ -3,10 +3,9 @@ import { limitsFor } from './plan.js'
 import { alertToSend, crashAlertToSend } from './alert.js'
 import { runLog } from './log.js'
 import { recordUsage } from './usage.js'
-import { mentionFeed, pageMentions, allMentions, cleanDomain } from './read.js'
+import { mentionFeed, pageMentions, allMentions, typedDomain } from './read.js'
 import { circleOpml, rollOpml, rollJson } from './roll.js'
 import { checkDomain } from './check.js'
-import { bareHost } from './utils.js'
 import { trackHit } from './hit.js'
 import { loadDenied, isDenied } from './denied.js'
 import { cached } from './edge.js'
@@ -23,10 +22,8 @@ const sendSms = async (env, text) => {
   await env.SMS_GATEWAY.send(new EmailMessage(from, env.SMS_GATEWAY_ADDRESS, mime))
 }
 
-// a domain however it's typed: brine.dev, https://www.brine.dev/some/post
 const check = async (env, raw) => {
-  const typed = String(raw || '').trim()
-  const domain = cleanDomain(typed.includes('://') ? bareHost(typed) : typed.split('/')[0])
+  const domain = typedDomain(raw)
   if (!domain) return new Response('need a domain', { status: 400 })
   const denied = await loadDenied(env)
   if (isDenied(domain, denied)) return new Response('not found', { status: 404 })
@@ -53,8 +50,8 @@ const route = (req, env, ctx) => {
   if (url.pathname === '/check' && req.headers.get('x-toilet-paper') !== 'over') return new Response('the roll goes over', { status: 418 })
   if (url.pathname === '/check') return check(env, url.searchParams.get('domain'))
   for (const [path, serve] of READS) {
-    const m = url.pathname.match(path)
-    if (m) return cached(req, ctx, () => loadDenied(env).then(denied => serve(env.DB, decodeURIComponent(m[1]), { site, denied, ctx, budget: limitsFor(env).fetches, self: env.DOMAIN_NAME })))
+    const match = url.pathname.match(path)
+    if (match) return cached(req, ctx, () => loadDenied(env).then(denied => serve(env.DB, decodeURIComponent(match[1]), { site, denied, ctx, budget: limitsFor(env).fetches, self: env.DOMAIN_NAME })))
   }
   // the homepage runs the worker first (run_worker_first) only to be counted
   if (env.ASSETS) return env.ASSETS.fetch(req)
@@ -80,7 +77,7 @@ export default {
       const stats = await runQueue(env.DB, { now, budget: fetches, queries, deadline: now + RUN_FOR_MS, domain: env.DOMAIN_NAME, denied, feedEvery })
       console.log(runLog(plan, stats))
       await recordUsage(env.DB, stats, now)
-      alert = await alertToSend(env.DB, { plan, lagMs: stats.lagMs }, now)
+      alert = await alertToSend(env.DB, { plan, lagMs: stats.lagMs, feedEvery }, now)
     } catch (err) {
       console.error('blogroll cron failed:', err)
       alert = await crashAlertToSend(env.DB, err, now)

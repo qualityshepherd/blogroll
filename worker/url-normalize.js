@@ -14,8 +14,8 @@ export const urlMatchKey = (raw) => {
 
   // real params (wordpress /?p=123) survive, tracking junk doesn't
   const params = [...url.searchParams]
-    .filter(([k]) => !k.startsWith('utm_') && !TRACKING_PARAMS.has(k))
-    .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+    .filter(([name]) => !name.startsWith('utm_') && !TRACKING_PARAMS.has(name))
+    .sort(([nameA], [nameB]) => nameA < nameB ? -1 : nameA > nameB ? 1 : 0)
   const query = params.length ? `?${new URLSearchParams(params)}` : ''
 
   return `${host}${path}${query}`

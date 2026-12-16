@@ -6,8 +6,8 @@ const HOUR = 3600000
 const DAY = 24 * HOUR
 
 // a feed more than one full cycle late means we're reading at under half speed
-export const outgrown = ({ plan, lagMs }) => {
-  if (!(lagMs > FEED_EVERY)) return null
+export const outgrown = ({ plan, lagMs, feedEvery = FEED_EVERY }) => {
+  if (!(lagMs > feedEvery)) return null
   const hours = Math.floor(lagMs / HOUR)
   return plan === 'paid'
     ? `blogroll: feeds ${hours}h behind. raise FETCH_BUDGET or run the cron more often`

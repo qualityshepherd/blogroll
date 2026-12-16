@@ -6,15 +6,15 @@ export const circleFor = (domain, rolls) => {
   if (!mine) return []
 
   const circle = new Map()
-  for (const { domain: d, url } of mine) {
-    if (d !== domain && !circle.has(d)) circle.set(d, { domain: d, url, hop: 0, via: [] })
+  for (const { domain: pick, url } of mine) {
+    if (pick !== domain && !circle.has(pick)) circle.set(pick, { domain: pick, url, hop: 0, via: [] })
   }
 
   for (const friend of [...circle.values()]) {
-    for (const { domain: d, url } of rolls.get(friend.domain) || []) {
-      if (d === domain) continue
-      const known = circle.get(d)
-      if (!known) circle.set(d, { domain: d, url, hop: 1, via: [friend.domain] })
+    for (const { domain: theirs, url } of rolls.get(friend.domain) || []) {
+      if (theirs === domain) continue
+      const known = circle.get(theirs)
+      if (!known) circle.set(theirs, { domain: theirs, url, hop: 1, via: [friend.domain] })
       else if (known.hop === 1) known.via.push(friend.domain)
     }
   }

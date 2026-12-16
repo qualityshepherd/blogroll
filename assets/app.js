@@ -8,7 +8,7 @@
 
   const el = (tag, attrs = {}, ...kids) => {
     const node = document.createElement(tag)
-    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v)
+    for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value)
     for (const kid of kids) node.append(kid)
     return node
   }
@@ -39,10 +39,10 @@
 
   // what people type: brine.dev, https://www.brine.dev/some/post
   const domainOf = raw => {
-    let v = raw.trim().toLowerCase()
-    try { if (v.includes('://')) v = new URL(v).host } catch { return null }
-    v = v.split('/')[0].replace(/^www\./, '')
-    return /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]*[a-z0-9])?(:\d{1,5})?$/.test(v) ? v : null
+    let host = raw.trim().toLowerCase()
+    try { if (host.includes('://')) host = new URL(host).host } catch { return null }
+    host = host.split('/')[0].replace(/^www\./, '')
+    return /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]*[a-z0-9])?(:\d{1,5})?$/.test(host) ? host : null
   }
 
   const howToShow = domain => el('section', { class: 'use' },
@@ -58,7 +58,7 @@
   )
 
   const dataTag = lines => {
-    const urls = lines.split('\n').map(l => l.trim()).filter(Boolean)
+    const urls = lines.split('\n').map(line => line.trim()).filter(Boolean)
     return urls.length
       ? `<link rel="blogroll" href="data:text/plain,${encodeURIComponent(urls.join('\n'))}">`
       : 'paste some urls above'
@@ -72,65 +72,64 @@
     return [list, box(tag)]
   }
 
-  const noTag = r => {
+  const noTag = report => {
     return el('div', { class: 'no-tag' },
-      el('p', {}, `No blogroll tag on ${r.domain} yet. Add this to the <head> of your homepage:`),
+      el('p', {}, `No blogroll tag on ${report.domain} yet. Add this to the <head> of your homepage:`),
       snippet('<link rel="blogroll" href="/blogroll.opml">'),
-      el('p', {}, 'Point it at an OPML file, a markdown list of links, or a plain text file with one url per line. Only the first 42 blogs count, in the order you list them.'),
+      el('p', {}, 'Point it at a web page with your links in a list, an OPML file, a markdown list of links, or a plain text file with one url per line. Only the first 42 blogs count, in the order you list them.'),
       el('p', {}, 'No way to host a file? Put the list inside the tag instead. Paste your blogs here, one per line:'),
       ...listInTag(),
       el('p', {}, 'Then check again.'),
-      howToShow(r.domain)
+      howToShow(report.domain)
     )
   }
 
   // the dot is the status, its hover the http code, or what broke; the
   // domain links the blog
   const month = iso => new Date(iso).toLocaleString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })
-  const hover = e => {
-    if (e.status === 'dormant') return `last post ${month(e.lastPost)}`
-    if (e.status === 'error' && e.error) return e.error
-    return e.code ? String(e.code) : e.status === 'unchecked' ? 'not checked' : 'no answer'
+  const hover = blog => {
+    if (blog.status === 'dormant') return `last post ${month(blog.lastPost)}`
+    if (blog.status === 'error' && blog.error) return blog.error
+    return blog.code ? String(blog.code) : blog.status === 'unchecked' ? 'not checked' : 'no answer'
   }
-  const rollItem = e => el('li', {},
-    el('span', { class: `status-dot status-${e.status}`, title: hover(e) }),
+  const rollItem = blog => el('li', {},
+    el('span', { class: `status-dot status-${blog.status}`, title: hover(blog) }),
     ' ',
-    el('a', { href: e.home, target: '_blank', rel: 'noopener' }, e.domain))
+    el('a', { href: blog.home, target: '_blank', rel: 'noopener' }, blog.domain))
 
-  // everyone who can mention you, as opml for a feed reader
   // an arrow into a tray, outline like the copy icon
   const DOWNLOAD_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>'
-  const circleLink = r => {
-    const a = el('a', { class: 'circle-opml', href: `/circle/${r.domain}.opml`, title: 'everyone who can mention you, for your feed reader' })
-    a.innerHTML = `${DOWNLOAD_ICON} OPML`
-    return el('p', { class: 'opml' }, a)
+  const circleLink = report => {
+    const link = el('a', { class: 'circle-opml', href: `/circle/${report.domain}.opml`, title: 'everyone who can mention you, for your feed reader' })
+    link.innerHTML = `${DOWNLOAD_ICON} OPML`
+    return el('p', { class: 'opml' }, link)
   }
 
-  const found = r => el('div', { class: 'roll-found' },
+  const found = report => el('div', { class: 'roll-found' },
     el('p', {},
-      r.error
+      report.error
         ? el('span', { class: 'mark mark-bad', 'aria-label': 'can\'t be read' }, '✗')
         : el('span', { class: 'mark mark-ok', 'aria-label': 'readable' }, '✓'),
-      ` Found a blogroll for ${r.domain} at ${r.link.startsWith('data:') ? 'a data: url in the tag' : r.link}.`),
-    ...(r.error
+      ` Found a blogroll for ${report.domain} at ${report.link.startsWith('data:') ? 'a data: url in the tag' : report.link}.`),
+    ...(report.error
       ? [
-          el('p', { class: 'error' }, `But it couldn't be read: ${r.error}`),
+          el('p', { class: 'error' }, `But it couldn't be read: ${report.error}`),
           el('p', {}, 'Or skip the file: paste your blogs here, one per line, and use this tag instead:'),
           ...listInTag()
         ]
       : []),
-    r.roll.length
-      ? el('ul', { class: 'roll' }, ...r.roll.map(rollItem))
+    report.roll.length
+      ? el('ul', { class: 'roll' }, ...report.roll.map(rollItem))
       : el('p', {}, 'Your blogroll is empty, so nobody can mention you yet.'),
     // a bare domain on a line reads as nothing
-    ...(r.skipped
-      ? [el('p', { class: 'error' }, `${r.skipped} line${r.skipped === 1 ? ' was' : 's were'} skipped: each line needs a full address, like https://example.com`)]
+    ...(report.skipped
+      ? [el('p', { class: 'error' }, `${report.skipped} line${report.skipped === 1 ? ' was' : 's were'} skipped: each line needs a full address, like https://example.com`)]
       : []),
-    ...(r.over
-      ? [el('p', { class: 'try' }, el('em', {}, `${r.over} more blog${r.over === 1 ? ' is' : 's are'} listed past the first 42, and only the first 42 count. Order is priority: the top 42 are your circle.`))]
+    ...(report.over
+      ? [el('p', { class: 'try' }, el('em', {}, `${report.over} more blog${report.over === 1 ? ' is' : 's are'} listed past the first 42, and only the first 42 count. Order is priority: the top 42 are your circle.`))]
       : []),
-    circleLink(r),
-    howToShow(r.domain)
+    circleLink(report),
+    howToShow(report.domain)
   )
 
   const show = (...nodes) => result.replaceChildren(...nodes)
@@ -150,10 +149,10 @@
       const res = await fetch(`/check?domain=${encodeURIComponent(domain)}`, { headers: { 'X-Toilet-Paper': 'over' } })
       // a cloudflare error page is a whole html document; the status is enough
       if (!res.ok) throw new Error(`${res.status}`)
-      const r = await res.json()
-      if (r.link) return show(found(r))
-      if (r.error) return show(el('p', { class: 'error' }, `Couldn't check ${r.domain}: ${r.error}`))
-      show(noTag(r))
+      const report = await res.json()
+      if (report.link) return show(found(report))
+      if (report.error) return show(el('p', { class: 'error' }, `Couldn't check ${report.domain}: ${report.error}`))
+      show(noTag(report))
     } catch (err) {
       show(el('p', { class: 'error' }, `Something broke (${err.message}). Try again in a minute.`))
     } finally {
@@ -161,8 +160,8 @@
     }
   }
 
-  form.addEventListener('submit', e => {
-    e.preventDefault()
+  form.addEventListener('submit', event => {
+    event.preventDefault()
     check(input.value)
   })
 

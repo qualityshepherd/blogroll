@@ -42,7 +42,7 @@ test('register: a new owner is due now', async t => {
   await register(db, 'https://a.com/', NOW)
   await register(db, 'https://a.com/', NOW)
   t.deepEqual(rows(db, 'SELECT domain, home, registered, roll_due, feed_due FROM blogs').map(r => ({ ...r })),
-    [{ domain: 'a.com', home: 'https://a.com/', registered: 1, roll_due: NOW, feed_due: 0 }])
+    [{ domain: 'a.com', home: 'https://a.com/', registered: 1, roll_due: NOW, feed_due: NOW }])
 })
 
 test('register: a friend we already track becomes an owner, due now', async t => {

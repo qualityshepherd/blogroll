@@ -37,7 +37,8 @@
 (() => {
   const script = document.currentScript
   if (!script) return
-  const api = new URL('/mentions/for', script.dataset.api || script.src)
+  const server = script.dataset.api || script.src
+  const api = new URL('/mentions/for', server)
 
   // MENTIONS: "Mentioned by" under a post, or every mention on a page
 
@@ -55,21 +56,21 @@
 
     const list = document.createElement('ul')
     list.className = 'blogroll-mentions-list'
-    for (const m of mentions) {
+    for (const mention of mentions) {
       let url
-      try { url = new URL(m.from_post) } catch { continue }
+      try { url = new URL(mention.from_post) } catch { continue }
       if (url.protocol !== 'http:' && url.protocol !== 'https:') continue
       const li = document.createElement('li')
-      const a = document.createElement('a')
-      a.href = url.href
-      a.textContent = m.from_title || url.href
-      a.rel = 'noopener'
-      li.appendChild(a)
-      const via = m.via && m.via.length ? ' via ' + m.via.join(', ') : ''
+      const link = document.createElement('a')
+      link.href = url.href
+      link.textContent = mention.from_title || url.href
+      link.rel = 'noopener'
+      li.appendChild(link)
+      const via = mention.via && mention.via.length ? ' via ' + mention.via.join(', ') : ''
       // on a /mentions page, say which of your pages it linked
       let on = ''
-      if (m.to_url) { try { on = ' on ' + new URL(m.to_url).pathname } catch {} }
-      li.appendChild(document.createTextNode(' · ' + m.from_domain + via + on))
+      if (mention.to_url) { try { on = ' on ' + new URL(mention.to_url).pathname } catch {} }
+      li.appendChild(document.createTextNode(' · ' + mention.from_domain + via + on))
       list.appendChild(li)
     }
     if (!list.children.length) return null
@@ -106,17 +107,17 @@
 
   const web = href => {
     try {
-      const u = new URL(href)
-      return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : null
+      const url = new URL(href)
+      return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null
     } catch { return null }
   }
 
   // "n days ago"
   const UNITS = [['year', 31557600], ['month', 2629800], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]]
   const ago = iso => {
-    const s = (Date.parse(iso) - Date.now()) / 1000
-    const [unit, size] = UNITS.find(([, size]) => Math.abs(s) >= size) || UNITS[6]
-    return new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(Math.round(s / size), unit)
+    const seconds = (Date.parse(iso) - Date.now()) / 1000
+    const [unit, size] = UNITS.find(([, unitSeconds]) => Math.abs(seconds) >= unitSeconds) || UNITS[UNITS.length - 1]
+    return new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(Math.round(seconds / size), unit)
   }
 
   // their avatar or logo, from the feed, loaded from their own server with
@@ -125,12 +126,12 @@
   const SVG = 'http://www.w3.org/2000/svg'
   const svg = (tag, attrs) => {
     const node = document.createElementNS(SVG, tag)
-    for (const k in attrs) node.setAttribute(k, attrs[k])
+    for (const name in attrs) node.setAttribute(name, attrs[name])
     return node
   }
-  const picture = e => {
-    const src = e.image && web(e.image)
-    if (!src) return letterMark(e)
+  const picture = blog => {
+    const src = blog.image && web(blog.image)
+    if (!src) return letterMark(blog)
     const img = document.createElement('img')
     img.className = 'blogroll-roll-image'
     img.alt = ''
@@ -139,17 +140,17 @@
     img.referrerPolicy = 'no-referrer'
     img.style.objectFit = 'cover'
     // a feed can point at an image that's gone: then it's the letter
-    img.addEventListener('error', () => img.replaceWith(letterMark(e)), { once: true })
+    img.addEventListener('error', () => img.replaceWith(letterMark(blog)), { once: true })
     img.src = src
     return img
   }
-  const letterMark = e => {
-    const color = /^#[0-9a-f]{6}$/i.test(e.color || '') ? e.color : '#8a8f98'
+  const letterMark = blog => {
+    const color = /^#[0-9a-f]{6}$/i.test(blog.color || '') ? blog.color : '#8a8f98'
     const mark = svg('svg', { class: 'blogroll-roll-mark', width: '48', height: '48', viewBox: '0 0 48 48', 'aria-hidden': 'true' })
     mark.appendChild(svg('circle', { cx: '24', cy: '24', r: '24', fill: color, 'fill-opacity': '0.2' }))
     const letter = svg('text', { x: '24', y: '24', 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': '22', fill: color })
     // "The Grumpy Welshman" is a G
-    const name = (e.title || e.domain || '').replace(/^\s*(the|an?)\s+(?=\S)/i, '')
+    const name = (blog.title || blog.domain || '').replace(/^\s*(the|an?)\s+(?=\S)/i, '')
     letter.textContent = (name.match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase()
     mark.appendChild(letter)
     return mark
@@ -159,30 +160,30 @@
   const buildRoll = roll => {
     const list = document.createElement('ul')
     list.className = 'blogroll-roll'
-    for (const e of roll) {
-      const home = web(e.home)
+    for (const blog of roll) {
+      const home = web(blog.home)
       if (!home) continue
       const li = document.createElement('li')
-      li.appendChild(picture(e))
+      li.appendChild(picture(blog))
       li.appendChild(document.createTextNode(' '))
-      const blog = document.createElement('a')
-      blog.className = 'blogroll-roll-blog'
-      blog.href = home
-      blog.textContent = e.title || e.domain
-      blog.rel = 'noopener'
-      li.appendChild(blog)
-      const postUrl = e.post && web(e.post.url)
+      const name = document.createElement('a')
+      name.className = 'blogroll-roll-blog'
+      name.href = home
+      name.textContent = blog.title || blog.domain
+      name.rel = 'noopener'
+      li.appendChild(name)
+      const postUrl = blog.post && web(blog.post.url)
       if (postUrl) {
         li.appendChild(document.createTextNode(' '))
         const post = document.createElement('a')
         post.className = 'blogroll-roll-post'
         post.href = postUrl
-        post.textContent = e.post.title || postUrl
+        post.textContent = blog.post.title || postUrl
         post.rel = 'noopener'
         li.appendChild(post)
       }
       // the newest post's date, or the last one the cron saw
-      const when = (e.post && e.post.date) || e.updated
+      const when = (blog.post && blog.post.date) || blog.updated
       if (when && !isNaN(Date.parse(when))) {
         li.appendChild(document.createTextNode(' '))
         const time = document.createElement('time')
@@ -202,7 +203,7 @@
   const hint = why => console.info(`blogroll: ${why}`)
 
   const showRoll = (forDomain, place) => {
-    const at = new URL(`/roll/${forDomain}.json`, script.dataset.api || script.src)
+    const at = new URL(`/roll/${forDomain}.json`, server)
     fetch(at)
       .then(res => {
         if (res.status === 404) hint(`no roll for ${forDomain}. Is that your blog? Set data-domain="yourblog.example" on the script tag.`)
@@ -265,7 +266,7 @@
   // data-all: every mention of this site, for a /mentions page. data-domain
   // if the page lives somewhere other than the blog
   if (script.hasAttribute('data-all')) {
-    show(new URL(`/mentions/${domain}.json`, script.dataset.api || script.src), after)
+    show(new URL(`/mentions/${domain}.json`, server), after)
     return
   }
 

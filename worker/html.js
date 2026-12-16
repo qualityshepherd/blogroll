@@ -7,20 +7,22 @@ export const tagRe = name => new RegExp(`<${name}\\b(?:[^>"']|"[^"]*"|'[^']*')*>
 const ATTR_RE = /([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g
 
 export const attrs = tag => Object.fromEntries(
-  [...tag.matchAll(ATTR_RE)].map(([, k, dq, sq, bare]) => [k.toLowerCase(), decodeEntities(dq ?? sq ?? bare)])
+  [...tag.matchAll(ATTR_RE)].map(([, name, doubleQuoted, singleQuoted, bare]) => [name.toLowerCase(), decodeEntities(doubleQuoted ?? singleQuoted ?? bare)])
 )
 
 const uncommented = html => String(html ?? '').replace(/<!--[\s\S]*?-->/g, '')
 
 export const linkTags = html => [...uncommented(html).matchAll(tagRe('link'))].map(([tag]) => attrs(tag))
 
-export const hasRel = (a, word) => (a.rel || '').toLowerCase().split(/\s+/).includes(word)
+export const hasRel = (tagAttrs, word) => (tagAttrs.rel || '').toLowerCase().split(/\s+/).includes(word)
 
 // absolute http(s) url, or null
 export const webHref = (href, base) => {
+  const written = String(href ?? '').trim()
+  if (!written) return null
   try {
-    const url = new URL(String(href ?? '').trim(), base)
-    return String(href ?? '').trim() && /^https?:$/.test(url.protocol) ? url.href : null
+    const url = new URL(written, base)
+    return /^https?:$/.test(url.protocol) ? url.href : null
   } catch { return null }
 }
 

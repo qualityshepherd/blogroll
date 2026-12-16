@@ -12,15 +12,15 @@ const BATCH = 100
 // a post on someone else's site
 export const mentionCandidates = (fromDomain, posts, target, feedUrl) => {
   const found = []
-  for (const p of posts || []) {
-    const fromPost = webHref(p.url, feedUrl)
-    if (!fromPost || !p.content || bareHost(fromPost) !== fromDomain) continue
+  for (const post of posts || []) {
+    const fromPost = webHref(post.url, feedUrl)
+    if (!fromPost || !post.content || bareHost(fromPost) !== fromDomain) continue
     const seen = new Set()
-    for (const toUrl of hrefs(p.content, fromPost)) {
+    for (const toUrl of hrefs(post.content, fromPost)) {
       const key = urlMatchKey(toUrl)
       if (bareHost(toUrl) !== target || seen.has(key)) continue
       seen.add(key)
-      found.push({ fromDomain, fromPost, fromTitle: p.title || '', fromDate: p.date || null, toDomain: target, toUrl })
+      found.push({ fromDomain, fromPost, fromTitle: post.title || '', fromDate: post.date || null, toDomain: target, toUrl })
     }
   }
   return found
@@ -58,32 +58,32 @@ export const postBody = html => {
 // the link has to be in the real post: the marked-up post if the page has
 // one, else the whole page. a page that's an empty js app can't show it, so
 // the blog's own feed (on its own domain, not feedpress) speaks for it
-export const verifyMention = async (c, opts = {}) => {
-  const page = await fetchText(c.fromPost, opts)
+export const verifyMention = async (mention, opts = {}) => {
+  const page = await fetchText(mention.fromPost, opts)
   if (!page.ok) return { verified: false, error: page.error }
-  const want = urlMatchKey(c.toUrl)
+  const want = urlMatchKey(mention.toUrl)
   const post = postBody(page.text) ?? page.text
-  if (hrefs(post, page.url).some(h => urlMatchKey(h) === want)) return { verified: true, error: null }
-  const ownFeed = opts.feedUrl && bareHost(opts.feedUrl) === c.fromDomain
+  if (hrefs(post, page.url).some(href => urlMatchKey(href) === want)) return { verified: true, error: null }
+  const ownFeed = opts.feedUrl && bareHost(opts.feedUrl) === mention.fromDomain
   return { verified: Boolean(ownFeed && isAppShell(page.text)), error: null }
 }
 
-const key = c => `${c.fromPost}\n${c.toUrl}`
+const key = mention => `${mention.fromPost}\n${mention.toUrl}`
 
 export const knownMentions = async (db, toDomain) => {
   const { results } = await db.prepare('SELECT from_post, to_url FROM mentions WHERE to_domain = ?').bind(toDomain).all()
-  const keys = new Set(results.map(r => key({ fromPost: r.from_post, toUrl: r.to_url })))
-  return { has: c => keys.has(key(c)), add: c => keys.add(key(c)) }
+  const keys = new Set(results.map(row => key({ fromPost: row.from_post, toUrl: row.to_url })))
+  return { has: mention => keys.has(key(mention)), add: mention => keys.add(key(mention)) }
 }
 
 // returns how many were new
 export const saveMentions = async (db, mentions) => {
   let added = 0
   for (let i = 0; i < mentions.length; i += BATCH) {
-    const results = await db.batch(mentions.slice(i, i + BATCH).map(m => db.prepare(
+    const results = await db.batch(mentions.slice(i, i + BATCH).map(mention => db.prepare(
       'INSERT OR IGNORE INTO mentions (from_domain, from_post, from_title, from_date, to_domain, to_url) VALUES (?, ?, ?, ?, ?, ?)'
-    ).bind(m.fromDomain, m.fromPost, m.fromTitle, m.fromDate, m.toDomain, m.toUrl)))
-    added += results.reduce((n, r) => n + (r.meta?.changes || 0), 0)
+    ).bind(mention.fromDomain, mention.fromPost, mention.fromTitle, mention.fromDate, mention.toDomain, mention.toUrl)))
+    added += results.reduce((sum, result) => sum + (result.meta?.changes || 0), 0)
   }
   return added
 }

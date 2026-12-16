@@ -19,8 +19,14 @@ const ALL_LIMIT = 100
 const LABEL = '[a-z0-9](?:[a-z0-9-]*[a-z0-9])?'
 const DOMAIN_RE = new RegExp(`^(?:${LABEL}\\.)+${LABEL}(?::\\d{1,5})?$`)
 export const cleanDomain = raw => {
-  const d = String(raw || '').toLowerCase().replace(/^www\./, '')
-  return d.length <= 253 && DOMAIN_RE.test(d) ? d : null
+  const domain = String(raw || '').toLowerCase().replace(/^www\./, '')
+  return domain.length <= 253 && DOMAIN_RE.test(domain) ? domain : null
+}
+
+// a domain however it's typed: brine.dev, https://www.brine.dev/some/post
+export const typedDomain = raw => {
+  const typed = String(raw || '').trim()
+  return cleanDomain(typed.includes('://') ? bareHost(typed) : typed.split('/')[0])
 }
 
 export const headers = (type, maxAge = 1800) => ({
@@ -44,22 +50,22 @@ export const servable = (raw, denied) => {
 export const circleOf = async (db, domain, denied) => {
   const row = await db.prepare('SELECT registered, roll_link, roll, roll_checked FROM blogs WHERE domain = ?').bind(domain).first()
   if (!row?.registered || !row.roll_link) return { row, circle: null }
-  const allowed = roll => roll.filter(e => !isDenied(e.domain, denied))
+  const allowed = roll => roll.filter(entry => !isDenied(entry.domain, denied))
   const roll = allowed(JSON.parse(row.roll || '[]'))
   const rolls = new Map([[domain, roll]])
-  const friends = roll.map(e => e.domain)
+  const friends = roll.map(entry => entry.domain)
   if (friends.length) {
     const { results } = await db.prepare(`SELECT domain, roll FROM blogs WHERE roll_link IS NOT NULL AND domain IN (${friends.map(() => '?').join(',')})`)
       .bind(...friends).all()
-    for (const r of results) rolls.set(r.domain, allowed(JSON.parse(r.roll || '[]')))
+    for (const friend of results) rolls.set(friend.domain, allowed(JSON.parse(friend.roll || '[]')))
   }
   const members = circleFor(domain, rolls)
   // the first roll to list a blog names it and says where it lives
-  const listed = new Map([...rolls.values()].flat().map(e => [e.domain, e]).reverse())
+  const listed = new Map([...rolls.values()].flat().map(entry => [entry.domain, entry]).reverse())
   return {
     row,
-    circle: new Map(members.map(m => [m.domain, m.via])),
-    members: members.map(m => ({ ...m, home: listed.get(m.domain)?.home, title: listed.get(m.domain)?.title }))
+    circle: new Map(members.map(member => [member.domain, member.via])),
+    members: members.map(member => ({ ...member, home: listed.get(member.domain)?.home, title: listed.get(member.domain)?.title }))
   }
 }
 
@@ -84,20 +90,20 @@ const mentionsOf = async (db, domain, denied, now) => {
   const { results } = await db.prepare(
     'SELECT from_domain, from_post, from_title, from_date, to_url, found_at FROM mentions WHERE to_domain = ? ORDER BY COALESCE(from_date, found_at) DESC'
   ).bind(domain).all()
-  return results.filter(m => circle.has(m.from_domain)).map(m => ({ ...m, via: circle.get(m.from_domain) }))
+  return results.filter(mention => circle.has(mention.from_domain)).map(mention => ({ ...mention, via: circle.get(mention.from_domain) }))
 }
 
-const pick = (o, keys) => Object.fromEntries(keys.map(k => [k, o[k]]))
+const pick = (row, keys) => Object.fromEntries(keys.map(key => [key, row[key]]))
 
-const rfc822 = m => new Date(m.from_date || `${m.found_at.replace(' ', 'T')}Z`).toUTCString()
+const rfc822 = mention => new Date(mention.from_date || `${mention.found_at.replace(' ', 'T')}Z`).toUTCString()
 
-const item = m => '<item>' +
-  `<title>${xmlAttr(m.from_title || m.from_post)}</title>` +
-  `<link>${xmlAttr(m.from_post)}</link>` +
-  `<guid isPermaLink="false">${xmlAttr(`${m.from_post} ${m.to_url}`)}</guid>` +
-  `<pubDate>${rfc822(m)}</pubDate>` +
-  `<description>${xmlAttr(`<p>${xmlAttr(m.from_domain)} linked to <a href="${xmlAttr(m.to_url)}">${xmlAttr(m.to_url)}</a>` +
-    `${m.via.length ? `, via ${xmlAttr(m.via.join(', '))}` : ''}</p>`)}</description>` +
+const item = mention => '<item>' +
+  `<title>${xmlAttr(mention.from_title || mention.from_post)}</title>` +
+  `<link>${xmlAttr(mention.from_post)}</link>` +
+  `<guid isPermaLink="false">${xmlAttr(`${mention.from_post} ${mention.to_url}`)}</guid>` +
+  `<pubDate>${rfc822(mention)}</pubDate>` +
+  `<description>${xmlAttr(`<p>${xmlAttr(mention.from_domain)} linked to <a href="${xmlAttr(mention.to_url)}">${xmlAttr(mention.to_url)}</a>` +
+    `${mention.via.length ? `, via ${xmlAttr(mention.via.join(', '))}` : ''}</p>`)}</description>` +
   '</item>'
 
 const explainer = (domain, site) => '<item>' +
@@ -131,7 +137,7 @@ export const allMentions = async (db, raw, { now = Date.now(), denied } = {}) =>
   const domain = servable(raw, denied)
   if (!domain) return notFound()
   const mentions = await mentionsOf(db, domain, denied, now) || []
-  return json(mentions.slice(0, ALL_LIMIT).map(m => pick(m, ['from_domain', 'from_post', 'from_title', 'from_date', 'to_url', 'via'])))
+  return json(mentions.slice(0, ALL_LIMIT).map(mention => pick(mention, ['from_domain', 'from_post', 'from_title', 'from_date', 'to_url', 'via'])))
 }
 
 // one page's mentions, for the embed under a post
@@ -143,6 +149,6 @@ export const pageMentions = async (db, rawUrl, { now = Date.now(), denied } = {}
   const want = urlMatchKey(url)
   const mentions = await mentionsOf(db, domain, denied, now) || []
   return json(mentions
-    .filter(m => urlMatchKey(m.to_url) === want)
-    .map(m => pick(m, ['from_domain', 'from_post', 'from_title', 'from_date', 'via'])))
+    .filter(mention => urlMatchKey(mention.to_url) === want)
+    .map(mention => pick(mention, ['from_domain', 'from_post', 'from_title', 'from_date', 'via'])))
 }

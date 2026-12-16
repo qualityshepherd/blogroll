@@ -19,6 +19,12 @@ test('outgrown: behind on paid, turn it up', t => {
   t.is(outgrown({ plan: 'paid', lagMs: 30 * HOUR }), 'blogroll: feeds 30h behind. raise FETCH_BUDGET or run the cron more often')
 })
 
+// paid reads every hour: two hours late is two cycles behind
+test('outgrown: measured against the plan\'s own pace', t => {
+  t.is(outgrown({ plan: 'paid', lagMs: 30 * 60000, feedEvery: HOUR }), null)
+  t.is(outgrown({ plan: 'paid', lagMs: 2 * HOUR, feedEvery: HOUR }), 'blogroll: feeds 2h behind. raise FETCH_BUDGET or run the cron more often')
+})
+
 test('alertToSend: once a day at most', async t => {
   const db = makeDb()
   const behind = { plan: 'free', lagMs: 10 * HOUR }

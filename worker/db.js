@@ -1,5 +1,3 @@
-// Small D1 helpers shared across the worker.
-
 export const getState = async (db, key) => (await db.prepare('SELECT value FROM state WHERE key = ?').bind(key).first())?.value
 
 export const setState = (db, key, value) => db.prepare('INSERT INTO state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')

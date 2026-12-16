@@ -21,8 +21,8 @@ const membersOf = async (db, raw, denied) => {
 }
 
 const opml = (domain, members, what) => {
-  const outlines = members.map(m =>
-    `<outline type="rss" text="${xmlAttr(m.title || m.domain)}" xmlUrl="${xmlAttr(m.url)}"${m.home ? ` htmlUrl="${xmlAttr(m.home)}"` : ''}/>`).join('')
+  const outlines = members.map(blog =>
+    `<outline type="rss" text="${xmlAttr(blog.title || blog.domain)}" xmlUrl="${xmlAttr(blog.url)}"${blog.home ? ` htmlUrl="${xmlAttr(blog.home)}"` : ''}/>`).join('')
   const body = `<?xml version="1.0" encoding="UTF-8"?><opml version="2.0"><head><title>${xmlAttr(domain)}'s ${what}</title></head><body>${outlines}</body></opml>`
   return new Response(body, { headers: { ...headers('text/x-opml; charset=utf-8'), 'Content-Disposition': `attachment; filename="${domain}-${what}.opml"` } })
 }
@@ -32,29 +32,29 @@ const opmlOf = async (db, raw, denied, what, pick) => {
   if (!found) return notFound()
   const picked = pick(found.members)
   // a roll that listed a home page gets the feed the cron found there
-  const feeds = new Map((await blogsIn(db, 'domain, feed_url, feed_from', picked.map(m => m.domain))).map(r => [r.domain, r]))
-  return opml(found.domain, picked.map(m => {
-    const f = feeds.get(m.domain)
-    return f?.feed_url && f.feed_from === m.url ? { ...m, url: f.feed_url } : m
+  const feeds = new Map((await blogsIn(db, 'domain, feed_url, feed_from', picked.map(blog => blog.domain))).map(row => [row.domain, row]))
+  return opml(found.domain, picked.map(blog => {
+    const feed = feeds.get(blog.domain)
+    return feed?.feed_url && feed.feed_from === blog.url ? { ...blog, url: feed.feed_url } : blog
   }), what)
 }
 
 // everyone who can mention you: your roll, then your friends' rolls
-export const circleOpml = (db, raw, { denied } = {}) => opmlOf(db, raw, denied, 'circle', m => m)
+export const circleOpml = (db, raw, { denied } = {}) => opmlOf(db, raw, denied, 'circle', members => members)
 
 // your roll alone, whatever form you published it in: a reader that keeps
 // opml live reads exactly who you picked
-export const rollOpml = (db, raw, { denied } = {}) => opmlOf(db, raw, denied, 'roll', m => m.filter(e => e.hop === 0))
+export const rollOpml = (db, raw, { denied } = {}) => opmlOf(db, raw, denied, 'roll', members => members.filter(blog => blog.hop === 0))
 
 // a blog's color from its name: one of a set that reads on light and dark
 // pages. fnv-1a, then scrambled so one letter's difference lands anywhere
 const PALETTE = ['#d95f5f', '#e0823d', '#d4a017', '#8fae3a', '#3fa66b', '#2a9d8f', '#3a9bd9', '#5a72d6', '#7d5fd3', '#ad5cc7', '#d45c9c', '#8a8f98']
 const colorOf = domain => {
-  let h = 0x811c9dc5
-  for (const c of domain) h = Math.imul(h ^ c.codePointAt(0), 0x01000193)
-  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b)
-  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35)
-  return PALETTE[((h ^ (h >>> 16)) >>> 0) % PALETTE.length]
+  let hash = 0x811c9dc5
+  for (const char of domain) hash = Math.imul(hash ^ char.codePointAt(0), 0x01000193)
+  hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b)
+  hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35)
+  return PALETTE[((hash ^ (hash >>> 16)) >>> 0) % PALETTE.length]
 }
 
 // each blog's own color, unless one earlier on the roll took it: then the
@@ -80,28 +80,28 @@ const freshen = async (db, domain, { now = Date.now(), budget = 45, self, denied
   await setState(db, key, now)
   const opts = { meter: { used: 0, limit: budget }, domain: self }
   const owner = await db.prepare('SELECT home, roll FROM blogs WHERE domain = ?').bind(domain).first()
-  const r = await loadRoll(owner.home || `https://${domain}/`, opts)
-  const read = r.link && !r.error
+  const loaded = await loadRoll(owner.home || `https://${domain}/`, opts)
+  const read = loaded.link && !loaded.error
   if (read) {
     await db.prepare('UPDATE blogs SET roll_link = ?, roll = ?, roll_checked = ? WHERE domain = ?')
-      .bind(r.link, JSON.stringify(r.roll), now, domain).run()
+      .bind(loaded.link, JSON.stringify(loaded.roll), now, domain).run()
   }
-  const roll = (read ? r.roll : JSON.parse(owner.roll || '[]')).filter(e => !isDenied(e.domain, denied))
-  const known = new Map((await blogsIn(db, 'domain, feed_url, feed_from, post_date', roll.map(e => e.domain))).map(b => [b.domain, b]))
-  const peeks = await mapPool(roll, 6, async e => {
-    const b = known.get(e.domain)
-    return { e, b, peek: await peekFeed(b?.feed_url && b.feed_from === e.url ? b.feed_url : e.url, opts) }
+  const roll = (read ? loaded.roll : JSON.parse(owner.roll || '[]')).filter(entry => !isDenied(entry.domain, denied))
+  const known = new Map((await blogsIn(db, 'domain, feed_url, feed_from, post_date', roll.map(entry => entry.domain))).map(row => [row.domain, row]))
+  const peeks = await mapPool(roll, 6, async entry => {
+    const row = known.get(entry.domain)
+    return { entry, row, peek: await peekFeed(row?.feed_url && row.feed_from === entry.url ? row.feed_url : entry.url, opts) }
   })
   const writes = []
-  for (const { e, b, peek } of peeks) {
-    if (!b) {
+  for (const { entry, row, peek } of peeks) {
+    if (!row) {
       writes.push(db.prepare('INSERT OR IGNORE INTO blogs (domain, home, roll_due, feed_due, added) VALUES (?, ?, ?, ?, ?)')
-        .bind(e.domain, e.home, now, now, now))
+        .bind(entry.domain, entry.home, now, now, now))
     }
-    const p = peek.newestPost
-    if (p && p.date > (b?.post_date || '')) {
+    const post = peek.newestPost
+    if (post && post.date > (row?.post_date || '')) {
       writes.push(db.prepare('UPDATE blogs SET post_title = ?, post_url = ?, post_date = ? WHERE domain = ?')
-        .bind(p.title, p.url, p.date, e.domain))
+        .bind(post.title, post.url, post.date, entry.domain))
     }
   }
   if (writes.length) await db.batch(writes)
@@ -113,27 +113,27 @@ const freshen = async (db, domain, { now = Date.now(), budget = 45, self, denied
 export const rollJson = async (db, raw, { denied, ctx, budget, self } = {}) => {
   const found = await membersOf(db, raw, denied)
   if (!found) return notFound()
-  const roll = found.members.filter(m => m.hop === 0)
-  const known = new Map((await blogsIn(db, 'domain, feed_title, post_title, post_url, post_date, feed_last_post, feed_image', roll.map(m => m.domain))).map(r => [r.domain, r]))
+  const roll = found.members.filter(blog => blog.hop === 0)
+  const known = new Map((await blogsIn(db, 'domain, feed_title, post_title, post_url, post_date, feed_last_post, feed_image', roll.map(blog => blog.domain))).map(row => [row.domain, row]))
   const colorFor = colorPicker()
-  const entries = roll.map(m => {
-    const b = known.get(m.domain) || {}
+  const entries = roll.map(blog => {
+    const row = known.get(blog.domain) || {}
     return {
-      domain: m.domain,
-      home: m.home,
+      domain: blog.domain,
+      home: blog.home,
       // the roll's own name for them first: it's who you say they are
-      title: m.title || b.feed_title || m.domain,
+      title: blog.title || row.feed_title || blog.domain,
       // an untitled post (a micro-post) gets no line of its own
-      post: b.post_url && b.post_title ? { title: b.post_title, url: b.post_url, date: b.post_date } : null,
+      post: row.post_url && row.post_title ? { title: row.post_title, url: row.post_url, date: row.post_date } : null,
       // the newest post's date, or the one the cron had before it kept posts
-      updated: b.post_date || b.feed_last_post || null,
-      image: b.feed_image || null,
-      color: colorFor(m.domain)
+      updated: row.post_date || row.feed_last_post || null,
+      image: row.feed_image || null,
+      color: colorFor(blog.domain)
     }
   })
   // freshest first; nothing read yet goes last, in roll order
-  const at = e => e.updated || ''
-  const res = json(entries.sort((a, b) => at(b).localeCompare(at(a))), ROLL_MAX_AGE)
+  const updated = entry => entry.updated || ''
+  const res = json(entries.sort((a, b) => updated(b).localeCompare(updated(a))), ROLL_MAX_AGE)
   const work = freshen(db, found.domain, { budget, self, denied }).catch(err => console.error('blogroll freshen failed:', err))
   if (ctx?.waitUntil) ctx.waitUntil(work)
   else await work

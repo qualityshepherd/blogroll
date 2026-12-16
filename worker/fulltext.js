@@ -7,7 +7,7 @@
 // median post length below this reads as excerpts
 const FULL_TEXT_MIN_CHARS = 500
 
-const postText = p => (p.content || '')
+const postText = post => (post.content || '')
   .replace(/<[^>]*>/g, ' ')
   .replace(/&hellip;|&#8230;|&#x2026;/gi, '…')
   .replace(/&raquo;|&rarr;|&#187;|&#8594;/gi, '»')
@@ -19,22 +19,22 @@ const postText = p => (p.content || '')
 const READ_MORE = /(read more|continue reading|keep reading|read the (full|rest)|\[(…|\.\.\.)\]|…|\.\.\.)\W{0,4}$/i
 
 const median = nums => {
-  const s = [...nums].sort((a, b) => a - b)
-  const mid = Math.floor(s.length / 2)
-  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2
+  const sorted = [...nums].sort((a, b) => a - b)
+  const mid = Math.floor(sorted.length / 2)
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
 }
 
 // a whole post has paragraphs, raw or entity-escaped; a summary is one run of
 // text, inline links at most
 const BLOCK = /<(p|br|div|h[1-6]|li|blockquote|pre|img|figure|table|hr)\b|&lt;(p|br|div|h[1-6]|li|blockquote|pre|img|figure|table|hr)\b/i
-const isFlat = p => !BLOCK.test(p.content || '')
+const isFlat = post => !BLOCK.test(post.content || '')
 
 export const isFullText = (posts) => {
-  const withText = (posts || []).filter(p => postText(p))
+  const withText = (posts || []).filter(post => postText(post))
   if (!withText.length) return false
   const texts = withText.map(postText)
-  const teasers = texts.filter(t => READ_MORE.test(t)).length
+  const teasers = texts.filter(text => READ_MORE.test(text)).length
   if (teasers / texts.length >= 0.5) return false
   if (withText.filter(isFlat).length / withText.length >= 0.5) return false
-  return median(texts.map(t => t.length)) >= FULL_TEXT_MIN_CHARS
+  return median(texts.map(text => text.length)) >= FULL_TEXT_MIN_CHARS
 }

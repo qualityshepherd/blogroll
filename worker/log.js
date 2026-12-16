@@ -5,6 +5,6 @@ export const LOG_ERRORS = 20
 
 export const runLog = (plan, { errors = [], ...stats }) => {
   const queue = { plan, ...stats, errors: errors.length }
-  if (errors.length) queue.failed = errors.slice(0, LOG_ERRORS).map(e => `${e.domain}: ${e.error}`)
+  if (errors.length) queue.failed = errors.slice(0, LOG_ERRORS).map(failure => `${failure.domain}: ${failure.error}`)
   return JSON.stringify({ queue })
 }

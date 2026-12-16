@@ -1,9 +1,10 @@
 // What the cron used, added up per UTC day, so `npm run usage` can say
 // whether free would have held. One query a run: the adding happens in SQL.
 import { PLANS } from './plan.js'
+import { today } from './db.js'
 
-// the cron runs every 15 minutes
-export const FREE_FETCHES_PER_DAY = PLANS.free.fetches * 96
+const RUNS_PER_DAY = 96
+export const FREE_FETCHES_PER_DAY = PLANS.free.fetches * RUNS_PER_DAY
 
 export const recordUsage = (db, stats, now = Date.now()) => db.prepare(
   `INSERT INTO state (key, value) VALUES (?, json_object('runs', 1, 'fetches', ?, 'queries', ?, 'maxLagMs', ?))
@@ -12,4 +13,4 @@ export const recordUsage = (db, stats, now = Date.now()) => db.prepare(
      'fetches', json_extract(value, '$.fetches') + json_extract(excluded.value, '$.fetches'),
      'queries', json_extract(value, '$.queries') + json_extract(excluded.value, '$.queries'),
      'maxLagMs', max(json_extract(value, '$.maxLagMs'), json_extract(excluded.value, '$.maxLagMs')))`
-).bind(`usage:${new Date(now).toISOString().slice(0, 10)}`, stats.used || 0, stats.queries || 0, stats.lagMs || 0).run()
+).bind(`usage:${today(now)}`, stats.used || 0, stats.queries || 0, stats.lagMs || 0).run()

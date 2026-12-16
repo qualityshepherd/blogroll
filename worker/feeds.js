@@ -44,13 +44,13 @@ const POST_DATE = /<(pubDate|published|updated|dc:date)>([^<]+)<\/\1>/gi
 const scanLastPost = text => {
   const first = text.search(/<(item|entry)\b/i)
   if (first < 0) return null
-  return newest([...text.slice(first).matchAll(POST_DATE)].map(m => isoDate(m[2].trim())))
+  return newest([...text.slice(first).matchAll(POST_DATE)].map(([, , date]) => isoDate(date.trim())))
 }
 
 const FEED_TYPE = /^application\/(rss|atom)\+xml$/i
 
 export const findFeedLink = (html, base) => {
-  const tag = linkTags(html).find(a => hasRel(a, 'alternate') && FEED_TYPE.test((a.type || '').trim()))
+  const tag = linkTags(html).find(link => hasRel(link, 'alternate') && FEED_TYPE.test((link.type || '').trim()))
   return tag ? webHref(tag.href, base) : null
 }
 
@@ -61,44 +61,46 @@ export const looksLikeFeed = text =>
 // the feed's text, found from the feed url or a homepage that links it. code
 // is the http status we ended on; moved, a permanent redirect on the way
 const fetchFeed = async (url, opts) => {
-  const failed = (at, r, error, moved) => ({ url: at, text: null, error, code: r.status || null, moved: moved || null })
+  const failed = (at, response, error, moved) => ({ url: at, text: null, error, code: response.status || null, moved: moved || null })
   // up to fetch's own cap, cut there rather than refused; fitFeed trims it
   opts = { ...opts, head: true }
-  const r = await fetchText(url, opts)
-  if (!r.ok) return failed(url, r, r.error)
-  if (looksLikeFeed(r.text)) return asFeed(url, r)
+  const page = await fetchText(url, opts)
+  if (!page.ok) return failed(url, page, page.error)
+  if (looksLikeFeed(page.text)) return asFeed(url, page)
 
-  const feed = findFeedLink(r.text, r.url)
-  if (!feed) return failed(url, r, 'no feed found', r.moved)
-  const f = await fetchText(feed, opts)
-  if (!f.ok) return failed(feed, f, f.error, r.moved)
-  if (!looksLikeFeed(f.text)) return failed(feed, f, 'not a feed', r.moved || f.moved)
+  const feedUrl = findFeedLink(page.text, page.url)
+  if (!feedUrl) return failed(url, page, 'no feed found', page.moved)
+  const feed = await fetchText(feedUrl, opts)
+  if (!feed.ok) return failed(feedUrl, feed, feed.error, page.moved)
+  if (!looksLikeFeed(feed.text)) return failed(feedUrl, feed, 'not a feed', page.moved || feed.moved)
   // found: the feed came from a page's link, worth remembering
-  return { ...asFeed(feed, f, r.moved), found: true }
+  return { ...asFeed(feedUrl, feed, page.moved), found: true }
 }
 
 // a feed's text, cut down to the cap if it ran past it
-const asFeed = (url, f, movedBefore) => {
-  const text = fitFeed(f.cut ? wholePosts(f.text) || '' : f.text) || null
-  if (text === null) return { url, text: null, error: 'feed too big', code: f.status || null, moved: movedBefore || f.moved || null }
-  return { url: f.url, text, error: null, code: f.status, moved: movedBefore || f.moved || null }
+const asFeed = (url, response, movedBefore) => {
+  const moved = movedBefore || response.moved || null
+  const text = fitFeed(response.cut ? wholePosts(response.text) || '' : response.text) || null
+  if (text === null) return { url, text: null, error: 'feed too big', code: response.status || null, moved }
+  return { url: response.url, text, error: null, code: response.status, moved }
 }
 
 // the newest post by date, its link made absolute. no dates, no newest
 const newestPost = (posts, base) => {
-  const top = posts.map(p => ({ p, date: isoDate(p.date) })).filter(x => x.date)
+  const top = posts.map(post => ({ post, date: isoDate(post.date) })).filter(dated => dated.date)
     .sort((a, b) => b.date.localeCompare(a.date))[0]
-  const url = top && webHref(top.p.url, base)
-  return { date: top?.date || null, post: url ? { title: top.p.title || '', url, date: top.date } : null }
+  const url = top && webHref(top.post.url, base)
+  return { date: top?.date || null, post: url ? { title: top.post.title || '', url, date: top.date } : null }
 }
 
 // the feed's own picture: rss <image><url>, atom <logo> or <icon>. only
 // what comes before the first post
 export const feedImage = (text, base) => {
-  const head = text.slice(0, Math.max(0, text.search(/<(item|entry)\b/i)) || text.length)
-  const m = /<image\b[^>]*>[\s\S]*?<url>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)/i.exec(head) ||
+  const firstPost = text.search(/<(item|entry)\b/i)
+  const head = firstPost > 0 ? text.slice(0, firstPost) : text
+  const found = /<image\b[^>]*>[\s\S]*?<url>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)/i.exec(head) ||
     /<logo>\s*([^<\s]+)/i.exec(head) || /<icon>\s*([^<\s]+)/i.exec(head)
-  return (m && webHref(decodeEntities(m[1]), base)) || null
+  return (found && webHref(decodeEntities(found[1]), base)) || null
 }
 
 // the posts, for the cron, plus what the feed calls itself and its newest post
@@ -130,16 +132,16 @@ export const probeFeed = async (url, opts = {}) => {
   }
 }
 
-// n posts' worth of a feed, from its newest end: enough to find the newest
+// count posts' worth of a feed, from its newest end: enough to find the newest
 // without parsing a whole archive. the header stays, for the parser
-const newestItems = (text, n) => {
-  const starts = [...text.matchAll(/<(item|entry)\b/gi)].map(m => m.index)
-  if (starts.length <= n) return text
+const newestItems = (text, count) => {
+  const starts = [...text.matchAll(/<(item|entry)\b/gi)].map(match => match.index)
+  if (starts.length <= count) return text
   const first = firstDate(text.slice(starts[0]))
   const last = firstDate(text.slice(starts.at(-1)))
   return first && last && first < last
-    ? text.slice(0, starts[0]) + text.slice(starts[starts.length - n])
-    : text.slice(0, starts[n])
+    ? text.slice(0, starts[0]) + text.slice(starts[starts.length - count])
+    : text.slice(0, starts[count])
 }
 
 // just the newest post, for the live roll on a view: one request's cpu has
