@@ -26,7 +26,8 @@
     "usage": "node scripts/report.js usage",
     "tags": "node scripts/report.js tags",
     "queue": "node scripts/report.js queue",
-    "mentions": "node scripts/report.js mentions"
+    "mentions": "node scripts/report.js mentions",
+    "probe": "node scripts/probe.js"
   },
   "devDependencies": {
     "puppeteer": "^25.8.0"

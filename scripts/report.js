@@ -7,8 +7,8 @@ import { FEED_EVERY, queueState, toBlogs } from '../worker/queue.js'
 import { typedDomain } from '../worker/read.js'
 
 export const QUERIES = {
-  rolls: "SELECT domain, registered, json_array_length(roll) AS entries, datetime(added/1000, 'unixepoch') AS first_seen FROM blogs WHERE roll_link IS NOT NULL ORDER BY added DESC",
-  checks: "SELECT substr(key, 7) AS domain, datetime(json_extract(value, '$.at') / 1000, 'unixepoch') AS last_checked FROM state WHERE key LIKE 'check:%' ORDER BY last_checked DESC",
+  rolls: "SELECT domain, json_array_length(roll) AS entries, datetime(added/1000, 'unixepoch') AS first_seen FROM blogs WHERE roll_link IS NOT NULL ORDER BY added DESC",
+  checks: "SELECT substr(key, 7) AS domain, datetime(json_extract(value, '$.at') / 1000, 'unixepoch') AS last_checked FROM state WHERE key LIKE 'check:%' AND json_extract(value, '$.at') > (unixepoch() - 7 * 86400) * 1000 ORDER BY last_checked DESC",
   usage: "SELECT substr(key, 7) AS day, value FROM state WHERE key LIKE 'usage:%' ORDER BY key DESC LIMIT 30",
   queue: 'SELECT domain, registered, roll_link, roll, roll_due, feed_due FROM blogs',
   // weeks start monday. linking: blogs that linked; mentioned: blogs they linked
@@ -23,7 +23,7 @@ export const formatRolls = rows => {
   if (!rows.length) return 'none yet'
   const pad = width(rows, 'domain')
   return rows.map(row =>
-    `${row.domain.padEnd(pad)}  ${(row.registered ? 'registered' : '').padEnd(10)} ${String(row.entries).padStart(3)} entries  since ${row.first_seen.slice(0, 10)}`
+    `${row.domain.padEnd(pad)}  ${String(row.entries).padStart(2)} entries  since ${row.first_seen.slice(0, 10)}`
   ).join('\n')
 }
 

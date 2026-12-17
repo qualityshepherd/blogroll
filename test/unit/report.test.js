@@ -1,5 +1,5 @@
 import { unit as test } from '../testpup.js'
-import { formatUsage, tagsQuery, QUERIES } from '../../scripts/report.js'
+import { formatUsage, formatRolls, tagsQuery, QUERIES } from '../../scripts/report.js'
 import { makeDb } from '../helpers/db.js'
 
 test('formatUsage: each day against what free could do', t => {
@@ -41,4 +41,27 @@ test('mentions query: per week, newest first, then all time', async t => {
     { week: '2026-11-30', mentions: 2, linking: 2, mentioned: 1 },
     { week: 'total', mentions: 3, linking: 2, mentioned: 2 }
   ])
+})
+
+// every roll listed has the tag, so a line is just who, how many, and since when
+test('formatRolls: domain, entries, first seen', t => {
+  t.is(formatRolls([
+    { domain: 'melaniekat.com', entries: 35, first_seen: '2026-12-17 09:12:00' },
+    { domain: 'danq.me', entries: 42, first_seen: '2026-12-10 18:00:00' }
+  ]), [
+    'melaniekat.com  35 entries  since 2026-12-17',
+    'danq.me         42 entries  since 2026-12-10'
+  ].join('\n'))
+})
+
+// checks pile up a row per domain forever; the report shows the last week
+test('checks query: only checks from the last seven days', async t => {
+  const db = makeDb()
+  const DAY = 86400000
+  const check = (domain, daysAgo) => db.sqlite.prepare('INSERT INTO state (key, value) VALUES (?, ?)')
+    .run(`check:${domain}`, JSON.stringify({ at: Date.now() - daysAgo * DAY }))
+  check('fresh.example', 1)
+  check('stale.example', 8)
+  const rows = (await db.prepare(QUERIES.checks).all()).results
+  t.deepEqual(rows.map(row => row.domain), ['fresh.example'])
 })
