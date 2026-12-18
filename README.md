@@ -18,7 +18,7 @@ The idea is written up on brine.dev: [What If Blogrolls Were Infrastructure?](ht
 
 ## How it works
 
-1. **Publish your blogroll:** a web page with your links in a list (`<li>`), an OPML file, a markdown list, or plain text with one `https://` url per line. On a page, each list link to another site is a blog; menus, headers and footers are skipped. Page laid out some other way? A text file always works. Only the first 42 count, in order. It shouldn't be a badge in your sidebar. Keep it tight.
+1. **Publish your blogroll:** a web page with your links in a list (`<li>`) or one per line, an OPML file, a markdown list, or plain text with one `https://` url per line. On a page, each list link to another site is a blog, and so is each line that's only a link; menus, headers and footers are skipped. On Bear, a page with one link per line works as is. Page laid out some other way? A text file always works. Only the first 42 count, in order. It shouldn't be a badge in your sidebar. Keep it tight.
 
    In markdown, each list item is a blog and its link text is the name the live roll shows. Headings and notes are yours to organize with; only list items count:
 

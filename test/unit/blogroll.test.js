@@ -30,6 +30,21 @@ test('parseBlogroll: 58 blogs, the first 42 count', t => {
   t.is(roll[41].domain, 'rex.example')
 })
 
+// feed readers' "following" exports often list your own feed first. you're
+// never your own friend, so you don't cost a slot: the 43rd blog moves up
+test('parseBlogroll: the blog itself is skipped before the 42 are counted', t => {
+  const outlines = [outline(0, 'me.example'), ...Array.from({ length: 42 }, (_, i) => outline(i + 1))].join('')
+  const roll = parseBlogroll(opml(outlines), 'https://me.example/following.opml', new Set(['me.example']))
+  t.is(roll.length, 42)
+  t.is(roll.some(blog => blog.domain === 'me.example'), false)
+  t.is(roll[41].domain, 'blog42.com')
+})
+
+test('parseBlogroll: a text roll skips the blog itself too', t => {
+  const roll = parseBlogroll('https://me.example/\nhttps://bob.example/', 'https://me.example/blogroll.txt', new Set(['me.example']))
+  t.deepEqual(roll.map(blog => blog.domain), ['bob.example'])
+})
+
 test('parseBlogroll: an ordinary small roll', t => {
   t.is(parseBlogroll(fixture('small.opml')).length, 8)
 })
@@ -103,6 +118,38 @@ test('parseBlogroll: a blogroll page reads its list of links to other sites', t 
   t.deepEqual(roll.map(blog => blog.domain), ['alder.example', 'birch.example', 'cedar.example', 'dogwood.example'])
   t.deepEqual(roll.map(blog => blog.title), ['Alder & Ash', 'Birch', 'Cedar Notes', 'Dogwood'])
   t.is(roll[1].url, 'https://birch.example/blog/index.html')
+})
+
+// markdown with one link per line, rendered by a host like Bear: a page of
+// paragraphs that are only a link. prose with a link in it isn't an entry
+test('parseBlogroll: a page with a link per paragraph reads those links', t => {
+  const roll = parseBlogroll(fixture('paragraphs.roll.html'), 'https://notes.example/listsblogroll/')
+  t.deepEqual(roll.map(blog => blog.domain), ['tala.example', 'minimal.example', 'hyeonje.example'])
+  t.deepEqual(roll.map(blog => blog.title), ['tala’s blog', 'minimal', 'hyeonje!'])
+})
+
+// Bear again: a link per line with no blank lines is one paragraph, <br> between
+test('parseBlogroll: a paragraph of links split by line breaks reads each link', t => {
+  const page = '<!doctype html><html><body><main>' +
+    "<p><a href='https://alvinashcraft.example'>https://alvinashcraft.example</a><br />\n" +
+    "<a href='https://www.zylstra.example'>https://www.zylstra.example</a></p>" +
+    "<p>Read <a href='https://prose.example/'>this</a><br>too</p></main></body></html>"
+  t.deepEqual(parseBlogroll(page, 'https://me.example/').map(blog => blog.domain), ['alvinashcraft.example', 'zylstra.example'])
+})
+
+// Bear writes some bare urls as <a href=''>url</a>. the text is the link
+test('parseBlogroll: a link with an empty href and a url for text reads the text', t => {
+  const page = '<!doctype html><html><body><main>' +
+    "<p><a href=''>https://manuelmoreale.example/feed/rss</a></p>" +
+    "<p><a href=''>not a url</a></p></main></body></html>"
+  const roll = parseBlogroll(page, 'https://me.example/')
+  t.deepEqual(roll.map(blog => blog.url), ['https://manuelmoreale.example/feed/rss'])
+})
+
+test('parseBlogroll: a page with a list ignores its link paragraphs', t => {
+  const page = '<!doctype html><html><body><p><a href="https://para.example/">para</a></p>' +
+    '<ul><li><a href="https://item.example/">item</a></li></ul></body></html>'
+  t.deepEqual(parseBlogroll(page, 'https://me.example/').map(blog => blog.domain), ['item.example'])
 })
 
 // findBlogrollLink: the <link rel="blogroll"> on a homepage, as a url
@@ -212,6 +259,14 @@ test('loadRoll: a blog on blogroll, its roll in order', async t => {
     t.is(loaded.link, `${web.home('alice')}blogroll.opml`)
     t.deepEqual(loaded.roll.map(blog => blog.domain), [web.domain('carol'), web.domain('bob')])
     t.is(loaded.error, null)
+  } finally { await web.close() }
+})
+
+// end to end: alice's opml lists alice. the check page and the cron never see her
+test('loadRoll: a roll that lists its own blog leaves it out', async t => {
+  const web = await makeWeb({ alice: { roll: ['alice', 'bob'] }, bob: {} })
+  try {
+    t.deepEqual((await loadRoll(web.home('alice'))).roll.map(blog => blog.domain), [web.domain('bob')])
   } finally { await web.close() }
 })
 

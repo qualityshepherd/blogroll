@@ -62,19 +62,36 @@ const isPage = raw => /<!doctype html|<html[\s>]/i.test(raw)
 const CHROME_RE = /<(nav|header|footer)\b[\s\S]*?<\/\1>/gi
 const ITEM_RE = /<li\b[^>]*>([\s\S]*?)(?=<li\b|<\/[ou]l>|$)/gi
 const A_RE = /<a\b(?:[^>"']|"[^"]*"|'[^']*')*>([\s\S]*?)<\/a>/i
+// Bear writes some bare urls as <a href=''>url</a>: then the text is the link
 const fromItem = (item, base, self) => {
   const anchor = A_RE.exec(item)
-  const url = anchor && webHref(attrs(anchor[0]).href, base)
+  if (!anchor) return null
+  const text = decodeEntities(anchor[1].replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim()
+  const url = webHref(attrs(anchor[0]).href || webUrl(text), base)
   if (!url || self.has(bareHost(url))) return null
-  return entry(url, decodeEntities(anchor[1].replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim())
+  return entry(url, text)
 }
-const pageEntries = (raw, base, self) => [...raw.replace(/<!--[\s\S]*?-->/g, '').replace(CHROME_RE, '').matchAll(ITEM_RE)]
-  .map(([, item]) => fromItem(item, base, self))
+// no list? markdown with a link per line renders as paragraphs of nothing but
+// links, one per paragraph or split by <br>: the same rule a text roll has.
+// prose with a link in it isn't one
+const PARAGRAPH_RE = /<p\b[^>]*>([\s\S]*?)<\/p>/gi
+const ANCHORS_RE = new RegExp(A_RE.source, 'gi')
+const onlyLinks = paragraph => A_RE.test(paragraph) && !paragraph.replace(ANCHORS_RE, '').replace(/<br\s*\/?>/gi, '').trim()
+const pageEntries = (raw, base, self) => {
+  const body = raw.replace(/<!--[\s\S]*?-->/g, '').replace(CHROME_RE, '')
+  const items = [...body.matchAll(ITEM_RE)].map(([, item]) => fromItem(item, base, self))
+  if (items.some(Boolean)) return items
+  return [...body.matchAll(PARAGRAPH_RE)]
+    .filter(([, paragraph]) => onlyLinks(paragraph))
+    .flatMap(([, paragraph]) => [...paragraph.matchAll(ANCHORS_RE)].map(([anchor]) => fromItem(anchor, base, self)))
+}
 // a markdown roll: prose and headings are fine there, only list items count
 const isMarkdown = raw => raw.split('\n').some(line => LIST_ITEM.test(line) || MD_LINK.test(line))
 
 // every blog listed, in document order, one per domain. base resolves a
-// page's relative links; self is the blog's own hosts, never its own roll
+// page's relative links; self is the blog's own hosts, never its own roll,
+// whatever the format (reader exports often list your own feed first). a
+// page's own host is self too: its links home are the site, not friends
 const allEntries = (text = '', base, self = new Set()) => {
   const raw = String(text ?? '')
   const entries = isOpml(raw)
@@ -82,7 +99,7 @@ const allEntries = (text = '', base, self = new Set()) => {
     : isPage(raw)
       ? pageEntries(raw, base, new Set([...self, base && bareHost(base)].filter(Boolean)))
       : raw.split('\n').map(fromLine)
-  const seen = new Set()
+  const seen = new Set(self)
   return entries.filter(blog => blog && !seen.has(blog.domain) && seen.add(blog.domain))
 }
 
