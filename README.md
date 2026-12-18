@@ -119,6 +119,35 @@ Want a /blogroll page that isn't a badge? Add `data-roll`, and it lists your rol
 
 Each blog gets its avatar or logo, the image its own feed carries, or else its first letter in a circle of its own color. An avatar that won't load turns into the letter. Avatars load straight from the blog's own server, the same as in any feed reader, with no referrer, so they don't learn which page they're on. The hooks are `.blogroll-roll`, `.blogroll-roll-blog`, `.blogroll-roll-post`, and `.blogroll-roll-image` or `.blogroll-roll-mark` for the picture, 48px until your css says otherwise.
 
+A place to start, if your theme has nothing for it yet: the picture on the left, the name and how long ago on one line, the newest post under them. It takes its colors and sizes from your theme, so it fits any of them, Bear's included:
+
+```css
+.blogroll-roll { list-style: none; padding: 0; }
+.blogroll-roll li {
+  display: grid;
+  grid-template-columns: 2.25em minmax(0, 1fr) auto;
+  column-gap: 0.75em;
+  align-items: center;
+  margin-bottom: 0.75em;
+}
+.blogroll-roll-image, .blogroll-roll-mark {
+  grid-row: span 2;
+  width: 2.25em;
+  height: 2.25em;
+  border-radius: 50%;
+}
+.blogroll-roll-blog { grid-column: 2; }
+.blogroll-roll time { grid-column: 3; grid-row: 1; font-size: 0.8em; opacity: 0.7; white-space: nowrap; }
+.blogroll-roll-post {
+  grid-column: 2 / 4;
+  font-size: 0.85em;
+  opacity: 0.8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+```
+
 Writing the page in markdown? Load the script once in your theme, then put `<div data-blogroll-roll></div>` wherever the list goes. It fills itself, even when a single page app draws it later. Showing someone else's roll? Put their domain in it: `<div data-blogroll-roll="example.com"></div>`.
 
 Rather have no JavaScript at all? Your mentions feed is plain RSS, and your roll is plain JSON: a static site can pull `/mentions/yourdomain.xml` or `/roll/yourdomain.json` at build time and render the page itself.
