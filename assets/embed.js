@@ -21,7 +21,8 @@
 // A /blogroll page? Add data-roll to list who you read, freshest post first,
 // each with its newest post and when it went up. Or put
 // <div data-blogroll-roll></div> anywhere, markdown included: it fills
-// itself, even when a single page app draws it later.
+// itself, even when a single page app draws it later. It brings a little
+// style your css always beats; data-bare and it brings none.
 //
 // WHAT IT WILL AND WON'T DO
 // - talks to one server: the one it was loaded from, or data-api. the only
@@ -156,6 +157,23 @@
     return mark
   }
 
+  // a roll looks like a roll on a theme that never heard of it: no bullets,
+  // the picture beside the words, one line a blog, a long post title cut
+  // short. :where() weighs nothing, so any rule your css writes wins.
+  // data-bare on the tag and it's all yours
+  const ROLL_STYLE = ':where(.blogroll-roll){list-style:none;padding:0}' +
+    ':where(.blogroll-roll li){display:flex;align-items:center;gap:.75em;margin-bottom:.75em}' +
+    ':where(.blogroll-roll-image,.blogroll-roll-mark){flex:none;width:2em;height:2em;border-radius:50%}' +
+    ':where(.blogroll-roll-blog,.blogroll-roll time){flex:none;white-space:nowrap}' +
+    ':where(.blogroll-roll-post){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
+  const styleRoll = () => {
+    if (script.hasAttribute('data-bare') || document.querySelector('style[data-blogroll]')) return
+    const style = document.createElement('style')
+    style.setAttribute('data-blogroll', '')
+    style.textContent = ROLL_STYLE
+    document.head.prepend(style)
+  }
+
   // textContent only, http(s) links only
   const buildRoll = roll => {
     const list = document.createElement('ul')
@@ -211,7 +229,9 @@
       })
       .then(roll => {
         const list = Array.isArray(roll) && buildRoll(roll)
-        if (list) place(list)
+        if (!list) return
+        styleRoll()
+        place(list)
       })
       .catch(() => hint(`${at} didn't answer with a roll. Check data-api points at a Blogroll server.`))
   }

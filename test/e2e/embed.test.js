@@ -167,6 +167,59 @@ test('e2e: embed: data-roll lists the roll, freshest post first, with links to b
   } finally { await site.close() }
 })
 
+// a roll on a theme that never heard of it: no bullets, picture beside the words
+const rollPage = (extraHead = '', attrs = '') => port => `<!doctype html><html><head>${extraHead}</head><body><main>` +
+  `<script src="http://blogroll.localhost:${port}/embed.js" data-roll ${attrs} defer></script></main></body></html>`
+const rollLooks = t => t.eval(() => ({
+  bullets: getComputedStyle(document.querySelector('.blogroll-roll')).listStyleType,
+  row: getComputedStyle(document.querySelector('.blogroll-roll li')).display
+}))
+
+test('e2e: embed: a roll is styled on a page with no css for it', async t => {
+  const site = await serve({ '/blogroll': rollPage() })
+  try {
+    await t.goto(site.at('alice', '/blogroll'))
+    await t.waitFor('.blogroll-roll li')
+    t.deepEqual(await rollLooks(t), { bullets: 'none', row: 'flex' })
+    t.is(await t.count('style[data-blogroll]'), 1)
+  } finally { await site.close() }
+})
+
+test('e2e: embed: a long post title keeps its row one line high', async t => {
+  const site = await serve({ '/blogroll': rollPage('<style>main { width: 320px }</style>') })
+  try {
+    const port = new URL(site.at('alice', '/')).port
+    const latest = (name, title) => site.db.sqlite.prepare('INSERT INTO blogs (domain, home, added, post_title, post_url, post_date) VALUES (?, ?, 0, ?, ?, ?) ON CONFLICT(domain) DO UPDATE SET post_title = excluded.post_title, post_url = excluded.post_url, post_date = excluded.post_date')
+      .run(`${name}.localhost:${port}`, site.at(name, '/'), title, site.at(name, `/posts/${name}`), '2026-12-01T00:00:00.000Z')
+    site.db.sqlite.prepare('UPDATE blogs SET roll = ? WHERE domain = ?').run(JSON.stringify(['bob', 'carol'].map(name => ({ domain: `${name}.localhost:${port}`, url: site.at(name, '/feed.xml'), home: site.at(name, '/') }))), `alice.localhost:${port}`)
+    latest('bob', 'I Rode RedCoach in Texas. Here Is My Honest Review of the Whole Long Trip')
+    latest('carol', 'Short')
+    await t.goto(site.at('alice', '/blogroll'))
+    await t.waitFor('.blogroll-roll li + li')
+    const heights = await t.eval(() => [...document.querySelectorAll('.blogroll-roll li')].map(li => li.offsetHeight))
+    t.is(heights[0], heights[1])
+  } finally { await site.close() }
+})
+
+test('e2e: embed: data-bare leaves the roll to your css', async t => {
+  const site = await serve({ '/blogroll': rollPage('', 'data-bare') })
+  try {
+    await t.goto(site.at('alice', '/blogroll'))
+    await t.waitFor('.blogroll-roll li')
+    t.deepEqual(await rollLooks(t), { bullets: 'disc', row: 'list-item' })
+    t.is(await t.count('style[data-blogroll]'), 0)
+  } finally { await site.close() }
+})
+
+test('e2e: embed: any rule your theme writes beats the built-in style', async t => {
+  const site = await serve({ '/blogroll': rollPage('<style>.blogroll-roll li { display: block }</style>') })
+  try {
+    await t.goto(site.at('alice', '/blogroll'))
+    await t.waitFor('.blogroll-roll li')
+    t.deepEqual(await rollLooks(t), { bullets: 'none', row: 'block' })
+  } finally { await site.close() }
+})
+
 test('e2e: embed: a single page app fills a placeholder with blogrollRoll(el)', async t => {
   const site = await serve({
     '/blogroll': port => '<!doctype html><html><body><main id="page"></main>' +

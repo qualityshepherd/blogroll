@@ -117,22 +117,16 @@ Want a /blogroll page that isn't a badge? Add `data-roll`, and it lists your rol
 <script src="https://blogroll.brine.dev/embed.js" data-roll defer></script>
 ```
 
-Each blog gets its avatar or logo, the image its own feed carries, or else its first letter in a circle of its own color. An avatar that won't load turns into the letter. Avatars load straight from the blog's own server, the same as in any feed reader, with no referrer, so they don't learn which page they're on. The hooks are `.blogroll-roll`, `.blogroll-roll-blog`, `.blogroll-roll-post`, and `.blogroll-roll-image` or `.blogroll-roll-mark` for the picture, 48px until your css says otherwise.
+Each blog gets its avatar or logo, the image its own feed carries, or else its first letter in a circle of its own color. An avatar that won't load turns into the letter. Avatars load straight from the blog's own server, the same as in any feed reader, with no referrer, so they don't learn which page they're on. The hooks are `.blogroll-roll`, `.blogroll-roll-blog`, `.blogroll-roll-post`, and `.blogroll-roll-image` or `.blogroll-roll-mark` for the picture.
 
-Your theme has nothing for it yet? Add this to your css. The first three rules are all it needs: no bullets, the picture beside the words, a smaller circle. It takes its colors and fonts from your theme, Bear's included. Uncomment the rest for the name and time on one line with the newest post under them:
+It comes with just enough style to look like a roll on any theme: no bullets, the picture beside the words, a 2em circle. Any rule your css writes for those hooks wins, and `data-bare` on the script tag turns the built-in style off. Want the name and time on one line with the newest post under them? Add this to your css:
 
 ```css
-.blogroll-roll { list-style: none; padding: 0; }
-.blogroll-roll li { display: flex; align-items: center; gap: 0.75em; margin-bottom: 0.75em; }
-.blogroll-roll-image, .blogroll-roll-mark { flex: none; width: 2em; height: 2em; border-radius: 50%; }
-
-/* name and time on one line, the newest post under them
-.blogroll-roll li { display: grid; grid-template-columns: 2em minmax(0, 1fr) auto; row-gap: 0; }
+.blogroll-roll li { display: grid; grid-template-columns: 2em minmax(0, 1fr) auto; column-gap: 0.75em; }
 .blogroll-roll-image, .blogroll-roll-mark { grid-row: span 2; }
 .blogroll-roll-blog { grid-column: 2; }
 .blogroll-roll time { grid-column: 3; grid-row: 1; font-size: 0.8em; opacity: 0.7; white-space: nowrap; }
 .blogroll-roll-post { grid-column: 2 / 4; font-size: 0.85em; opacity: 0.8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-*/
 ```
 
 Writing the page in markdown? Load the script once in your theme, then put `<div data-blogroll-roll></div>` wherever the list goes. It fills itself, even when a single page app draws it later. Showing someone else's roll? Put their domain in it: `<div data-blogroll-roll="example.com"></div>`.
