@@ -340,6 +340,17 @@ test('check: each blog comes with its newest post the cron has', async t => {
 
 // the live roll's picture: the feed's own image, or a color for its letter,
 // the same color the live roll gives it
+// a blog with its own tag widens your circle: its roll is your hop 1
+test('check: each blog says whether it has a roll of its own', async t => {
+  const web = await makeWeb({ alice: { roll: ['bob', 'carol'] }, bob: { roll: ['dave'] }, carol: { posts: [{ text: full }] }, dave: {} })
+  const db = makeDb()
+  try {
+    await check(db, web, 'bob')
+    const report = await check(db, web, 'alice')
+    t.deepEqual(report.roll.map(blog => blog.hasRoll), [true, false])
+  } finally { await web.close() }
+})
+
 test('check: each blog comes with its picture and its color', async t => {
   const web = await makeWeb({ alice: { roll: ['bob', 'carol'] }, bob: { posts: [{ text: full }] }, carol: { posts: [{ text: full }] } })
   const db = makeDb()

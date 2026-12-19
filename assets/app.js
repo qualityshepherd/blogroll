@@ -136,8 +136,15 @@
   }
 
   // picture | blog ... when, dot, with the newest post under the blog
+  // a blog with its own tag gets a ring, and the ring is a door: its roll
+  // is your hop 1, so its picks can mention you too
+  const RING = 'has its own roll: their picks can mention you too'
+  const door = blog => blog.hasRoll
+    ? el('a', { class: 'roll-door', href: `/?domain=${encodeURIComponent(blog.domain)}`, title: `${RING}. See it` }, picture(blog))
+    : picture(blog)
+
   const rollItem = blog => el('li', {},
-    picture(blog),
+    door(blog),
     ' ',
     el('a', { class: 'roll-blog', href: blog.home, target: '_blank', rel: 'noopener' }, blog.domain),
     ...lastPost(blog.post),
@@ -156,7 +163,8 @@
   const DOTS = [['ok', 'reads fine'], ['moved', 'moved'], ['error', 'broken'], ['empty', 'empty'], ['dormant', 'quiet a year'], ['unchecked', 'not checked yet']]
   const legend = roll => el('p', { class: 'roll-legend' },
     ...DOTS.filter(([status]) => roll.some(blog => blog.status === status))
-      .map(([status, words]) => el('span', {}, el('span', { class: `status-dot status-${status}` }), words)))
+      .map(([status, words]) => el('span', {}, el('span', { class: `status-dot status-${status}` }), words)),
+    ...(roll.some(blog => blog.hasRoll) ? [el('span', {}, el('span', { class: 'roll-door-key' }), RING)] : []))
 
   // the list above, on their own blog
   const liveRoll = () => el('section', { class: 'live-roll' },

@@ -159,6 +159,23 @@ test('e2e: submit: the self-host tag points back at this site', async t => {
   } finally { await site.close() }
 })
 
+// a ringed picture is a door: their roll is your hop 1, one click away
+test('e2e: submit: a blog with its own roll is ringed and opens its roll', async t => {
+  const site = await setup({ alice: { roll: ['bob', 'carol'] }, bob: { roll: ['dave'] }, carol: { posts: [{ text: full }] }, dave: { posts: [{ text: full }] } })
+  try {
+    await t.goto(`${site.home}?domain=${site.web.domain('bob')}`)
+    await t.waitFor('#result .roll')
+    await t.goto(`${site.home}?domain=${site.web.domain('alice')}`)
+    await t.waitFor('#result .roll')
+    const doors = await t.page.$$eval('#result .roll li', items => items.map(item => item.querySelector('a.roll-door')?.getAttribute('href') || null))
+    t.deepEqual(doors, [`/?domain=${encodeURIComponent(site.web.domain('bob'))}`, null])
+    t.ok(await t.exists('#result .roll-legend .roll-door-key'))
+    await t.page.click('#result a.roll-door')
+    await t.page.waitForFunction(dave => [...document.querySelectorAll('#result .roll-blog')].some(link => link.textContent === dave), {}, site.web.domain('dave'))
+    t.is(await t.page.$eval('#domain', input => input.value), site.web.domain('bob'))
+  } finally { await site.close() }
+})
+
 test('e2e: submit: each blog on the roll shows what it last wrote', async t => {
   const site = await setup({ alice: { roll: ['good', 'quiet'] }, good: { posts: [{ text: full }] }, quiet: { posts: [] } })
   try {
