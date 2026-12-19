@@ -159,7 +159,7 @@
   }
 
   // what the dots on this roll mean, only the ones it has: phones can't hover
-  const DOTS = [['ok', 'reads fine'], ['moved', 'moved'], ['error', 'broken'], ['empty', 'empty'], ['dormant', 'quiet a year'], ['unchecked', 'not checked yet']]
+  const DOTS = [['ok', 'reads fine'], ['moved', 'moved'], ['error', 'error'], ['empty', 'empty'], ['dormant', 'quiet a year'], ['unchecked', 'not checked yet']]
   const legend = roll => el('p', { class: 'roll-legend' },
     ...DOTS.filter(([status]) => roll.some(blog => blog.status === status))
       .map(([status, words]) => el('span', {}, el('span', { class: `status-dot status-${status}` }), words)),
