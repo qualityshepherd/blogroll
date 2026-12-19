@@ -10,11 +10,11 @@ import { getState, setState, bump, blogsIn, today } from './db.js'
 
 export const CHECK_EVERY = 5 * 60000
 // bump when a report's shape changes, so a deploy never serves an old one
-const REPORT_VERSION = 8
+const REPORT_VERSION = 9
 
 const checkStatus = (feed, now) => feed.error === 'over budget' ? { status: 'unchecked', error: null, code: null, lastPost: null } : feedStatus(feed, now)
 
-const cronReadings = async (db, domains) => new Map((await blogsIn(db, 'domain, feed_status, feed_error, feed_code, feed_last_post, feed_checked, feed_from', domains)).map(row => [row.domain, row]))
+const cronReadings = async (db, domains) => new Map((await blogsIn(db, 'domain, feed_status, feed_error, feed_code, feed_last_post, feed_checked, feed_from, post_title, post_url, post_date', domains)).map(row => [row.domain, row]))
 
 // the cron's last reading of this feed, from the address the roll lists now.
 // however old: a cron running behind mustn't empty the check page's dots, and
@@ -45,7 +45,9 @@ export const checkDomain = async (db, home, { now = Date.now(), budget = 45, che
       const seen = fresh(row, blog.url)
         ? { status: row.feed_status, error: row.feed_error, code: row.feed_code || null, lastPost: row.feed_last_post || null }
         : checkStatus(await probeFeed(blog.url, opts), now)
-      return { domain: blog.domain, home: blog.home, url: blog.url, title: blog.title, ...seen }
+      // what they last wrote, as the cron has it: a preview of the live roll
+      const post = row?.post_url && row.post_title ? { title: row.post_title, url: row.post_url, date: row.post_date } : null
+      return { domain: blog.domain, home: blog.home, url: blog.url, title: blog.title, ...seen, post }
     })
     await register(db, loaded.home, now)
     // keep the roll we just read, so the circle opml works right away; the cron

@@ -323,3 +323,17 @@ test('check: the daily cap holds when checks land at the same moment', async t =
     t.is(results.filter(result => result.error !== 'too many checks today, try tomorrow').length, 2)
   } finally { await web.close() }
 })
+
+// the check is a preview too: who you read and what they last wrote, from
+// what the cron already has. nothing read yet has no post
+test('check: each blog comes with its newest post the cron has', async t => {
+  const web = await makeWeb({ alice: { roll: ['bob', 'carol'] }, bob: { posts: [{ text: full }] }, carol: { posts: [{ text: full }] } })
+  const db = makeDb()
+  try {
+    seed(db, web, 'bob', 'ok', null, NOW - HOUR)
+    const post = { title: 'Fences', url: `${web.home('bob')}posts/fences`, date: '2026-12-09T08:00:00.000Z' }
+    db.sqlite.prepare('UPDATE blogs SET post_title = ?, post_url = ?, post_date = ? WHERE domain = ?').run(post.title, post.url, post.date, web.domain('bob'))
+    const report = await check(db, web, 'alice')
+    t.deepEqual(report.roll.map(blog => blog.post), [post, null])
+  } finally { await web.close() }
+})

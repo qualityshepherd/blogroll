@@ -92,10 +92,25 @@
     if (blog.status === 'error' && blog.error) return blog.error
     return blog.code ? String(blog.code) : blog.status === 'unchecked' ? 'not checked' : 'no answer'
   }
+  // "2 days ago", the same words the live roll uses
+  const UNITS = [['year', 31557600], ['month', 2629800], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]]
+  const ago = iso => {
+    const seconds = (Date.parse(iso) - Date.now()) / 1000
+    const [unit, size] = UNITS.find(([, unitSeconds]) => Math.abs(seconds) >= unitSeconds) || UNITS[UNITS.length - 1]
+    return new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(Math.round(seconds / size), unit)
+  }
+  const web = href => { try { return /^https?:$/.test(new URL(href).protocol) } catch { return false } }
+
+  // what they last wrote, as far as the cron has read: the live roll, previewed
+  const lastPost = post => post && web(post.url)
+    ? [' ', el('a', { class: 'roll-post', href: post.url, target: '_blank', rel: 'noopener' }, post.title),
+        ...(post.date && !isNaN(Date.parse(post.date)) ? [' ', el('time', { datetime: post.date }, ago(post.date))] : [])]
+    : []
   const rollItem = blog => el('li', {},
     el('span', { class: `status-dot status-${blog.status}`, title: hover(blog) }),
     ' ',
-    el('a', { href: blog.home, target: '_blank', rel: 'noopener' }, blog.domain))
+    el('a', { href: blog.home, target: '_blank', rel: 'noopener' }, blog.domain),
+    ...lastPost(blog.post))
 
   // an arrow into a tray, outline like the copy icon
   const DOWNLOAD_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>'

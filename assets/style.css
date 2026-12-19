@@ -134,7 +134,12 @@ code { font-family: var(--font-mono); font-size: 0.85rem; color: var(--color-acc
 #result { margin-top: var(--space-5); }
 
 .roll { list-style: none; padding: 0; }
-.roll li { padding: var(--space-1) 0; }
+.roll li { padding: var(--space-1) 0; display: flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+.roll li > :not(.roll-post) { flex: none; }
+.roll .status-dot { margin-right: 0; }
+/* a long title is cut short, so each blog stays one line */
+.roll-post { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--color-text-muted); }
+.roll time { font-size: 0.8em; opacity: 0.7; }
 
 .status-dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; vertical-align: -1px; margin-right: var(--space-1); }
 .status-ok { background: #4a9a4a; }

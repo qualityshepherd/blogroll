@@ -150,3 +150,23 @@ test('e2e: submit: the self-host tag points back at this site', async t => {
     t.ok(await t.exists('#result .use a[href="/embed.js"][download]'))
   } finally { await site.close() }
 })
+
+test('e2e: submit: each blog on the roll shows what it last wrote', async t => {
+  const site = await setup({ alice: { roll: ['good', 'quiet'] }, good: { posts: [{ text: full }] }, quiet: { posts: [] } })
+  try {
+    const post = `${site.web.home('good')}posts/fences`
+    site.db.sqlite.prepare('INSERT INTO blogs (domain, home, post_title, post_url, post_date, added) VALUES (?, ?, ?, ?, ?, 0)')
+      .run(site.web.domain('good'), site.web.home('good'), 'Fences', post, new Date(Date.now() - 2 * 86400000).toISOString())
+    await t.goto(site.home)
+    await submit(t, site.web.domain('alice'))
+    await t.waitFor('#result .roll')
+    const lines = await t.page.$$eval('#result .roll li', items => items.map(item => ({
+      text: item.textContent,
+      post: item.querySelector('.roll-post')?.href || null
+    })))
+    t.is(lines[0].post, post)
+    t.contains(lines[0].text, 'Fences')
+    t.contains(lines[0].text, '2 days ago')
+    t.is(lines[1].post, null)
+  } finally { await site.close() }
+})
