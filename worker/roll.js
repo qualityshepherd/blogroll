@@ -59,7 +59,7 @@ const colorOf = domain => {
 
 // each blog's own color, unless one earlier on the roll took it: then the
 // next free one, round and round once all twelve are used
-const colorPicker = () => {
+export const colorPicker = () => {
   const used = new Map()
   let given = 0
   return domain => {

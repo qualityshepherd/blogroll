@@ -60,13 +60,13 @@ test('e2e: submit: tag found, every blog on the roll with a status dot', async t
     await t.waitFor('#result .roll li')
     const items = await t.eval(() => [...document.querySelectorAll('#result .roll li')].map(li => ({
       dot: [...li.querySelector('.status-dot').classList].find(className => className.startsWith('status-') && className !== 'status-dot'),
-      text: li.textContent
+      text: li.querySelector('.roll-blog').textContent
     })))
     t.deepEqual(items.map(i => i.dot), ['status-ok', 'status-error', 'status-ok'])
     // just the domain, linked to the blog; the dot's hover is the http code,
     // or for a broken feed, what broke
     t.deepEqual(items.map(i => i.text.trim()), [site.web.domain('good'), site.web.domain('broken'), site.web.domain('excerpts')])
-    t.deepEqual(await t.eval(() => [...document.querySelectorAll('#result .roll li a')].map(link => link.getAttribute('href'))),
+    t.deepEqual(await t.eval(() => [...document.querySelectorAll('#result .roll .roll-blog')].map(link => link.getAttribute('href'))),
       [site.web.home('good'), site.web.home('broken'), site.web.home('excerpts')])
     t.deepEqual(await t.eval(() => [...document.querySelectorAll('#result .roll .status-dot')].map(dot => dot.title)), ['200', 'http 500', '200'])
     t.ok(await t.exists('#result .roll-found .mark-ok'))
@@ -155,18 +155,29 @@ test('e2e: submit: each blog on the roll shows what it last wrote', async t => {
   const site = await setup({ alice: { roll: ['good', 'quiet'] }, good: { posts: [{ text: full }] }, quiet: { posts: [] } })
   try {
     const post = `${site.web.home('good')}posts/fences`
-    site.db.sqlite.prepare('INSERT INTO blogs (domain, home, post_title, post_url, post_date, added) VALUES (?, ?, ?, ?, ?, 0)')
-      .run(site.web.domain('good'), site.web.home('good'), 'Fences', post, new Date(Date.now() - 2 * 86400000).toISOString())
+    // a real image that loads: the app's own icon
+    const image = `${site.home}favicon.svg`
+    site.db.sqlite.prepare('INSERT INTO blogs (domain, home, post_title, post_url, post_date, feed_image, added) VALUES (?, ?, ?, ?, ?, ?, 0)')
+      .run(site.web.domain('good'), site.web.home('good'), 'Fences', post, new Date(Date.now() - 2 * 86400000).toISOString(), image)
     await t.goto(site.home)
     await submit(t, site.web.domain('alice'))
     await t.waitFor('#result .roll')
     const lines = await t.page.$$eval('#result .roll li', items => items.map(item => ({
       text: item.textContent,
-      post: item.querySelector('.roll-post')?.href || null
+      post: item.querySelector('.roll-post')?.href || null,
+      // the picture first, the dot last
+      first: item.firstElementChild.getAttribute('class'),
+      last: item.lastElementChild.getAttribute('class'),
+      image: item.querySelector('img')?.getAttribute('src') || null
     })))
     t.is(lines[0].post, post)
     t.contains(lines[0].text, 'Fences')
     t.contains(lines[0].text, '2 days ago')
     t.is(lines[1].post, null)
+    // the live roll's picture: its image, or its letter in its color
+    t.is(lines[0].image, image)
+    t.contains(lines[1].first, 'roll-mark')
+    t.contains(lines[0].last, 'status-dot')
+    t.contains(lines[1].last, 'status-dot')
   } finally { await site.close() }
 })

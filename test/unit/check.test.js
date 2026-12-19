@@ -337,3 +337,20 @@ test('check: each blog comes with its newest post the cron has', async t => {
     t.deepEqual(report.roll.map(blog => blog.post), [post, null])
   } finally { await web.close() }
 })
+
+// the live roll's picture: the feed's own image, or a color for its letter,
+// the same color the live roll gives it
+test('check: each blog comes with its picture and its color', async t => {
+  const web = await makeWeb({ alice: { roll: ['bob', 'carol'] }, bob: { posts: [{ text: full }] }, carol: { posts: [{ text: full }] } })
+  const db = makeDb()
+  try {
+    seed(db, web, 'bob', 'ok', null, NOW - HOUR)
+    const image = `${web.home('bob')}avatar.png`
+    db.sqlite.prepare('UPDATE blogs SET feed_image = ? WHERE domain = ?').run(image, web.domain('bob'))
+    const report = await check(db, web, 'alice')
+    t.deepEqual(report.roll.map(blog => blog.image), [image, null])
+    const [bob, carol] = report.roll.map(blog => blog.color)
+    t.ok(/^#[0-9a-f]{6}$/i.test(bob) && /^#[0-9a-f]{6}$/i.test(carol))
+    t.not(bob, carol)
+  } finally { await web.close() }
+})

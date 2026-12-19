@@ -106,11 +106,38 @@
     ? [' ', el('a', { class: 'roll-post', href: post.url, target: '_blank', rel: 'noopener' }, post.title),
         ...(post.date && !isNaN(Date.parse(post.date)) ? [' ', el('time', { datetime: post.date }, ago(post.date))] : [])]
     : []
+  // their avatar from their own server with no referrer, or their first
+  // letter in their color: what the live roll shows (copied from embed.js)
+  const SVG = 'http://www.w3.org/2000/svg'
+  const svg = (tag, attrs) => {
+    const node = document.createElementNS(SVG, tag)
+    for (const name in attrs) node.setAttribute(name, attrs[name])
+    return node
+  }
+  const letterMark = blog => {
+    const color = /^#[0-9a-f]{6}$/i.test(blog.color || '') ? blog.color : '#8a8f98'
+    const mark = svg('svg', { class: 'roll-mark', width: '48', height: '48', viewBox: '0 0 48 48', 'aria-hidden': 'true' })
+    mark.appendChild(svg('circle', { cx: '24', cy: '24', r: '24', fill: color, 'fill-opacity': '0.2' }))
+    const letter = svg('text', { x: '24', y: '24', 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': '22', fill: color })
+    letter.textContent = ((blog.domain || '').match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase()
+    mark.appendChild(letter)
+    return mark
+  }
+  const picture = blog => {
+    if (!blog.image || !web(blog.image)) return letterMark(blog)
+    const img = el('img', { class: 'roll-image', src: blog.image, alt: '', width: '48', height: '48', loading: 'lazy', referrerpolicy: 'no-referrer' })
+    img.addEventListener('error', () => img.replaceWith(letterMark(blog)), { once: true })
+    return img
+  }
+
+  // picture | blog ... when, dot, with the newest post under the blog
   const rollItem = blog => el('li', {},
-    el('span', { class: `status-dot status-${blog.status}`, title: hover(blog) }),
+    picture(blog),
     ' ',
-    el('a', { href: blog.home, target: '_blank', rel: 'noopener' }, blog.domain),
-    ...lastPost(blog.post))
+    el('a', { class: 'roll-blog', href: blog.home, target: '_blank', rel: 'noopener' }, blog.domain),
+    ...lastPost(blog.post),
+    ' ',
+    el('span', { class: `status-dot status-${blog.status}`, title: hover(blog) }))
 
   // an arrow into a tray, outline like the copy icon
   const DOWNLOAD_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>'
