@@ -45,11 +45,15 @@
     return /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]*[a-z0-9])?(:\d{1,5})?$/.test(host) ? host : null
   }
 
+  // first, because a mention lands under a post without a word to anyone
+  const mentionsFeed = domain => el('section', { class: 'mentions-feed' },
+    el('h2', {}, 'Get your mentions'),
+    el('p', {}, 'When a blog in your circle links one of your posts, nothing pings you. Subscribe to this feed and your reader tells you:'),
+    snippet(`${origin}/mentions/${domain}.xml`))
+
   const howToShow = domain => el('section', { class: 'use' },
-    el('h2', {}, 'Your mentions'),
-    el('p', {}, 'Subscribe in your feed reader:'),
-    snippet(`${origin}/mentions/${domain}.xml`),
-    el('p', {}, 'Or show them under each post. The list appears right where the script sits, so put it in your post template after the post itself, just before </article> on most blogs:'),
+    el('h2', {}, 'Show them on your posts'),
+    el('p', {}, 'The list appears right where the script sits, so put it in your post template after the post itself, just before </article> on most blogs:'),
     snippet(`<script src="${origin}/embed.js" defer></script>`),
     el('p', {}, 'Rather host the script yourself? ',
       el('a', { href: '/embed.js', download: 'embed.js' }, 'Download embed.js'),
@@ -80,6 +84,7 @@
       el('p', {}, 'No way to host a file? Put the list inside the tag instead. Paste your blogs here, one per line:'),
       ...listInTag(),
       el('p', {}, 'Then check again.'),
+      mentionsFeed(report.domain),
       howToShow(report.domain)
     )
   }
@@ -165,7 +170,8 @@
       report.error
         ? el('span', { class: 'mark mark-bad', 'aria-label': 'can\'t be read' }, '✗')
         : el('span', { class: 'mark mark-ok', 'aria-label': 'readable' }, '✓'),
-      ` Found a blogroll for ${report.domain} at ${report.link.startsWith('data:') ? 'a data: url in the tag' : report.link}.`),
+      ` Found a blogroll for ${report.domain} at ${report.link.startsWith('data:') ? 'a data: url in the tag' : report.link}`,
+      report.roll.length ? ` with ${report.roll.length} blog${report.roll.length === 1 ? '' : 's'}.` : '.'),
     ...(report.error
       ? [
           el('p', { class: 'error' }, `But it couldn't be read: ${report.error}`),
@@ -175,7 +181,6 @@
       : []),
     ...(report.roll.length
       ? [
-          el('p', { class: 'roll-count' }, `${report.domain} reads ${report.roll.length} blog${report.roll.length === 1 ? '' : 's'}. Here's what each last wrote:`),
           el('ul', { class: 'roll' }, ...report.roll.map(rollItem)),
           legend(report.roll)
         ]
@@ -187,6 +192,7 @@
     ...(report.over
       ? [el('p', { class: 'try' }, el('em', {}, `${report.over} more blog${report.over === 1 ? ' is' : 's are'} listed past the first 42, and only the first 42 count. Order is priority: the top 42 are your circle.`))]
       : []),
+    mentionsFeed(report.domain),
     ...(report.roll.length ? [liveRoll()] : []),
     circleLink(report),
     howToShow(report.domain)

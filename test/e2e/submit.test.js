@@ -72,10 +72,13 @@ test('e2e: submit: tag found, every blog on the roll with a status dot', async t
     t.ok(await t.exists('#result .roll-found .mark-ok'))
     t.falsy(await t.exists('#result .roll-found .mark-bad'))
     // how many it found, what the dots on this roll mean, and the live roll to take home
-    t.contains(await t.getText('#result .roll-count'), '3')
+    t.contains(await t.getText('#result .roll-found p'), 'with 3 blogs')
     t.deepEqual(await t.eval(() => [...document.querySelectorAll('#result .roll-legend .status-dot')].map(dot => dot.className)),
       ['status-dot status-ok', 'status-dot status-error'])
     t.contains(await t.getText('#result .live-roll code'), `<script src="${site.home}embed.js" data-roll defer></script>`)
+    // the mentions feed comes first: mentions land under posts without a word to the blogger
+    t.deepEqual(await t.eval(() => [...document.querySelectorAll('#result section')].map(section => section.className)), ['mentions-feed', 'live-roll', 'use'])
+    t.is(await t.getText('#result .mentions-feed code'), `${site.home}mentions/${site.web.domain('alice')}.xml`)
     t.is(rows(site.db, 'SELECT registered FROM blogs WHERE domain = ?', site.web.domain('alice'))[0].registered, 1)
   } finally { await site.close() }
 })
