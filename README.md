@@ -2,7 +2,7 @@
 
 **What if blogrolls were infrastructure?**
 
-Blogroll shows you mentions from your circle. It turns the blogs you read into a **social network without social media**. When a blog on your roll links one of your posts, it shows up under that post, in your mentions feed, or both.
+Blogroll shows who you read, and mentions from your circle. It turns the blogs you read into a **social network without social media**. When a blog on your roll links one of your posts, it shows up under that post, in your mentions feed, or both.
 
 The blogs *they* read count too. One hop tho, never two. You can't push your way into someone's attention; you have to give them something worth reading.
 

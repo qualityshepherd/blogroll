@@ -147,6 +147,19 @@
     return el('p', { class: 'opml' }, link)
   }
 
+  // what the dots on this roll mean, only the ones it has: phones can't hover
+  const DOTS = [['ok', 'reads fine'], ['moved', 'moved'], ['error', 'broken'], ['empty', 'empty'], ['dormant', 'quiet a year'], ['unchecked', 'not checked yet']]
+  const legend = roll => el('p', { class: 'roll-legend' },
+    ...DOTS.filter(([status]) => roll.some(blog => blog.status === status))
+      .map(([status, words]) => el('span', {}, el('span', { class: `status-dot status-${status}` }), words)))
+
+  // the list above, on their own blog
+  const liveRoll = () => el('section', { class: 'live-roll' },
+    el('h2', {}, 'Your roll, live'),
+    el('p', {}, 'Put this on any page of your blog for a live copy, freshest post first:'),
+    snippet(`<script src="${origin}/embed.js" data-roll defer></script>`),
+    el('p', {}, 'A markdown page? Load the script once in your theme, then put <div data-blogroll-roll></div> where the list goes.'))
+
   const found = report => el('div', { class: 'roll-found' },
     el('p', {},
       report.error
@@ -160,9 +173,13 @@
           ...listInTag()
         ]
       : []),
-    report.roll.length
-      ? el('ul', { class: 'roll' }, ...report.roll.map(rollItem))
-      : el('p', {}, 'Your blogroll is empty, so nobody can mention you yet.'),
+    ...(report.roll.length
+      ? [
+          el('p', { class: 'roll-count' }, `${report.domain} reads ${report.roll.length} blog${report.roll.length === 1 ? '' : 's'}. Here's what each last wrote:`),
+          el('ul', { class: 'roll' }, ...report.roll.map(rollItem)),
+          legend(report.roll)
+        ]
+      : [el('p', {}, 'Your blogroll is empty, so nobody can mention you yet.')]),
     // a bare domain on a line reads as nothing
     ...(report.skipped
       ? [el('p', { class: 'error' }, `${report.skipped} line${report.skipped === 1 ? ' was' : 's were'} skipped: each line needs a full address, like https://example.com`)]
@@ -170,6 +187,7 @@
     ...(report.over
       ? [el('p', { class: 'try' }, el('em', {}, `${report.over} more blog${report.over === 1 ? ' is' : 's are'} listed past the first 42, and only the first 42 count. Order is priority: the top 42 are your circle.`))]
       : []),
+    ...(report.roll.length ? [liveRoll()] : []),
     circleLink(report),
     howToShow(report.domain)
   )

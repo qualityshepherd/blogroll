@@ -71,6 +71,11 @@ test('e2e: submit: tag found, every blog on the roll with a status dot', async t
     t.deepEqual(await t.eval(() => [...document.querySelectorAll('#result .roll .status-dot')].map(dot => dot.title)), ['200', 'http 500', '200'])
     t.ok(await t.exists('#result .roll-found .mark-ok'))
     t.falsy(await t.exists('#result .roll-found .mark-bad'))
+    // how many it found, what the dots on this roll mean, and the live roll to take home
+    t.contains(await t.getText('#result .roll-count'), '3')
+    t.deepEqual(await t.eval(() => [...document.querySelectorAll('#result .roll-legend .status-dot')].map(dot => dot.className)),
+      ['status-dot status-ok', 'status-dot status-error'])
+    t.contains(await t.getText('#result .live-roll code'), `<script src="${site.home}embed.js" data-roll defer></script>`)
     t.is(rows(site.db, 'SELECT registered FROM blogs WHERE domain = ?', site.web.domain('alice'))[0].registered, 1)
   } finally { await site.close() }
 })
