@@ -71,11 +71,11 @@ export default {
 
   async scheduled (event, env) {
     const now = Date.now()
-    const { plan, fetches, queries, feedEvery } = limitsFor(env)
+    const { plan, fetches, queries, feedEvery, rollEvery } = limitsFor(env)
     let alert
     try {
       const denied = await loadDenied(env)
-      const stats = await runQueue(env.DB, { now, budget: fetches, queries, deadline: now + RUN_FOR_MS, domain: env.DOMAIN_NAME, denied, feedEvery })
+      const stats = await runQueue(env.DB, { now, budget: fetches, queries, deadline: now + RUN_FOR_MS, domain: env.DOMAIN_NAME, denied, feedEvery, rollEvery })
       console.log(runLog(plan, stats))
       await recordUsage(env.DB, stats, now)
       alert = await alertToSend(env.DB, { plan, lagMs: stats.lagMs, feedEvery }, now)

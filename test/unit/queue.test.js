@@ -196,6 +196,18 @@ test('queue: a faster plan reads a roll\'s own blogs every hour, friends of frie
   } finally { await web.close() }
 })
 
+// paid re-reads rolls sooner too: a blog added to a roll counts in hours, not a day
+test('queue: a faster plan re-reads rolls every 6 hours', async t => {
+  const { web, db } = await setup(pals())
+  try {
+    const checked = () => rows(db, 'SELECT roll_checked FROM blogs WHERE domain = ?', web.domain('alice'))[0].roll_checked
+    await drain(db, { rollEvery: 6 * HOUR })
+    t.is(checked(), NOW)
+    await drain(db, { now: NOW + 6 * HOUR + 1, rollEvery: 6 * HOUR })
+    t.is(checked(), NOW + 6 * HOUR + 1)
+  } finally { await web.close() }
+})
+
 // on one roll and a friend of a friend for another: the roll wins
 test('queue: a blog that is anyone\'s own pick gets the 6 hour pace', async t => {
   const blogs = { ...pals(), dave: { roll: ['carol'] } }

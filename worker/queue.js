@@ -137,21 +137,21 @@ const newestPosts = posts => posts
   .map(dated => dated.post)
 
 // one roll job: read it, keep it, and for an owner start tracking its friends
-const readRoll = async (job, { db, blogs, opts, stats, now, denied }) => {
+const readRoll = async (job, { db, blogs, opts, stats, now, denied, rollEvery }) => {
   const { domain, home } = job.blog
   const loaded = await loadRoll(home, opts)
   if (opts.meter.refused) return
   const blog = blogs.get(domain)
   if (loaded.error) {
     stats.errors.push({ domain, error: `roll: ${loaded.error}` })
-    Object.assign(blog, { home: loaded.home, roll_error: loaded.error, roll_checked: now, roll_due: now + ROLL_EVERY })
+    Object.assign(blog, { home: loaded.home, roll_error: loaded.error, roll_checked: now, roll_due: now + rollEvery })
     await db.prepare('UPDATE blogs SET home = ?, roll_error = ?, roll_checked = ?, roll_due = ? WHERE domain = ?')
-      .bind(loaded.home, loaded.error, now, now + ROLL_EVERY, domain).run()
+      .bind(loaded.home, loaded.error, now, now + rollEvery, domain).run()
   } else {
     // an owner with no tag is let go; asking again (form, feed, embed) re-registers.
     // no tag, no next look: a blog that adds one later comes and checks
     const registered = job.owner && !loaded.link ? 0 : blog.registered
-    const due = loaded.link ? now + ROLL_EVERY : NEVER
+    const due = loaded.link ? now + rollEvery : NEVER
     Object.assign(blog, { home: loaded.home, registered, roll_link: loaded.link, roll: loaded.roll, roll_error: null, roll_checked: now, roll_due: due })
     await db.prepare('UPDATE blogs SET home = ?, registered = ?, roll_link = ?, roll = ?, roll_error = NULL, roll_checked = ?, roll_due = ? WHERE domain = ?')
       .bind(loaded.home, registered, loaded.link, loaded.link ? JSON.stringify(loaded.roll) : null, now, due, domain).run()
@@ -264,7 +264,7 @@ const readFeed = async (target, ctx) => {
   return true
 }
 
-export const runQueue = async (realDb, { now = Date.now(), budget = 45, queries = 45, deadline = Infinity, domain, denied = new Set(), feedEvery = FEED_EVERY } = {}) => {
+export const runQueue = async (realDb, { now = Date.now(), budget = 45, queries = 45, deadline = Infinity, domain, denied = new Set(), feedEvery = FEED_EVERY, rollEvery = ROLL_EVERY } = {}) => {
   const meter = { used: 0, limit: budget, queries: 0 }
   const db = metered(realDb, meter)
   const opts = { meter, domain }
@@ -277,7 +277,7 @@ export const runQueue = async (realDb, { now = Date.now(), budget = 45, queries 
     if (!known.has(owner)) known.set(owner, await knownMentions(db, owner))
     return known.get(owner)
   }
-  const ctx = { db, blogs, opts, stats, now, denied, knownFor, feedEvery }
+  const ctx = { db, blogs, opts, stats, now, denied, knownFor, feedEvery, rollEvery }
 
   // rolls first: they decide the circles, and so which feeds to read
   for (let job = nextRoll(blogs, now, denied); job; job = nextRoll(blogs, now, denied)) {
