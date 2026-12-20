@@ -313,6 +313,16 @@ test('check: says how many blogs past the first 42 were left out', async t => {
   } finally { await web.close() }
 })
 
+test('check: says how many profiles were left out', async t => {
+  const web = await makeWeb({ alice: {} })
+  try {
+    const lines = ['https://mastodon.social/@davew', 'https://bob.example/', 'https://bsky.app/profile/someone']
+    web.blogs.alice.rollLink = `data:text/plain,${encodeURIComponent(lines.join('\n'))}`
+    const report = await check(makeDb(), web, 'alice', { budget: 1 })
+    t.deepEqual([report.roll.map(blog => blog.domain), report.profiles], [['bob.example'], 2])
+  } finally { await web.close() }
+})
+
 // five at once against a cap of two: each has to see the others' counts
 test('check: the daily cap holds when checks land at the same moment', async t => {
   const names = ['alice', 'bob', 'carol', 'dave', 'erin']

@@ -11,7 +11,7 @@ import { getState, setState, bump, blogsIn, today } from './db.js'
 
 export const CHECK_EVERY = 5 * 60000
 // bump when a report's shape changes, so a deploy never serves an old one
-const REPORT_VERSION = 11
+const REPORT_VERSION = 12
 
 const checkStatus = (feed, now) => feed.error === 'over budget' ? { status: 'unchecked', error: null, code: null, lastPost: null } : feedStatus(feed, now)
 
@@ -58,7 +58,7 @@ export const checkDomain = async (db, home, { now = Date.now(), budget = 45, che
     // is still due now, and brings the friends' rolls in on its next run
     await db.prepare('UPDATE blogs SET roll_link = ?, roll = ?, roll_checked = ? WHERE domain = ?')
       .bind(loaded.link, JSON.stringify(loaded.roll), now, domain).run()
-    report = { ...report, roll, skipped: loaded.skipped || 0, over: loaded.over || 0 }
+    report = { ...report, roll, skipped: loaded.skipped || 0, over: loaded.over || 0, profiles: loaded.profiles || 0 }
   }
 
   await setState(db, cacheKey, JSON.stringify({ v: REPORT_VERSION, at: now, report }))

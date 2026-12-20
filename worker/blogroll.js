@@ -88,6 +88,14 @@ const pageEntries = (raw, base, self) => {
 // a markdown roll: prose and headings are fine there, only list items count
 const isMarkdown = raw => raw.split('\n').some(line => LIST_ITEM.test(line) || MD_LINK.test(line))
 
+// a profile is not a blog. a domain is a blog's identity, so a path rented on
+// a domain anyone can sign up for (mastodon.social/@you, world.hey.com/you)
+// can't be one: the next signup gets the same domain. subdomains are fine
+const SHARED_HOSTS = new Set(['bsky.app', 'github.com', 'x.com', 'twitter.com', 'facebook.com', 'instagram.com', 'linkedin.com', 'world.hey.com', 'buttondown.com'])
+const pathOf = url => { try { return new URL(url).pathname } catch { return '' } }
+const isProfile = blog => SHARED_HOSTS.has(blog.domain) ||
+  [blog.home, blog.url].some(url => bareHost(url) === blog.domain && pathOf(url).startsWith('/@'))
+
 // every blog listed, in document order, one per domain. base resolves a
 // page's relative links; self is the blog's own hosts, never its own roll,
 // whatever the format (reader exports often list your own feed first). a
@@ -103,7 +111,14 @@ const allEntries = (text = '', base, self = new Set()) => {
   return entries.filter(blog => blog && !seen.has(blog.domain) && seen.add(blog.domain))
 }
 
-export const parseBlogroll = (text, base, self) => allEntries(text, base, self).slice(0, MAX_ENTRIES)
+// listed blogs, profiles split off before the 42 are counted
+const splitProfiles = (text, base, self) => {
+  const all = allEntries(text, base, self)
+  const blogs = all.filter(blog => !isProfile(blog))
+  return { blogs, profiles: all.length - blogs.length }
+}
+
+export const parseBlogroll = (text, base, self) => splitProfiles(text, base, self).blogs.slice(0, MAX_ENTRIES)
 
 // lines that were meant as blogs but aren't urls (a bare domain, say). in a
 // text roll that's any line but blanks and # comments; in markdown, list items
@@ -159,10 +174,10 @@ const fetchHome = async (home, opts) => {
 // it has outlines
 const NOT_A_ROLL = 'that page has no list of links to other blogs'
 const readRoll = (text, base, self) => {
-  const all = allEntries(text, base, self)
-  const roll = all.slice(0, MAX_ENTRIES)
-  const page = !roll.length && isPage(text)
-  return { roll, error: page ? NOT_A_ROLL : null, skipped: skippedLines(text), over: all.length - roll.length }
+  const { blogs, profiles } = splitProfiles(text, base, self)
+  const roll = blogs.slice(0, MAX_ENTRIES)
+  const page = !roll.length && !profiles && isPage(text)
+  return { roll, error: page ? NOT_A_ROLL : null, skipped: skippedLines(text), over: blogs.length - roll.length, profiles }
 }
 
 // the site's root, when url is somewhere below it
@@ -203,6 +218,6 @@ const rollAt = async (url, opts) => {
     text = file.text
     base = file.url
   }
-  const { roll, error, skipped, over } = readRoll(text, base, new Set([bareHost(page.url)]))
-  return { home, link, roll, error: error && `blogroll: ${error}`, skipped, over }
+  const { roll, error, skipped, over, profiles } = readRoll(text, base, new Set([bareHost(page.url)]))
+  return { home, link, roll, error: error && `blogroll: ${error}`, skipped, over, profiles }
 }

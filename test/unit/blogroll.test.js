@@ -40,6 +40,30 @@ test('parseBlogroll: the blog itself is skipped before the 42 are counted', t =>
   t.is(roll[41].domain, 'blog42.com')
 })
 
+// a profile is not a blog, and neither is a path rented on a shared domain:
+// a stranger can sign up for the same domain. they don't cost a slot
+test('parseBlogroll: profiles and rented paths are not blogs', t => {
+  const profiles = [
+    'https://mastodon.social/@davew',
+    'https://threads.net/@someone',
+    'https://bsky.app/profile/scripting.com',
+    'https://github.com/scripting',
+    'https://world.hey.com/jason',
+    'https://buttondown.com/ericwbailey',
+    'https://www.x.com/someone'
+  ]
+  const blogs = ['https://you.micro.blog/', 'https://mjtsai.com/blog/', ...Array.from({ length: 40 }, (_, i) => `https://blog${i}.example/`)]
+  const roll = parseBlogroll([...profiles, ...blogs].join('\n'))
+  t.deepEqual(roll.map(blog => blog.url), blogs)
+})
+
+test('parseBlogroll: an opml profile is out too', t => {
+  const roll = parseBlogroll(opml(
+    '<outline text="Dave" xmlUrl="https://mastodon.social/@davew.rss" htmlUrl="https://mastodon.social/@davew"/>' +
+    '<outline text="Ton" xmlUrl="https://www.zylstra.org/blog/feed/" htmlUrl="https://www.zylstra.org/blog"/>'))
+  t.deepEqual(roll.map(blog => blog.domain), ['zylstra.org'])
+})
+
 test('parseBlogroll: a text roll skips the blog itself too', t => {
   const roll = parseBlogroll('https://me.example/\nhttps://bob.example/', 'https://me.example/blogroll.txt', new Set(['me.example']))
   t.deepEqual(roll.map(blog => blog.domain), ['bob.example'])
