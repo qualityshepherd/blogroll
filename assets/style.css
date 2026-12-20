@@ -196,6 +196,7 @@ code { font-family: var(--font-mono); font-size: 0.85rem; color: var(--color-acc
    up its own margin so the two gaps are set in one place */
 #check { margin: var(--space-5) 0; }
 .intro p:last-child { margin-bottom: 0; }
+.intro blockquote { margin: 0 0 var(--space-4); padding-left: var(--space-3); border-left: 2px solid var(--color-border); }
 #result:empty { display: none; }
 .about > :first-child { margin-top: 0; }
 .about ol { padding-left: 1.2em; }
