@@ -27,7 +27,8 @@
     "tags": "node scripts/report.js tags",
     "queue": "node scripts/report.js queue",
     "mentions": "node scripts/report.js mentions",
-    "probe": "node scripts/probe.js"
+    "probe": "node scripts/probe.js",
+    "cq": "node scripts/cq.js"
   },
   "devDependencies": {
     "puppeteer": "^25.8.0"
