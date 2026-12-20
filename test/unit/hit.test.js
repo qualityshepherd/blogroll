@@ -5,7 +5,7 @@ import worker from '../../worker/index.js'
 import { makeDb } from '../helpers/db.js'
 import { assetsBinding } from '../helpers/app.js'
 
-// what goes to chalk: the homepage and the mention feeds, nothing else.
+// what goes to chalk: the homepage, its checks and the mention feeds, nothing else.
 // the embed runs on other people's blogs and promises no tracking
 
 test('tracked: the homepage, shared check links too', t => {
@@ -13,12 +13,17 @@ test('tracked: the homepage, shared check links too', t => {
   t.deepEqual(tracked('/?domain=brine.dev'), { rssFeed: null })
 })
 
+// a check typed into the form, so a try shows up with what was tried
+test('tracked: the check api', t => {
+  t.deepEqual(tracked('/check?domain=brine.dev'), { rssFeed: null })
+})
+
 test('tracked: mention feeds, labeled by whose they are', t => {
   t.deepEqual(tracked('/mentions/brine.dev.xml'), { rssFeed: 'mentions:brine.dev' })
 })
 
-test('tracked: never the embed, its data, the check api, or files', t => {
-  for (const path of ['/embed.js', '/mentions/for?url=https%3A%2F%2Fbrine.dev%2F', '/check?domain=brine.dev', '/app.js', '/style.css', '/fonts/Inter.var.woff2', '/nope']) {
+test('tracked: never the embed, its data, or files', t => {
+  for (const path of ['/embed.js', '/mentions/for?url=https%3A%2F%2Fbrine.dev%2F', '/app.js', '/style.css', '/fonts/Inter.var.woff2', '/nope']) {
     t.is(tracked(path), null, path)
   }
 })

@@ -1,5 +1,5 @@
 // Forwards raw hit signal to chalk, which does all the classifying. An
-// allowlist, not a skip list: the homepage and the mention feeds only. The
+// allowlist, not a skip list: the homepage, its checks and the mention feeds. The
 // embed and its data run on other people's blogs, for their readers, and
 // promise no tracking, so they never leave here.
 const MENTION_FEED = /^\/mentions\/([^/]+)\.xml$/
@@ -8,7 +8,7 @@ export const tracked = path => {
   const pathname = path.split('?')[0]
   const feed = pathname.match(MENTION_FEED)
   if (feed) return { rssFeed: `mentions:${feed[1]}` }
-  if (pathname === '/') return { rssFeed: null }
+  if (pathname === '/' || pathname === '/check') return { rssFeed: null }
   return null
 }
 
