@@ -3,7 +3,7 @@ import { limitsFor } from './plan.js'
 import { alertToSend, crashAlertToSend } from './alert.js'
 import { runLog } from './log.js'
 import { recordUsage } from './usage.js'
-import { mentionFeed, pageMentions, allMentions, typedDomain } from './read.js'
+import { mentionFeed, mentionPage, pageMentions, allMentions, typedDomain } from './read.js'
 import { circleOpml, rollOpml, rollJson } from './roll.js'
 import { checkDomain } from './check.js'
 import { trackHit } from './hit.js'
@@ -36,6 +36,7 @@ const check = async (env, raw) => {
 const READS = [
   [/^\/mentions\/(.+)\.xml$/, mentionFeed],
   [/^\/mentions\/(.+)\.json$/, allMentions],
+  [/^\/mentions\/([^/]+)$/, mentionPage],
   [/^\/circle\/(.+)\.opml$/, circleOpml],
   [/^\/roll\/(.+)\.opml$/, rollOpml],
   [/^\/roll\/(.+)\.json$/, rollJson]

@@ -141,6 +141,38 @@ test('feed: the strangers cap holds when they all arrive at once', async t => {
   t.is(rows(db, 'SELECT count(*) AS n FROM blogs')[0].n, LAZY_PER_DAY)
 })
 
+// the same mentions as a page a person can read, at the feed's address minus .xml
+
+test('page: an owner\'s mentions, readable in a browser', async t => {
+  const { web, get } = await setup()
+  try {
+    const res = await get(`/mentions/${web.domain('alice')}`)
+    t.is(res.status, 200)
+    t.match(res.headers.get('content-type'), /text\/html/)
+    const html = await res.text()
+    t.contains(html, `href="${web.post('bob', 'hi-alice')}"`)
+    t.contains(html, `via ${web.domain('bob')}`)
+    t.contains(html, `href="/mentions/${web.domain('alice')}.xml"`)
+  } finally { await web.close() }
+})
+
+test('page: a post title can\'t put html on the page', async t => {
+  const { web, get } = await setup({
+    alice: { roll: ['bob'] },
+    bob: { posts: [{ slug: 'sneaky', title: '<img src=x onerror=alert(1)>', links: [{ to: 'alice', path: '/' }] }] }
+  })
+  try {
+    const html = await (await get(`/mentions/${web.domain('alice')}`)).text()
+    t.is(html.includes('<img src=x'), false)
+  } finally { await web.close() }
+})
+
+test('page: not on blogroll says how', async t => {
+  const res = await worker.fetch(new Request('https://blogroll.example/mentions/new.blog'), { DB: makeDb(), DOMAIN_NAME: 'blogroll.example' })
+  t.is(res.status, 200)
+  t.contains(await res.text(), 'href="/?domain=new.blog"')
+})
+
 test('feed: a bad domain is a 404', async t => {
   const env = { DB: makeDb() }
   for (const path of ['/mentions/.xml', '/mentions/no%20way.xml', '/mentions/a..b.xml', '/mentions/x.xml?']) {

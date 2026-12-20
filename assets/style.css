@@ -69,6 +69,14 @@ body {
   text-transform: lowercase;
 }
 
+/* on pages where the logo goes home */
+.logo a { color: inherit; }
+
+/* a /mentions/<domain> page: who linked, what, when */
+.mentions { padding-left: var(--space-4); }
+.mentions li { margin-bottom: var(--space-2); color: var(--color-text-muted); }
+.mentions a { color: var(--color-text-primary); }
+
 h2 {
   font-family: var(--font-heading);
   font-weight: 600;

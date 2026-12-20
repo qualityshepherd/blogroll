@@ -118,7 +118,7 @@ const explainer = (domain, site) => '<item>' +
 // the feed's own address and when its newest mention landed, as validators like
 const rss = (domain, site, items, newest) => new Response('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>' +
   `<title>Mentions of ${xmlAttr(domain)}</title><link>${xmlAttr(site)}</link>` +
-  `<description>Posts from ${xmlAttr(domain)}'s blogroll that link to it</description>` +
+  `<description>Posts from ${xmlAttr(domain)}'s circle that link to it</description>` +
   `<atom:link href="${xmlAttr(`${site}/mentions/${domain}.xml`)}" rel="self" type="application/rss+xml"/>` +
   (newest ? `<lastBuildDate>${rfc822(newest)}</lastBuildDate>` : '') +
   items.join('') + '</channel></rss>', { headers: headers('application/rss+xml; charset=utf-8') })
@@ -130,6 +130,38 @@ export const mentionFeed = async (db, raw, { site, now = Date.now(), denied }) =
   if (!mentions) return rss(domain, site, [explainer(domain, site)])
   const shown = mentions.slice(0, FEED_ITEMS)
   return rss(domain, site, shown.map(item), shown[0])
+}
+
+// the feed as a page a person can read. every word escaped, only http(s) links
+const page = (domain, body) => new Response('<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+  '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+  `<title>Mentions of ${xmlAttr(domain)}</title>` +
+  '<link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/style.css">' +
+  `<link rel="alternate" type="application/rss+xml" href="/mentions/${xmlAttr(domain)}.xml">` +
+  '</head><body><main class="container"><header><h1 class="logo"><a href="/">blogroll</a></h1></header>' +
+  `<h2>Mentions of ${xmlAttr(domain)}</h2>${body}` +
+  `<p class="try">In your reader: <a href="/mentions/${xmlAttr(domain)}.xml">/mentions/${xmlAttr(domain)}.xml</a></p>` +
+  '</main></body></html>', { headers: headers('text/html; charset=utf-8') })
+
+const shortDate = mention => new Date(mention.from_date || `${mention.found_at.replace(' ', 'T')}Z`).toISOString().slice(0, 10)
+
+const entry = mention => {
+  const post = webHref(mention.from_post)
+  if (!post) return ''
+  const via = mention.via.length ? ` via ${mention.via.join(', ')}` : ''
+  let on = ''
+  try { on = ` on ${new URL(mention.to_url).pathname}` } catch {}
+  return `<li><a href="${xmlAttr(post)}">${xmlAttr(mention.from_title || post)}</a>` +
+    ` · ${xmlAttr(mention.from_domain + via + on)} · <time>${shortDate(mention)}</time></li>`
+}
+
+export const mentionPage = async (db, raw, { now = Date.now(), denied } = {}) => {
+  const domain = servable(raw, denied)
+  if (!domain) return notFound()
+  const mentions = await mentionsOf(db, domain, denied, now)
+  if (!mentions) return page(domain, `<p>No <code>&lt;link rel="blogroll"&gt;</code> on ${xmlAttr(domain)} yet. <a href="/?domain=${xmlAttr(domain)}">Check it</a> to see how.</p>`)
+  if (!mentions.length) return page(domain, '<p>No mentions yet.</p>')
+  return page(domain, `<ul class="mentions">${mentions.slice(0, ALL_LIMIT).map(entry).join('')}</ul>`)
 }
 
 // every mention of a blog, for a /mentions page

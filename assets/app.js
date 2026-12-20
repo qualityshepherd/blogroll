@@ -49,7 +49,8 @@
   const mentionsFeed = domain => el('section', { class: 'mentions-feed' },
     el('h2', {}, 'Get your mentions'),
     el('p', {}, 'When a blog in your circle links one of your posts, nothing pings you. Subscribe to this feed and your reader tells you:'),
-    snippet(`${origin}/mentions/${domain}.xml`))
+    snippet(`${origin}/mentions/${domain}.xml`),
+    el('p', { class: 'try' }, 'Or just ', el('a', { href: `/mentions/${domain}` }, 'read them here'), '.'))
 
   const howToShow = domain => el('section', { class: 'use' },
     el('h2', {}, 'Show them on your posts'),
