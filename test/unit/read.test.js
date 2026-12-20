@@ -152,7 +152,7 @@ test('page: an owner\'s mentions, readable in a browser', async t => {
     const html = await res.text()
     t.contains(html, `href="${web.post('bob', 'hi-alice')}"`)
     t.contains(html, `via ${web.domain('bob')}`)
-    t.contains(html, `href="/mentions/${web.domain('alice')}.xml"`)
+    t.contains(html, `>https://blogroll.example/mentions/${web.domain('alice')}.xml</a>`)
   } finally { await web.close() }
 })
 

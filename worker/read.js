@@ -133,14 +133,14 @@ export const mentionFeed = async (db, raw, { site, now = Date.now(), denied }) =
 }
 
 // the feed as a page a person can read. every word escaped, only http(s) links
-const page = (domain, body) => new Response('<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+const page = (domain, site, body) => new Response('<!doctype html><html lang="en"><head><meta charset="utf-8">' +
   '<meta name="viewport" content="width=device-width, initial-scale=1">' +
   `<title>Mentions of ${xmlAttr(domain)}</title>` +
   '<link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/style.css">' +
   `<link rel="alternate" type="application/rss+xml" href="/mentions/${xmlAttr(domain)}.xml">` +
   '</head><body><main class="container"><header><h1 class="logo"><a href="/">blogroll</a></h1></header>' +
   `<h2>Mentions of ${xmlAttr(domain)}</h2>${body}` +
-  `<p class="try">In your reader: <a href="/mentions/${xmlAttr(domain)}.xml">/mentions/${xmlAttr(domain)}.xml</a></p>` +
+  `<p class="try">In your reader: <a href="/mentions/${xmlAttr(domain)}.xml">${xmlAttr(`${site}/mentions/${domain}.xml`)}</a></p>` +
   '</main></body></html>', { headers: headers('text/html; charset=utf-8') })
 
 const shortDate = mention => new Date(mention.from_date || `${mention.found_at.replace(' ', 'T')}Z`).toISOString().slice(0, 10)
@@ -155,13 +155,13 @@ const entry = mention => {
     ` · ${xmlAttr(mention.from_domain + via + on)} · <time>${shortDate(mention)}</time></li>`
 }
 
-export const mentionPage = async (db, raw, { now = Date.now(), denied } = {}) => {
+export const mentionPage = async (db, raw, { site, now = Date.now(), denied } = {}) => {
   const domain = servable(raw, denied)
   if (!domain) return notFound()
   const mentions = await mentionsOf(db, domain, denied, now)
-  if (!mentions) return page(domain, `<p>No <code>&lt;link rel="blogroll"&gt;</code> on ${xmlAttr(domain)} yet. <a href="/?domain=${xmlAttr(domain)}">Check it</a> to see how.</p>`)
-  if (!mentions.length) return page(domain, '<p>No mentions yet.</p>')
-  return page(domain, `<ul class="mentions">${mentions.slice(0, ALL_LIMIT).map(entry).join('')}</ul>`)
+  if (!mentions) return page(domain, site, `<p>No <code>&lt;link rel="blogroll"&gt;</code> on ${xmlAttr(domain)} yet. <a href="/?domain=${xmlAttr(domain)}">Check it</a> to see how.</p>`)
+  if (!mentions.length) return page(domain, site, '<p>No mentions yet.</p>')
+  return page(domain, site, `<ul class="mentions">${mentions.slice(0, ALL_LIMIT).map(entry).join('')}</ul>`)
 }
 
 // every mention of a blog, for a /mentions page
