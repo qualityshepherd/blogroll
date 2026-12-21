@@ -50,7 +50,8 @@
     el('h2', {}, 'Get your mentions'),
     el('p', {}, 'When a blog in your circle links one of your posts, nothing pings you. Subscribe to this feed and your reader tells you:'),
     snippet(`${origin}/mentions/${domain}.xml`),
-    el('p', { class: 'try' }, 'Or just ', el('a', { href: `/mentions/${domain}` }, 'read them here'), '.'))
+    el('p', { class: 'try' }, 'Or just ', el('a', { href: `/mentions/${domain}` }, 'read them here'), '.'),
+    el('p', { class: 'try' }, 'Put it on your roll, too: whoever linked you last shows up there.'))
 
   const howToShow = domain => el('section', { class: 'use' },
     el('h2', {}, 'Show them on your posts'),
@@ -141,12 +142,18 @@
   // is your hop 1, so its picks can mention you too
   const door = blog => blog.hasRoll
     ? el('a', { class: 'roll-door', href: `/?domain=${encodeURIComponent(blog.domain)}`, title: 'see their roll' }, picture(blog))
-    : picture(blog)
+    : blog.mentions
+      // a mentions feed is a guest, not a blog: a dashed ring
+      ? el('span', { class: 'roll-guest', title: 'a mentions feed: whoever linked them last' }, picture(blog))
+      : picture(blog)
 
   const rollItem = blog => el('li', {},
     door(blog),
     ' ',
-    el('a', { class: 'roll-blog', href: blog.home, target: '_blank', rel: 'noopener' }, blog.domain),
+    // a guest is named for what it is, and opens the mentions page
+    blog.mentions
+      ? el('a', { class: 'roll-blog', href: blog.url.replace(/\.xml$/, ''), target: '_blank', rel: 'noopener' }, 'mentions')
+      : el('a', { class: 'roll-blog', href: blog.home, target: '_blank', rel: 'noopener' }, blog.domain),
     ...lastPost(blog.post),
     ' ',
     el('span', { class: `status-dot status-${blog.status}`, title: hover(blog) }))
@@ -164,7 +171,8 @@
   const legend = roll => el('p', { class: 'roll-legend' },
     ...DOTS.filter(([status]) => roll.some(blog => blog.status === status))
       .map(([status, words]) => el('span', {}, el('span', { class: `status-dot status-${status}` }), words)),
-    ...(roll.some(blog => blog.hasRoll) ? [el('span', {}, el('span', { class: 'roll-door-key' }), 'has a roll, click to see it')] : []))
+    ...(roll.some(blog => blog.hasRoll) ? [el('span', {}, el('span', { class: 'roll-door-key' }), 'has a roll, click to see it')] : []),
+    ...(roll.some(blog => blog.mentions) ? [el('span', {}, el('span', { class: 'roll-guest-key' }), 'mentions, whoever linked you last')] : []))
 
   // the list above, on their own blog
   const liveRoll = () => el('section', { class: 'live-roll' },

@@ -22,13 +22,13 @@ const sendSms = async (env, text) => {
   await env.SMS_GATEWAY.send(new EmailMessage(from, env.SMS_GATEWAY_ADDRESS, mime))
 }
 
-const check = async (env, raw) => {
+const check = async (env, raw, site) => {
   const domain = typedDomain(raw)
   if (!domain) return new Response('need a domain', { status: 400 })
   const denied = await loadDenied(env)
   if (isDenied(domain, denied)) return new Response('not found', { status: 404 })
   const { fetches, checks } = limitsFor(env)
-  const report = await checkDomain(env.DB, `https://${domain}/`, { budget: fetches, checksPerDay: checks, domain: env.DOMAIN_NAME })
+  const report = await checkDomain(env.DB, `https://${domain}/`, { budget: fetches, checksPerDay: checks, domain: env.DOMAIN_NAME, site })
   return new Response(JSON.stringify(report), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
 }
 
@@ -49,7 +49,7 @@ const route = (req, env, ctx) => {
   if (url.pathname === '/mentions/for') return cached(req, ctx, () => loadDenied(env).then(denied => pageMentions(env.DB, url.searchParams.get('url'), { denied })))
   // the page sends this header; a bot pegging /check directly doesn't know to
   if (url.pathname === '/check' && req.headers.get('x-toilet-paper') !== 'over') return new Response('the roll goes over', { status: 418 })
-  if (url.pathname === '/check') return check(env, url.searchParams.get('domain'))
+  if (url.pathname === '/check') return check(env, url.searchParams.get('domain'), site)
   for (const [path, serve] of READS) {
     const match = url.pathname.match(path)
     if (match) return cached(req, ctx, () => loadDenied(env).then(denied => serve(env.DB, decodeURIComponent(match[1]), { site, denied, ctx, budget: limitsFor(env).fetches, self: env.DOMAIN_NAME })))

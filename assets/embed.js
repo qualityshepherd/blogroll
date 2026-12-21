@@ -164,6 +164,9 @@
   const ROLL_STYLE = ':where(.blogroll-roll){list-style:none;padding:0}' +
     ':where(.blogroll-roll li){display:flex;align-items:center;gap:.75em;margin-bottom:.75em}' +
     ':where(.blogroll-roll-image,.blogroll-roll-mark){flex:none;width:2em;height:2em;border-radius:50%}' +
+    // a mentions feed is a guest, not a blog: a dashed ring in blogroll's own
+    // color, a little darker
+    ':where(.blogroll-roll-mentions) :where(.blogroll-roll-image,.blogroll-roll-mark){outline:2px dashed #957a65;outline-offset:1px;filter:brightness(.8)}' +
     ':where(.blogroll-roll-blog,.blogroll-roll time){flex:none;white-space:nowrap}' +
     ':where(.blogroll-roll-post){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
   const styleRoll = () => {
@@ -182,6 +185,7 @@
       const home = web(blog.home)
       if (!home) continue
       const li = document.createElement('li')
+      if (blog.mentions === true) li.className = 'blogroll-roll-mentions'
       li.appendChild(picture(blog))
       li.appendChild(document.createTextNode(' '))
       const name = document.createElement('a')

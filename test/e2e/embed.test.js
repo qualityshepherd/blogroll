@@ -201,6 +201,29 @@ test('e2e: embed: a long post title keeps its row one line high', async t => {
   } finally { await site.close() }
 })
 
+// a mentions feed on a roll is a guest: a dashed ring in blogroll's color, so it
+// doesn't read as one more blog. the class is there for your css either way
+test('e2e: embed: a mentions feed on the roll gets a ring', async t => {
+  const site = await serve({ '/blogroll': rollPage() })
+  try {
+    const port = new URL(site.at('alice', '/')).port
+    const entry = (name, url) => ({ domain: `${name}.localhost:${port}`, url, home: site.at(name, '/') })
+    site.db.sqlite.prepare('UPDATE blogs SET roll = ? WHERE domain = ?')
+      .run(JSON.stringify([entry('bob', site.at('bob', '/feed.xml')), entry('blogroll', site.at('blogroll', `/mentions/alice.localhost:${port}.xml`))]), `alice.localhost:${port}`)
+    await t.goto(site.at('alice', '/blogroll'))
+    await t.waitFor('.blogroll-roll li + li')
+    const rings = await t.eval(() => [...document.querySelectorAll('.blogroll-roll li')].map(li => ({
+      blog: li.querySelector('.blogroll-roll-blog').textContent,
+      guest: li.classList.contains('blogroll-roll-mentions'),
+      ring: (style => `${style.outlineStyle} ${style.outlineColor} ${style.filter}`)(getComputedStyle(li.querySelector('.blogroll-roll-image, .blogroll-roll-mark')))
+    })))
+    const guest = rings.find(ring => ring.guest)
+    t.is(guest?.blog, `blogroll.localhost:${port}`)
+    t.is(guest.ring, 'dashed rgb(149, 122, 101) brightness(0.8)')
+    t.match(rings.find(ring => !ring.guest).ring, /^none /)
+  } finally { await site.close() }
+})
+
 test('e2e: embed: data-bare leaves the roll to your css', async t => {
   const site = await serve({ '/blogroll': rollPage('', 'data-bare') })
   try {

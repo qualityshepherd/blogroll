@@ -12,6 +12,15 @@ export const FRESHEN_EVERY = 15 * 60000
 // and is kept at the edge and in browsers only briefly, so the fresh look shows
 const ROLL_MAX_AGE = 300
 
+// a mentions feed from this blogroll on a roll: a guest, not a blog
+const MENTIONS_PATH = /^\/mentions\/[^/]+\.xml$/
+export const isMentions = (url, site) => {
+  try {
+    const parsed = new URL(url)
+    return parsed.host === new URL(site).host && MENTIONS_PATH.test(parsed.pathname)
+  } catch { return false }
+}
+
 // a set's members, or null for junk, the denied and blogs that aren't set up
 const membersOf = async (db, raw, denied) => {
   const domain = servable(raw, denied)
@@ -110,7 +119,7 @@ const freshen = async (db, domain, { now = Date.now(), budget = 45, self, denied
 // your roll with each blog's newest post, freshest first. hop 0 only: who
 // you read, not who can mention you. a view kicks off a fresh look, which
 // the next view gets
-export const rollJson = async (db, raw, { denied, ctx, budget, self } = {}) => {
+export const rollJson = async (db, raw, { site, denied, ctx, budget, self } = {}) => {
   const found = await membersOf(db, raw, denied)
   if (!found) return notFound()
   const roll = found.members.filter(blog => blog.hop === 0)
@@ -128,7 +137,8 @@ export const rollJson = async (db, raw, { denied, ctx, budget, self } = {}) => {
       // the newest post's date, or the one the cron had before it kept posts
       updated: row.post_date || row.feed_last_post || null,
       image: row.feed_image || null,
-      color: colorFor(blog.domain)
+      color: colorFor(blog.domain),
+      mentions: isMentions(blog.url, site)
     }
   })
   // freshest first; nothing read yet goes last, in roll order

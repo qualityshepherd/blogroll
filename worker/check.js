@@ -5,13 +5,13 @@ import { loadRoll } from './blogroll.js'
 import { probeFeed } from './feeds.js'
 import { feedStatus } from './feed-status.js'
 import { register } from './queue.js'
-import { colorPicker } from './roll.js'
+import { colorPicker, isMentions } from './roll.js'
 import { mapPool, bareHost } from './utils.js'
 import { getState, setState, bump, blogsIn, today } from './db.js'
 
 export const CHECK_EVERY = 5 * 60000
 // bump when a report's shape changes, so a deploy never serves an old one
-const REPORT_VERSION = 12
+const REPORT_VERSION = 13
 
 const checkStatus = (feed, now) => feed.error === 'over budget' ? { status: 'unchecked', error: null, code: null, lastPost: null } : feedStatus(feed, now)
 
@@ -25,7 +25,7 @@ const fresh = (row, url) => row?.feed_status && row.feed_code != null && row.fee
 
 // checksPerDay comes from the plan: every check is up to a budget of fetches
 // to other people's sites, so the day has a ceiling across everyone
-export const checkDomain = async (db, home, { now = Date.now(), budget = 45, checksPerDay = 420, domain: self } = {}) => {
+export const checkDomain = async (db, home, { now = Date.now(), budget = 45, checksPerDay = 420, domain: self, site } = {}) => {
   const domain = bareHost(home)
   const cacheKey = `check:${domain}`
   const cached = JSON.parse(await getState(db, cacheKey) || 'null')
@@ -51,7 +51,7 @@ export const checkDomain = async (db, home, { now = Date.now(), budget = 45, che
         : checkStatus(await probeFeed(blog.url, opts), now)
       // what they last wrote, as the cron has it: a preview of the live roll
       const post = row?.post_url && row.post_title ? { title: row.post_title, url: row.post_url, date: row.post_date } : null
-      return { domain: blog.domain, home: blog.home, url: blog.url, title: blog.title, ...seen, post, image: row?.feed_image || null, color: colors.get(blog.domain), hasRoll: row?.registered === 1 }
+      return { domain: blog.domain, home: blog.home, url: blog.url, title: blog.title, ...seen, post, image: row?.feed_image || null, color: colors.get(blog.domain), hasRoll: row?.registered === 1, mentions: isMentions(blog.url, site) }
     })
     await register(db, loaded.home, now)
     // keep the roll we just read, so the circle opml works right away; the cron

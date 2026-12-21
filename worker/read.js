@@ -115,10 +115,12 @@ const explainer = (domain, site) => '<item>' +
   `Just added it? It gets checked within the hour. More at <a href="${xmlAttr(site)}">${xmlAttr(site)}</a>.</p>]]></description>` +
   '</item>'
 
-// the feed's own address and when its newest mention landed, as validators like
-const rss = (domain, site, items, newest) => new Response('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>' +
+// the feed's own address and when its newest mention landed, as validators like.
+// its picture is whoever linked you last, so on a roll it's a guest appearance
+const rss = (domain, site, items, newest, image) => new Response('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>' +
   `<title>Mentions of ${xmlAttr(domain)}</title><link>${xmlAttr(site)}</link>` +
   `<description>Posts from ${xmlAttr(domain)}'s circle that link to it</description>` +
+  (image ? `<image><url>${xmlAttr(image)}</url><title>Mentions of ${xmlAttr(domain)}</title><link>${xmlAttr(site)}</link></image>` : '') +
   `<atom:link href="${xmlAttr(`${site}/mentions/${domain}.xml`)}" rel="self" type="application/rss+xml"/>` +
   (newest ? `<lastBuildDate>${rfc822(newest)}</lastBuildDate>` : '') +
   items.join('') + '</channel></rss>', { headers: headers('application/rss+xml; charset=utf-8') })
@@ -129,7 +131,8 @@ export const mentionFeed = async (db, raw, { site, now = Date.now(), denied }) =
   const mentions = await mentionsOf(db, domain, denied, now)
   if (!mentions) return rss(domain, site, [explainer(domain, site)])
   const shown = mentions.slice(0, FEED_ITEMS)
-  return rss(domain, site, shown.map(item), shown[0])
+  const mentioner = shown.length && await db.prepare('SELECT feed_image FROM blogs WHERE domain = ?').bind(shown[0].from_domain).first()
+  return rss(domain, site, shown.map(item), shown[0], webHref(mentioner?.feed_image))
 }
 
 // the feed as a page a person can read. every word escaped, only http(s) links

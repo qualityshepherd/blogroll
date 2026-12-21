@@ -206,3 +206,27 @@ test('e2e: submit: each blog on the roll shows what it last wrote', async t => {
     t.contains(lines[1].last, 'status-dot')
   } finally { await site.close() }
 })
+
+// a mentions feed on the roll is a guest, not a blog: a dashed ring, where
+// a solid one means the blog has a roll of its own
+test('e2e: submit: a mentions feed on the roll gets a dashed ring', async t => {
+  const site = await setup({ bob: { posts: [] } })
+  try {
+    const mentions = `${site.home}mentions/${site.web.domain('alice')}.xml`
+    site.web.blogs.alice = { rollLink: `data:text/plain,${encodeURIComponent([site.web.home('bob'), mentions].join('\n'))}` }
+    await t.goto(site.home)
+    await submit(t, site.web.domain('alice'))
+    await t.waitFor('#result .roll li + li')
+    const rings = await t.page.$$eval('#result .roll li', items => items.map(item => ({
+      blog: item.querySelector('.roll-blog').textContent,
+      href: item.querySelector('.roll-blog').href,
+      ring: (style => `${style.outlineStyle} ${style.outlineColor} ${style.filter}`)(getComputedStyle(item.firstElementChild))
+    })))
+    // named for what it is, and it opens the mentions you can read
+    const guest = rings.find(ring => ring.blog === 'mentions')
+    t.is(guest?.ring, 'dashed rgb(149, 122, 101) brightness(0.8)')
+    t.is(guest.href, mentions.replace(/\.xml$/, ''))
+    t.match(rings.find(ring => ring.blog === site.web.domain('bob')).ring, /^none /)
+    t.ok(await t.exists('#result .roll-legend .roll-guest-key'))
+  } finally { await site.close() }
+})

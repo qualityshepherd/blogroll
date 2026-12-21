@@ -43,15 +43,30 @@ test('mentions query: per week, newest first, then all time', async t => {
   ])
 })
 
-// every roll listed has the tag, so a line is just who, how many, and since when
-test('formatRolls: domain, entries, first seen', t => {
+// every roll listed has the tag, so a line is just who, how many, and since
+// when. then how rare the tag is among every blog we've read
+test('formatRolls: domain, entries, first seen, then the count', t => {
   t.is(formatRolls([
-    { domain: 'melaniekat.com', entries: 35, first_seen: '2026-12-17 09:12:00' },
-    { domain: 'danq.me', entries: 42, first_seen: '2026-12-10 18:00:00' }
+    { domain: 'melaniekat.com', entries: 35, first_seen: '2026-12-17 09:12:00', checked: 40 },
+    { domain: 'danq.me', entries: 42, first_seen: '2026-12-10 18:00:00', checked: 40 }
   ]), [
     'melaniekat.com  35 entries  since 2026-12-17',
-    'danq.me         42 entries  since 2026-12-10'
+    'danq.me         42 entries  since 2026-12-10',
+    '',
+    '2 rolls of 40 blogs checked (5%)'
   ].join('\n'))
+})
+
+// the real query on the real schema: every row knows how many blogs were read
+test('rolls query: the tagged, and how many blogs were checked', async t => {
+  const db = makeDb()
+  const blog = (domain, rollLink, checked) => db.sqlite.prepare('INSERT INTO blogs (domain, home, added, roll_link, roll, roll_checked) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(domain, `https://${domain}/`, Date.now(), rollLink, '[]', checked)
+  blog('tagged.example', 'https://tagged.example/roll.opml', Date.now())
+  blog('bare.example', null, Date.now())
+  blog('unread.example', null, null)
+  const rows = (await db.prepare(QUERIES.rolls).all()).results
+  t.deepEqual(rows.map(row => [row.domain, row.checked]), [['tagged.example', 2]])
 })
 
 // checks pile up a row per domain forever; the report shows the last week

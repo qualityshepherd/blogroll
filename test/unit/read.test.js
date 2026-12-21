@@ -3,6 +3,7 @@ import worker from '../../worker/index.js'
 import { register, runQueue, ROLL_EVERY } from '../../worker/queue.js'
 import { LAZY_PER_DAY } from '../../worker/read.js'
 import { parseFeed } from '../../worker/feedParser.js'
+import { feedImage } from '../../worker/feeds.js'
 import { parseBlogroll } from '../../worker/blogroll.js'
 import { makeWeb } from '../helpers/web.js'
 import { makeDb, rows } from '../helpers/db.js'
@@ -68,6 +69,27 @@ test('feed: each item says who, what they linked, and who brought them in', asyn
     t.contains(bob.content, `${web.home('alice')}posts/1`)
     const carol = items.find(i => i.url === web.post('carol', 'me-too'))
     t.contains(carol.content, `via ${web.domain('bob')}`)
+  } finally { await web.close() }
+})
+
+// a mentions feed on a roll shows up as whoever linked you last: their face
+test('feed: its picture is the newest mentioner\'s', async t => {
+  const { web, get } = await setup({
+    alice: { roll: ['bob'] },
+    bob: { roll: ['carol'], image: 'https://img.example/bob.png', posts: [{ slug: 'old', title: 'Old', date: 'Mon, 01 Dec 2026 10:00:00 GMT', links: ['alice'] }] },
+    carol: { image: 'https://img.example/carol.png', posts: [{ slug: 'new', title: 'New', date: 'Tue, 09 Dec 2026 10:00:00 GMT', links: ['alice'] }] }
+  })
+  try {
+    const xml = await (await get(`/mentions/${web.domain('alice')}.xml`)).text()
+    t.is(feedImage(xml, 'https://blogroll.example/'), 'https://img.example/carol.png')
+  } finally { await web.close() }
+})
+
+test('feed: no picture when the newest mentioner has none', async t => {
+  const { web, get } = await setup()
+  try {
+    const xml = await (await get(`/mentions/${web.domain('alice')}.xml`)).text()
+    t.is(feedImage(xml, 'https://blogroll.example/'), null)
   } finally { await web.close() }
 })
 
@@ -412,7 +434,8 @@ test('roll json: your roll, freshest post first, each with its newest post', asy
       post: { title: 'Fresh & new', url: web.post('carol', 'fresh'), date: new Date(NOW - DAY).toISOString() },
       updated: new Date(NOW - DAY).toISOString(),
       image: null,
-      color: roll[0].color
+      color: roll[0].color,
+      mentions: false
     })
     t.is(roll[1].post.url, web.post('bob', 'newer'))
     t.is(roll[2].post, null)
@@ -460,6 +483,23 @@ test('roll json: no newest post on file yet, the date the cron already had still
     const roll = await (await get(`/roll/${web.domain('alice')}.json`)).json()
     t.deepEqual(roll.map(blog => blog.domain), [web.domain('carol'), web.domain('bob'), web.domain('dave')])
     t.deepEqual([roll[0].post, roll[0].updated], [null, new Date(NOW - DAY).toISOString()])
+  } finally { await web.close() }
+})
+
+// a mentions feed from this blogroll is a guest, not a blog: the embed rings it.
+// the same path on anyone else's site is just a feed
+test('roll json: a mentions feed from this blogroll is marked as one', async t => {
+  const web = await makeWeb({ hub: {}, carol: { posts: [] } })
+  try {
+    const roll = [`${web.home('carol')}mentions/alice.xml`, `${web.home('hub')}mentions/alice.xml`]
+    web.blogs.alice = { rollLink: `data:text/plain,${encodeURIComponent(roll.join('\n'))}` }
+    const db = makeDb()
+    await register(db, web.home('alice'), NOW)
+    await drain(db)
+    const env = { DB: db, DOMAIN_NAME: web.domain('hub') }
+    const res = await worker.fetch(new Request(`https://${web.domain('hub')}/roll/${web.domain('alice')}.json`), env)
+    const marked = Object.fromEntries((await res.json()).map(blog => [blog.domain, blog.mentions]))
+    t.deepEqual(marked, { [web.domain('carol')]: false, [web.domain('hub')]: true })
   } finally { await web.close() }
 })
 
