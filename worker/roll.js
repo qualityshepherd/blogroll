@@ -127,9 +127,11 @@ export const rollJson = async (db, raw, { site, denied, ctx, budget, self } = {}
   const colorFor = colorPicker()
   const entries = roll.map(blog => {
     const row = known.get(blog.domain) || {}
+    const guest = isMentions(blog.url, site)
     return {
       domain: blog.domain,
-      home: blog.home,
+      // a guest opens the mentions you can read, not the xml or the front page
+      home: guest ? blog.url.replace(/\.xml$/, '') : blog.home,
       // the roll's own name for them first: it's who you say they are
       title: blog.title || row.feed_title || blog.domain,
       // an untitled post (a micro-post) gets no line of its own
@@ -138,7 +140,7 @@ export const rollJson = async (db, raw, { site, denied, ctx, budget, self } = {}
       updated: row.post_date || row.feed_last_post || null,
       image: row.feed_image || null,
       color: colorFor(blog.domain),
-      mentions: isMentions(blog.url, site)
+      mentions: guest
     }
   })
   // freshest first; nothing read yet goes last, in roll order

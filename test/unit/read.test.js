@@ -500,6 +500,9 @@ test('roll json: a mentions feed from this blogroll is marked as one', async t =
     const res = await worker.fetch(new Request(`https://${web.domain('hub')}/roll/${web.domain('alice')}.json`), env)
     const marked = Object.fromEntries((await res.json()).map(blog => [blog.domain, blog.mentions]))
     t.deepEqual(marked, { [web.domain('carol')]: false, [web.domain('hub')]: true })
+    // and opens the mentions you can read, not the xml or the front page
+    const guest = (await (await worker.fetch(new Request(`https://${web.domain('hub')}/roll/${web.domain('alice')}.json`), env)).json()).find(blog => blog.mentions)
+    t.is(guest.home, `${web.home('hub')}mentions/alice`)
   } finally { await web.close() }
 })
 
