@@ -131,7 +131,7 @@ export const mentionFeed = async (db, raw, { site, now = Date.now(), denied }) =
   const mentions = await mentionsOf(db, domain, denied, now)
   if (!mentions) return rss(domain, site, [explainer(domain, site)])
   const shown = mentions.slice(0, FEED_ITEMS)
-  const mentioner = shown.length && await db.prepare('SELECT feed_image FROM blogs WHERE domain = ?').bind(shown[0].from_domain).first()
+  const mentioner = shown[0] && await db.prepare('SELECT feed_image FROM blogs WHERE domain = ?').bind(shown[0].from_domain).first()
   return rss(domain, site, shown.map(item), shown[0], webHref(mentioner?.feed_image))
 }
 

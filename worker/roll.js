@@ -12,13 +12,14 @@ export const FRESHEN_EVERY = 15 * 60000
 // and is kept at the edge and in browsers only briefly, so the fresh look shows
 const ROLL_MAX_AGE = 300
 
-// a mentions feed from this blogroll on a roll: a guest, not a blog
+// a mentions feed from this blogroll on a roll is a guest, not a blog: the
+// page it opens is the mentions you can read. null for everything else
 const MENTIONS_PATH = /^\/mentions\/[^/]+\.xml$/
-export const isMentions = (url, site) => {
+export const mentionsPage = (url, site) => {
   try {
     const parsed = new URL(url)
-    return parsed.host === new URL(site).host && MENTIONS_PATH.test(parsed.pathname)
-  } catch { return false }
+    return parsed.host === new URL(site).host && MENTIONS_PATH.test(parsed.pathname) ? url.replace(/\.xml$/, '') : null
+  } catch { return null }
 }
 
 // a set's members, or null for junk, the denied and blogs that aren't set up
@@ -127,11 +128,10 @@ export const rollJson = async (db, raw, { site, denied, ctx, budget, self } = {}
   const colorFor = colorPicker()
   const entries = roll.map(blog => {
     const row = known.get(blog.domain) || {}
-    const guest = isMentions(blog.url, site)
+    const page = mentionsPage(blog.url, site)
     return {
       domain: blog.domain,
-      // a guest opens the mentions you can read, not the xml or the front page
-      home: guest ? blog.url.replace(/\.xml$/, '') : blog.home,
+      home: page || blog.home,
       // the roll's own name for them first: it's who you say they are
       title: blog.title || row.feed_title || blog.domain,
       // an untitled post (a micro-post) gets no line of its own
@@ -140,7 +140,7 @@ export const rollJson = async (db, raw, { site, denied, ctx, budget, self } = {}
       updated: row.post_date || row.feed_last_post || null,
       image: row.feed_image || null,
       color: colorFor(blog.domain),
-      mentions: guest
+      mentions: Boolean(page)
     }
   })
   // freshest first; nothing read yet goes last, in roll order

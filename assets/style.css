@@ -148,12 +148,14 @@ code { font-family: var(--font-mono); font-size: 0.85rem; color: var(--color-acc
 /* see-through logos still get a circle */
 .roll-image { background: var(--color-surface-1); }
 /* a ring: this blog has its own roll. the picture opens it */
-.roll-door { grid-column: 1; grid-row: span 2; display: block; width: 2.25rem; height: 2.25rem; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--color-accent); }
-.roll-door .roll-image, .roll-door .roll-mark { display: block; }
-.roll-guest { grid-column: 1; grid-row: span 2; display: block; width: 2.25rem; height: 2.25rem; border-radius: 50%; outline: 1.5px dashed var(--color-accent); outline-offset: 1px; filter: brightness(.8); }
-.roll-guest .roll-image, .roll-guest .roll-mark { display: block; }
-.roll-guest-key { display: inline-block; width: 10px; height: 10px; border-radius: 50%; outline: 1.5px dashed var(--color-accent); outline-offset: -1.5px; margin-right: var(--space-1); }
-.roll-door-key { display: inline-block; width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--color-accent); margin-right: var(--space-1); }
+.roll-door, .roll-guest { grid-column: 1; grid-row: span 2; display: block; width: 2.25rem; height: 2.25rem; border-radius: 50%; }
+.roll-door :is(.roll-image, .roll-mark), .roll-guest :is(.roll-image, .roll-mark) { display: block; }
+.roll-door { box-shadow: 0 0 0 1.5px var(--color-accent); }
+/* a mentions feed is a guest, not a blog */
+.roll-guest { outline: 1.5px dashed var(--color-accent); outline-offset: 1px; filter: brightness(.8); }
+.roll-door-key, .roll-guest-key { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: var(--space-1); }
+.roll-door-key { box-shadow: inset 0 0 0 1.5px var(--color-accent); }
+.roll-guest-key { outline: 1.5px dashed var(--color-accent); outline-offset: -1.5px; }
 .roll .status-dot { grid-column: 4; grid-row: 1; margin-right: 0; }
 /* the name runs a line out to the time */
 .roll-blog { grid-column: 2; grid-row: 1; display: flex; align-items: baseline; gap: var(--space-3); min-width: 0; }

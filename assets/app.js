@@ -150,10 +150,7 @@
   const rollItem = blog => el('li', {},
     door(blog),
     ' ',
-    // a guest is named for what it is, and opens the mentions page
-    blog.mentions
-      ? el('a', { class: 'roll-blog', href: blog.url.replace(/\.xml$/, ''), target: '_blank', rel: 'noopener' }, 'mentions')
-      : el('a', { class: 'roll-blog', href: blog.home, target: '_blank', rel: 'noopener' }, blog.domain),
+    el('a', { class: 'roll-blog', href: blog.home, target: '_blank', rel: 'noopener' }, blog.mentions ? 'mentions' : blog.domain),
     ...lastPost(blog.post),
     ' ',
     el('span', { class: `status-dot status-${blog.status}`, title: hover(blog) }))
