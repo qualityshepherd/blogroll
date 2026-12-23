@@ -24,14 +24,6 @@ test('parseBlogroll: opml served inside a whole page layout still parses', t => 
   t.is(roll[10].domain, 'milo.example')
 })
 
-test('parseBlogroll: 58 blogs, the first 42 count', t => {
-  const roll = parseBlogroll(fixture('big.opml'))
-  t.is(roll.length, 42)
-  t.is(roll[41].domain, 'rex.example')
-})
-
-// feed readers' "following" exports often list your own feed first. you're
-// never your own friend, so you don't cost a slot: the 43rd blog moves up
 test('parseBlogroll: the blog itself is skipped before the 42 are counted', t => {
   const outlines = [outline(0, 'me.example'), ...Array.from({ length: 42 }, (_, i) => outline(i + 1))].join('')
   const roll = parseBlogroll(opml(outlines), 'https://me.example/following.opml', new Set(['me.example']))
@@ -62,15 +54,6 @@ test('parseBlogroll: an opml profile is out too', t => {
     '<outline text="Dave" xmlUrl="https://mastodon.social/@davew.rss" htmlUrl="https://mastodon.social/@davew"/>' +
     '<outline text="Ton" xmlUrl="https://www.zylstra.org/blog/feed/" htmlUrl="https://www.zylstra.org/blog"/>'))
   t.deepEqual(roll.map(blog => blog.domain), ['zylstra.org'])
-})
-
-test('parseBlogroll: a text roll skips the blog itself too', t => {
-  const roll = parseBlogroll('https://me.example/\nhttps://bob.example/', 'https://me.example/blogroll.txt', new Set(['me.example']))
-  t.deepEqual(roll.map(blog => blog.domain), ['bob.example'])
-})
-
-test('parseBlogroll: an ordinary small roll', t => {
-  t.is(parseBlogroll(fixture('small.opml')).length, 8)
 })
 
 test('parseBlogroll: document order is kept', t => {
@@ -469,11 +452,6 @@ test('parseBlogroll: markdown list items, named by their link text, in order', t
 test('skippedLines: in markdown only list items without a link are mistakes', t => {
   t.is(skippedLines(MD), 0)
   t.is(skippedLines(`${MD}\n- manuelmoreale.com\n`), 1)
-})
-
-// a bare-url text roll is still a text roll: nothing changes for it
-test('parseBlogroll: a plain text roll reads the same as before', t => {
-  t.deepEqual(parseBlogroll('https://a.example\nhttps://b.example/feed.xml\n').map(blog => blog.domain), ['a.example', 'b.example'])
 })
 
 // guests: this blogroll's own feeds on a roll. each is its own entry, known

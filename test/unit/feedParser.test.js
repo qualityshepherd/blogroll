@@ -178,11 +178,12 @@ test('parseFeed: atom categories are a post\'s tags', t => {
 test('parseFeed: #hashtags in the post are tags too', t => {
   const rss = '<rss><channel><item><link>https://a.com/p</link><category>rss</category>' +
     '<description><![CDATA[<p>Post. (#FKR) and #RSS</p><p>#blogroll #indieweb</p>]]></description></item></channel></rss>'
-  t.deepEqual(parseFeed(rss)[0].tags, ['rss', 'fkr', 'blogroll', 'indieweb'])
+  // the writer's trailing line first, then categories, then mid-sentence ones
+  t.deepEqual(parseFeed(rss)[0].tags, ['blogroll', 'indieweb', 'rss', 'fkr'])
 })
 
 test('parseFeed: anchors, colors, entities, numbers and code aren\'t hashtags', t => {
-  const html = '<p style="color:#fff">see <a href="#notes">notes</a> at https://a.com/#top, it&#39;s #1</p>' +
+  const html = '<p style="color:#fff">see <a href="#notes">notes</a> at https://a.com/#top, it&#39;s #1, use #aa6600 or #ebebeb</p>' +
     '<pre>#include x</pre><code>#define y</code><style>p{color:#abc}</style>'
   const rss = `<rss><channel><item><link>https://a.com/p</link><description><![CDATA[${html}]]></description></item></channel></rss>`
   t.deepEqual(parseFeed(rss)[0].tags, [])
@@ -191,4 +192,13 @@ test('parseFeed: anchors, colors, entities, numbers and code aren\'t hashtags', 
 test('parseFeed: "uncategorized" isn\'t a tag', t => {
   const rss = '<rss><channel><item><link>https://a.com/p</link><category>Uncategorized</category><description>hi</description></item></channel></rss>'
   t.deepEqual(parseFeed(rss)[0].tags, [])
+})
+
+// the writer's own tag line says the most, then the blog's categories, then
+// a #word in a sentence, which is as often an accident ("the #hashtags in
+// your posts") as a tag. only the first six count
+const item = (categories, html) => `<rss><channel><item><link>https://a.com/p</link>${categories.map(c => `<category>${c}</category>`).join('')}<description><![CDATA[${html}]]></description></item></channel></rss>`
+
+test('parseFeed: a post\'s first six tags count, no more', t => {
+  t.deepEqual(parseFeed(item(['a1', 'b2', 'c3', 'd4', 'e5', 'f6', 'g7', 'h8'], '<p>hi</p>'))[0].tags, ['a1', 'b2', 'c3', 'd4', 'e5', 'f6'])
 })

@@ -17,22 +17,26 @@ export const SEEDS_BEFORE = Date.parse('2026-12-24T00:00:00Z')
 // read this many of a tag's newest, then drop the unconnected and denied
 const READ_LIMIT = 500
 
-// a feed's posts as rows, one a post a tag. only posts on the blog's own site:
-// a feed can't tag someone else's post
+// a feed's own posts, each with the tags it carries now (none is an answer
+// too). only posts on the blog's own site: a feed can't tag someone else's post
 export const tagRows = (domain, posts, feedUrl, now) => posts.flatMap(post => {
   const url = webHref(post.url, feedUrl)
-  if (!url || bareHost(url) !== domain || !post.tags?.length) return []
-  const date = isoDate(post.date) || new Date(now).toISOString()
-  return post.tags.map((tag, pos) => ({ tag, domain, post: url, title: post.title || null, date, pos }))
+  if (!url || bareHost(url) !== domain) return []
+  return [{ domain, post: url, title: post.title || null, date: isoDate(post.date) || new Date(now).toISOString(), tags: post.tags || [] }]
 })
 
-// a row already kept is only written again if its place in the post moved:
-// every feed read touching every row would eat the free plan's writes
-export const saveTags = (db, rows) => rows.length
-  ? db.batch(rows.map(row => db.prepare('INSERT INTO tags (tag, domain, post, title, date, pos) VALUES (?, ?, ?, ?, ?, ?) ' +
-    'ON CONFLICT (tag, post) DO UPDATE SET pos = excluded.pos WHERE tags.pos != excluded.pos')
-    .bind(row.tag, row.domain, row.post, row.title, row.date, row.pos)))
-  : null
+// each post's tags as it carries them now. a tag it dropped (an edit, or past
+// the sixth) goes; a row already kept is only written again if its place
+// moved: every feed read touching every row would eat the free plan's writes
+export const saveTags = (db, posts) => {
+  const statements = posts.flatMap(post => [
+    db.prepare(`DELETE FROM tags WHERE post = ?${post.tags.length ? ` AND tag NOT IN (${post.tags.map(() => '?').join(',')})` : ''}`).bind(post.post, ...post.tags),
+    ...post.tags.map((tag, pos) => db.prepare('INSERT INTO tags (tag, domain, post, title, date, pos) VALUES (?, ?, ?, ?, ?, ?) ' +
+      'ON CONFLICT (tag, post) DO UPDATE SET pos = excluded.pos WHERE tags.pos != excluded.pos')
+      .bind(tag, post.domain, post.post, post.title, post.date, pos))
+  ])
+  return statements.length ? db.batch(statements) : null
+}
 
 // every blog reachable from the starting rolls through rolls, any number of hops
 export const connected = async (db, denied) => {

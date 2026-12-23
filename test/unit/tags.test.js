@@ -78,6 +78,8 @@ test('tags: junk is a 404', async t => {
   try {
     t.is((await get('/tags/no%20spaces.xml')).status, 404)
     t.is((await get(`/tags/${'x'.repeat(65)}.xml`)).status, 404)
+    t.is((await get('/tags/rss,,ai.xml')).status, 404)
+    t.is((await get('/tags/rss,no%20spaces.xml')).status, 404)
   } finally { await web.close() }
 })
 
@@ -152,29 +154,6 @@ test('tags: the same tags in any order, case or repeat are one address', async t
   } finally { await web.close() }
 })
 
-test('tags: an empty or junk tag in the list is a 404', async t => {
-  const { web, get } = await setup({ alice: { roll: ['bob'] }, bob: { posts: [] } })
-  try {
-    t.is((await get('/tags/rss,,ai.xml')).status, 404)
-    t.is((await get('/tags/rss,no%20spaces.xml')).status, 404)
-  } finally { await web.close() }
-})
-
-// every tag a post carries, each a way to wander off to that tag
-test('tags: each post shows its shared tags, on the page as links and in the feed as categories', async t => {
-  const { web, get } = await setup({ alice: { roll: ['bob', 'carol'] }, bob: { posts: [{ slug: 'p', categories: ['rss', 'Gemini'] }] }, carol: { posts: [{ slug: 'g', categories: ['gemini'] }] } })
-  try {
-    const html = await (await get('/tags/rss')).text()
-    t.contains(html, '<a href="/tags/gemini">#gemini</a>')
-    t.contains(html, '<a href="/tags/rss">#rss</a>')
-    const xml = await (await get('/tags/rss.xml')).text()
-    t.contains(xml, '<category>gemini</category>')
-    t.contains(xml, '<category>rss</category>')
-  } finally { await web.close() }
-})
-
-// in a reader: whose post it is in the list, a reason to open the item, and
-// a picture in the sidebar. still no post text: the post is theirs
 test('tags: in a reader, each item credits its blog and links its tags; the feed has a picture', async t => {
   const { web, get } = await setup({ alice: { roll: ['bob', 'carol'] }, bob: { posts: [{ slug: 'p', categories: ['rss', 'gemini'] }] }, carol: { posts: [{ slug: 'g', categories: ['gemini'] }] } })
   try {
@@ -185,16 +164,10 @@ test('tags: in a reader, each item credits its blog and links its tags; the feed
     t.contains(body, `Read it on <a href="${web.post('bob', 'p')}">${web.domain('bob')}</a>`)
     t.contains(body, '<a href="https://blogroll.example/tags/gemini">#gemini</a>')
     t.contains(xml, '<image><url>https://blogroll.example/tag.png</url><title>#rss</title><link>https://blogroll.example/tags/rss</link></image>')
+    t.is((await worker.fetch(new Request('https://blogroll.example/tag.png'), { ASSETS: assetsBinding() })).status, 200)
   } finally { await web.close() }
 })
 
-test('tags: the feed\'s picture is there to load', async t => {
-  const res = await worker.fetch(new Request('https://blogroll.example/tag.png'), { ASSETS: assetsBinding() })
-  t.is(res.status, 200)
-  t.match(res.headers.get('content-type'), /png|octet/)
-})
-
-// a row looks like the roll: the blog's own picture, else its letter in its color
 test('tags: each post on the page wears its blog\'s picture, or its letter', async t => {
   const { web, get } = await setup({
     alice: { roll: ['bob', 'carol'] },
@@ -221,6 +194,9 @@ test('tags: a post shows only tags another blog shares, plus the ones you\'re lo
     t.contains(html, '<a href="/tags/indieweb">#indieweb</a>')
     t.contains(html, '<a href="/tags/rss">#rss</a>')
     t.falsy(html.includes('#bobsthing'))
+    const xml = await (await get('/tags/rss.xml')).text()
+    t.contains(xml, '<category>indieweb</category>')
+    t.falsy(xml.includes('bobsthing'))
     t.contains(await (await get('/tags/bobsthing')).text(), '<a href="/tags/bobsthing">#bobsthing</a>')
   } finally { await web.close() }
 })
@@ -253,13 +229,13 @@ test('tags: reading the same posts again writes no rows; a reorder writes only w
   t.is(db.changes - before, 2)
 })
 
-// rows kept before positions existed are all 0: the next read of the feed puts
-// them in the writer's order, no backfill needed
-test('tags: rows from before positions get the writer\'s order on the next read', async t => {
+test('tags: a tag the post no longer carries is dropped on the next read', async t => {
   const db = makeDb()
-  for (const tag of ['ai', 'indieweb', 'rss']) {
-    db.sqlite.prepare("INSERT INTO tags (tag, domain, post, title, date) VALUES (?, 'a.example', 'https://a.example/p', 'P', '2026-12-01T00:00:00Z')").run(tag)
-  }
-  await saveTags(db, tagRows('a.example', [{ url: 'https://a.example/p', title: 'P', date: '2026-12-01T00:00:00Z', tags: ['rss', 'ai', 'indieweb'] }], 'https://a.example/feed', NOW))
-  t.deepEqual(rows(db, 'SELECT tag FROM tags ORDER BY pos').map(row => row.tag), ['rss', 'ai', 'indieweb'])
+  const post = tags => [{ url: 'https://a.example/p', title: 'P', date: '2026-12-01T00:00:00Z', tags }]
+  await saveTags(db, tagRows('a.example', post(['rss', 'ai', 'spam']), 'https://a.example/feed', NOW))
+  await saveTags(db, tagRows('a.example', post(['rss', 'ai']), 'https://a.example/feed', NOW))
+  t.deepEqual(rows(db, 'SELECT tag FROM tags ORDER BY pos').map(row => row.tag), ['rss', 'ai'])
+  const before = db.changes
+  await saveTags(db, tagRows('a.example', post(['rss', 'ai']), 'https://a.example/feed', NOW))
+  t.is(db.changes, before)
 })

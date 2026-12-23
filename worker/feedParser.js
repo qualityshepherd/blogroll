@@ -45,13 +45,28 @@ export const tagList = raw => {
 }
 
 // #words in the post's text: not in code, not anchors, colors or numbers
+const HASHTAG = /(?:^|[\s(])#(\p{L}[\p{L}\p{N}_]*)/gu
+const tagsIn = text => [...text.matchAll(HASHTAG)].map(match => match[1])
+// #aa6600, #ebebeb: hex with a digit in it, or six or eight long. #dad stays
+const isColor = word => /^[0-9a-f]+$/i.test(word) && (/\d/.test(word) || word.length === 6 || word.length === 8)
+const BLOCK_END = /<\/(?:p|div|li|h\d|blockquote)>|<br\s*\/?>/i
 const hashtags = html => {
-  const text = html.replace(/<(pre|code|style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ')
-  return [...text.matchAll(/(?:^|[\s(])#(\p{L}[\p{L}\p{N}_]*)/gu)].map(match => match[1])
+  const blocks = html.replace(/<(pre|code|style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .split(BLOCK_END).map(block => block.replace(/<[^>]+>/g, ' ').trim()).filter(Boolean)
+  // the writer's tag line: the last blocks that are nothing but hashtags
+  let end = blocks.length
+  while (end > 0 && tagsIn(blocks[end - 1]).length && !blocks[end - 1].replace(HASHTAG, ' ').replace(/[\s,.·|]/g, '')) end--
+  const words = list => list.flatMap(tagsIn).filter(word => !isColor(word))
+  return { trailing: words(blocks.slice(end)), inline: words(blocks.slice(0, end)) }
 }
 
-const postTags = (categories, html) =>
-  [...new Set([...categories, ...hashtags(html)].map(tagName))].filter(tag => !NOT_TAGS.has(tag))
+// the writer's tag line says the most, then the blog's categories, then a
+// #word in a sentence, as often an accident as a tag. only the first six count
+const MAX_TAGS = 6
+const postTags = (categories, html) => {
+  const { trailing, inline } = hashtags(html)
+  return [...new Set([...trailing, ...categories, ...inline].map(tagName))].filter(tag => !NOT_TAGS.has(tag)).slice(0, MAX_TAGS)
+}
 
 const parseRssItem = itemXml => {
   const content = postHtml(extractTag(itemXml, 'content:encoded') || extractTag(itemXml, 'description'))
