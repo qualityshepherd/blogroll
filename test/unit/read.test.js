@@ -681,3 +681,17 @@ test('all: denied or junk is a 404', async t => {
   t.is((await worker.fetch(new Request('https://blogroll.example/mentions/a..b.json'), { DB: makeDb() })).status, 404)
   t.is((await worker.fetch(new Request('https://blogroll.example/mentions/awful.example.json'), deniedEnv(makeDb(), 'awful.example'))).status, 404)
 })
+
+// 42: the roll's number, and the feed's, page's and json's
+test('42: the feed, page and json each show the newest 42 mentions', async t => {
+  // the cron reads 20 posts a feed, so 43 takes three blogs
+  const posts = count => Array.from({ length: count }, (unused, i) => ({ slug: `p${i}`, title: `Post ${i}`, links: ['alice'] }))
+  const { web, get } = await setup({ alice: { roll: ['bob', 'carol', 'dave'] }, bob: { posts: posts(20) }, carol: { posts: posts(20) }, dave: { posts: posts(3) } })
+  try {
+    const items = await feedOf(await get(`/mentions/${web.domain('alice')}.xml`))
+    t.is(items.length, 42)
+    const html = await (await get(`/mentions/${web.domain('alice')}`)).text()
+    t.is((html.match(/<li>/g) || []).length, 42)
+    t.is((await (await get(`/mentions/${web.domain('alice')}.json`)).json()).length, 42)
+  } finally { await web.close() }
+})

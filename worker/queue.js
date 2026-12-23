@@ -6,13 +6,11 @@
 import { loadRoll } from './blogroll.js'
 import { circleFor } from './circle.js'
 import { loadFeed } from './feeds.js'
-import { mentionCandidates, verifyMention, knownMentions, saveMentions, postBody } from './mentions.js'
-import { isFullText } from './fulltext.js'
-import { fetchText } from './fetch.js'
-import { webHref } from './html.js'
+import { mentionCandidates, verifyMention, knownMentions, saveMentions } from './mentions.js'
 import { bareHost, isoDate } from './utils.js'
 import { feedStatus } from './feed-status.js'
 import { isDenied } from './denied.js'
+import { tagRows, saveTags } from './tags.js'
 
 const HOUR = 3600000
 export const ROLL_EVERY = 24 * HOUR
@@ -27,7 +25,7 @@ export const register = (db, home, now = Date.now()) => db.prepare(
    ON CONFLICT(domain) DO UPDATE SET registered = 1, home = excluded.home, roll_due = excluded.roll_due`
 ).bind(bareHost(home), home, now, now, now).run()
 
-export const toBlogs = rows => new Map(rows.map(row => [row.domain, { ...row, roll: row.roll ? JSON.parse(row.roll) : [], seen: row.seen ? JSON.parse(row.seen) : [] }]))
+export const toBlogs = rows => new Map(rows.map(row => [row.domain, { ...row, roll: row.roll ? JSON.parse(row.roll) : [] }]))
 
 const loadBlogs = async db => toBlogs((await db.prepare('SELECT * FROM blogs').all()).results)
 
@@ -122,14 +120,11 @@ const metered = (db, meter) => {
 }
 
 // a roll job is at most an update and a batch; a feed job a lookup per owner,
-// a save and an update
+// a save, its tags and an update
 const ROLL_QUERIES = 2
-const feedQueries = feed => feed.owners.length + 3
-// post pages already read, per excerpt blog. a feed holds 10 or 20 posts
-const SEEN_KEEP = 200
-// mentions only count going forward: a feed's newest posts are plenty. one
-// carrying hundreds would otherwise never finish (more pages than SEEN_KEEP)
-const POSTS_PER_FEED = 20
+const feedQueries = feed => feed.owners.length + 4
+// mentions and tags only count going forward: a feed's newest 42 are plenty
+const POSTS_PER_FEED = 42
 const newestPosts = posts => posts
   .map((post, i) => ({ post, i, date: isoDate(post.date) || '' }))
   .sort((a, b) => b.date.localeCompare(a.date) || a.i - b.i)
@@ -177,35 +172,9 @@ const fetchFeedFor = async (blog, target, opts) => {
   return feed
 }
 
-// excerpts hide their links: read each new post from its own page, once.
-// a link found there is already verified
-const excerptMentions = async (target, feed, read, { opts, stats, knownFor }) => {
-  const verified = []
-  for (const post of feed.posts) {
-    const url = webHref(post.url, feed.url)
-    if (!url || bareHost(url) !== target.domain || read.has(url)) continue
-    const page = await fetchText(url, opts)
-    if (opts.meter.refused) return { verified, finished: false }
-    // a server error or no answer gets another go next pass
-    if (!page.ok && (!page.status || page.status >= 500)) {
-      stats.errors.push({ domain: target.domain, error: `post: ${page.error}` })
-      continue
-    }
-    read.add(url)
-    const body = page.ok && postBody(page.text)
-    if (!body) continue
-    for (const owner of target.owners) {
-      const known = await knownFor(owner)
-      for (const mention of mentionCandidates(target.domain, [{ ...post, url, content: body }], owner, feed.url)) {
-        if (!known.has(mention)) verified.push(mention)
-      }
-    }
-  }
-  return { verified, finished: true }
-}
-
-// whole posts: every new link to an owner, checked on the real post
-const fullTextMentions = async (target, feed, { opts, stats, knownFor }) => {
+// only what the feed carries: a summary-only feed's links stay hidden. every
+// new link to an owner is checked on the real post
+const feedMentions = async (target, feed, { opts, stats, knownFor }) => {
   const verified = []
   for (const owner of target.owners) {
     const known = await knownFor(owner)
@@ -229,23 +198,18 @@ const readFeed = async (target, ctx) => {
   if (!feed) return false
   feed.posts = newestPosts(feed.posts)
 
-  const read = new Set(blog.seen || [])
   let found = { verified: [], finished: true }
   if (feed.error) stats.errors.push({ domain: target.domain, error: `feed: ${feed.error}` })
-  else if (!isFullText(feed.posts)) found = await excerptMentions(target, feed, read, ctx)
-  else found = await fullTextMentions(target, feed, ctx)
+  else {
+    found = await feedMentions(target, feed, ctx)
+    await saveTags(db, tagRows(target.domain, feed.posts, feed.url, now))
+  }
 
   // what we checked is kept even if we ran out partway through
   stats.saved += await saveMentions(db, found.verified)
   stats.verified += found.verified.length
   for (const mention of found.verified) (await knownFor(mention.toDomain)).add(mention)
-  const seen = [...read].slice(-SEEN_KEEP)
-  blog.seen = seen
-  if (!found.finished) {
-    // the pages read so far stay read
-    await db.prepare('UPDATE blogs SET seen = ? WHERE domain = ?').bind(JSON.stringify(seen), target.domain).run()
-    return false
-  }
+  if (!found.finished) return false
 
   stats.feeds++
   const { status, error, code, lastPost } = feedStatus(feed, now)
@@ -254,11 +218,11 @@ const readFeed = async (target, ctx) => {
   Object.assign(blog, { feed_status: status, feed_error: error, feed_code: code ?? 0, feed_last_post: lastPost, feed_checked: now, feed_due: next, feed_url: feed.remember, feed_from: target.url })
   // the live roll's title and newest post: a failed read keeps the last ones
   const newest = feed.newestPost || {}
-  await db.prepare('UPDATE blogs SET feed_status = ?, feed_error = ?, feed_code = ?, feed_last_post = ?, seen = ?, feed_checked = ?, feed_due = ?, feed_url = ?, feed_from = ?, ' +
+  await db.prepare('UPDATE blogs SET feed_status = ?, feed_error = ?, feed_code = ?, feed_last_post = ?, feed_checked = ?, feed_due = ?, feed_url = ?, feed_from = ?, ' +
     'feed_title = COALESCE(?, feed_title), post_title = COALESCE(?, post_title), post_url = COALESCE(?, post_url), post_date = COALESCE(?, post_date), ' +
     // the feed's picture as it is now: one it dropped goes too
     'feed_image = CASE WHEN ? THEN ? ELSE feed_image END WHERE domain = ?')
-    .bind(status, error, code ?? 0, lastPost, JSON.stringify(seen), now, next, feed.remember, target.url,
+    .bind(status, error, code ?? 0, lastPost, now, next, feed.remember, target.url,
       feed.title || null, newest.url ? newest.title : null, newest.url || null, newest.date || null,
       feed.error ? 0 : 1, feed.image || null, target.domain).run()
   return true

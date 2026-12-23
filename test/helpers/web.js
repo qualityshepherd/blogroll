@@ -6,7 +6,7 @@
 //
 // roll: friend names. absent = not on blogroll. rollFormat: 'opml' | 'text'
 // rollLink: put any href in the tag (a data: url, another host)
-// posts: { slug, title, date, url, text, links, feedLinks }. a link is a blog
+// posts: { slug, title, date, url, text, links, feedLinks, categories }. a link is a blog
 //   name, { to, path }, or any http url. feedLinks, if set, replaces links in
 //   the feed only. url, if set, is what the feed claims the post's url is.
 //   page, if set, is the post page's whole html
@@ -68,6 +68,7 @@ export const makeWeb = async (blogs) => {
       (blog.truncated
         ? '<description>Words.</description>'
         : `<content:encoded><![CDATA[${body(post.feedLinks || post.links, post.text)}]]></content:encoded>`) +
+      (post.categories || []).map(category => `<category>${esc(category)}</category>`).join('') +
       '</item>').join('') +
     '</channel></rss>'
 

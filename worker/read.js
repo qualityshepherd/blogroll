@@ -12,9 +12,8 @@ import { bump, today } from './db.js'
 const DAY = 86400000
 // strangers asking about unknown blogs can only queue this many checks a day
 export const LAZY_PER_DAY = 20
-const FEED_ITEMS = 50
-// a /mentions page shows the latest hundred; the feed and the embed cover the rest
-const ALL_LIMIT = 100
+// feed, page and json all show the newest 42, same as a roll
+const SHOWN = 42
 
 const LABEL = '[a-z0-9](?:[a-z0-9-]*[a-z0-9])?'
 const DOMAIN_RE = new RegExp(`^(?:${LABEL}\\.)+${LABEL}(?::\\d{1,5})?$`)
@@ -130,7 +129,7 @@ export const mentionFeed = async (db, raw, { site, now = Date.now(), denied }) =
   if (!domain) return notFound()
   const mentions = await mentionsOf(db, domain, denied, now)
   if (!mentions) return rss(domain, site, [explainer(domain, site)])
-  const shown = mentions.slice(0, FEED_ITEMS)
+  const shown = mentions.slice(0, SHOWN)
   const mentioner = shown[0] && await db.prepare('SELECT feed_image FROM blogs WHERE domain = ?').bind(shown[0].from_domain).first()
   return rss(domain, site, shown.map(item), shown[0], webHref(mentioner?.feed_image))
 }
@@ -164,7 +163,7 @@ export const mentionPage = async (db, raw, { site, now = Date.now(), denied } = 
   const mentions = await mentionsOf(db, domain, denied, now)
   if (!mentions) return page(domain, site, `<p>No <code>&lt;link rel="blogroll"&gt;</code> on ${xmlAttr(domain)} yet. <a href="/?domain=${xmlAttr(domain)}">Check it</a> to see how.</p>`)
   if (!mentions.length) return page(domain, site, '<p>No mentions yet.</p>')
-  return page(domain, site, `<ul class="mentions">${mentions.slice(0, ALL_LIMIT).map(entry).join('')}</ul>`)
+  return page(domain, site, `<ul class="mentions">${mentions.slice(0, SHOWN).map(entry).join('')}</ul>`)
 }
 
 // every mention of a blog, for a /mentions page
@@ -172,7 +171,7 @@ export const allMentions = async (db, raw, { now = Date.now(), denied } = {}) =>
   const domain = servable(raw, denied)
   if (!domain) return notFound()
   const mentions = await mentionsOf(db, domain, denied, now) || []
-  return json(mentions.slice(0, ALL_LIMIT).map(mention => pick(mention, ['from_domain', 'from_post', 'from_title', 'from_date', 'to_url', 'via'])))
+  return json(mentions.slice(0, SHOWN).map(mention => pick(mention, ['from_domain', 'from_post', 'from_title', 'from_date', 'to_url', 'via'])))
 }
 
 // one page's mentions, for the embed under a post

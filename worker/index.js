@@ -9,6 +9,7 @@ import { checkDomain } from './check.js'
 import { trackHit } from './hit.js'
 import { loadDenied, isDenied } from './denied.js'
 import { cached } from './edge.js'
+import { tagFeed, tagPage } from './tags.js'
 
 // cron gets 15 min of wall clock; stop starting work well before that
 const RUN_FOR_MS = 10 * 60000
@@ -37,6 +38,8 @@ const READS = [
   [/^\/mentions\/(.+)\.xml$/, mentionFeed],
   [/^\/mentions\/(.+)\.json$/, allMentions],
   [/^\/mentions\/([^/]+)$/, mentionPage],
+  [/^\/tags\/(.+)\.xml$/, tagFeed],
+  [/^\/tags\/([^/]+)$/, tagPage],
   [/^\/circle\/(.+)\.opml$/, circleOpml],
   [/^\/roll\/(.+)\.opml$/, rollOpml],
   [/^\/roll\/(.+)\.json$/, rollJson]

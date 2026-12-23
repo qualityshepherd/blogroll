@@ -111,38 +111,16 @@ test('queue: a feed cannot speak for a post on another blog', async t => {
   } finally { await web.close() }
 })
 
-test('queue: an excerpt feed is read from its post pages', async t => {
+test('queue: a summary-only feed is never read past: no post pages, only what the feed carries', async t => {
   const blogs = pals()
   blogs.bob.truncated = true
   const { web, db } = await setup(blogs)
   try {
     await drain(db)
-    t.deepEqual(from(db).sort(), [web.domain('bob'), web.domain('carol')].sort())
+    t.is(web.hitsFor('bob').filter(hit => hit.includes('/posts/')).length, 0)
+    t.deepEqual(from(db), [web.domain('carol')])
   } finally { await web.close() }
 })
-
-test('queue: an excerpt post page is read once, not every pass', async t => {
-  const blogs = pals()
-  blogs.bob.truncated = true
-  const { web, db } = await setup(blogs)
-  try {
-    await drain(db)
-    const pageHits = () => web.hitsFor('bob').filter(hit => hit.includes('/posts/')).length
-    const before = pageHits()
-    await drain(db, { now: NOW + FEED_EVERY })
-    t.is(pageHits(), before)
-    web.blogs.bob.posts.unshift({ slug: 'new-one', links: [{ to: 'alice', path: '/posts/2' }] })
-    await drain(db, { now: NOW + 2 * FEED_EVERY })
-    t.is(pageHits(), before + 1)
-    t.is(from(db).filter(domain => domain === web.domain('bob')).length, 2)
-  } finally { await web.close() }
-})
-
-// one feed that can't be saved (a post title past D1'state 2MB a value) must not
-// stall the queue: it's marked broken, waits its turn, and the rest get read
-// a friend with no tag is checked once when they turn up on a roll, then left
-// alone: if they add one later they'll come check it. friends with a tag keep
-// being read daily, their rolls change
 test('queue: a friend with no tag is looked at once, a friend with one every day', async t => {
   const blogs = { alice: { roll: ['bob', 'carol'] }, bob: { posts: [{ text: FULL }] }, carol: { roll: ['dan'], posts: [{ text: FULL }] }, dan: {} }
   const { web, db } = await setup(blogs)
@@ -232,19 +210,17 @@ test('queue: a roll\'s own blogs go before friends of friends when both are due'
   } finally { await web.close() }
 })
 
-// a feed carrying hundreds of excerpt posts once read a page at a time,
-// forgot the oldest pages it had read, and never finished: every run went to
-// it. mentions only count going forward, so the newest 20 are plenty
-test('queue: only a feed\'s newest 20 posts are looked at, so a huge one still finishes', async t => {
-  const blogs = { alice: { roll: ['bob'] }, bob: { truncated: true, posts: Array.from({ length: 30 }, (_, i) => ({ slug: `p${i}`, text: '<p>A teaser.</p>' })) } }
+// mentions and tags only count going forward: a feed's newest 42 are plenty,
+// and a feed carrying hundreds still finishes
+test('queue: only a feed\'s newest 42 posts are looked at', async t => {
+  const blogs = { alice: { roll: ['bob'] }, bob: { posts: Array.from({ length: 50 }, (unused, i) => ({ slug: `p${i}`, text: FULL, links: ['alice'] })) } }
   const { web, db } = await setup(blogs)
   try {
     await drain(db)
-    t.is(web.hitsFor('bob').filter(hit => hit.includes('/posts/')).length, 20)
+    t.is(from(db, web.domain('alice')).length, 42)
     t.ok(rows(db, 'SELECT feed_checked FROM blogs WHERE domain = ?', web.domain('bob'))[0].feed_checked)
   } finally { await web.close() }
 })
-
 test('queue: a feed that blows up is marked broken and the rest still get read', async t => {
   const blogs = { alice: { roll: ['bob', 'carol'] }, bob: { posts: [{ title: 'x'.repeat(2100000), text: FULL }] }, carol: { posts: [{ text: FULL }] } }
   const { web, db } = await setup(blogs)
@@ -254,29 +230,6 @@ test('queue: a feed that blows up is marked broken and the rest still get read',
     t.is(row('carol').feed_status, 'ok')
     t.is(row('bob').feed_status, 'error')
     t.ok(row('bob').feed_due > NOW)
-  } finally { await web.close() }
-})
-
-test('queue: a sidebar link on an excerpt blog is not a mention', async t => {
-  const blogs = pals()
-  blogs.bob.truncated = true
-  blogs.bob.posts = [{ slug: 'p', page: '<html><body><article><p>nothing here</p></article><aside><a href="ALICE">my roll</a></aside></body></html>' }]
-  const { web, db } = await setup(blogs)
-  web.blogs.bob.posts[0].page = web.blogs.bob.posts[0].page.replace('ALICE', web.home('alice'))
-  try {
-    await drain(db)
-    t.falsy(from(db).includes(web.domain('bob')))
-  } finally { await web.close() }
-})
-
-test('queue: running out mid-way through excerpt pages picks up where it left off', async t => {
-  const blogs = pals()
-  blogs.bob.truncated = true
-  blogs.bob.posts = [1, 2, 3, 4].map(num => ({ slug: `p${num}`, links: [{ to: 'alice', path: `/posts/${num}` }] }))
-  const { web, db } = await setup(blogs)
-  try {
-    await drain(db, { budget: 4 })
-    t.is(from(db).filter(domain => domain === web.domain('bob')).length, 4)
   } finally { await web.close() }
 })
 

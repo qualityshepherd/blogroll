@@ -31,12 +31,31 @@ export const parseFeedTitle = xml => decodeEntities(extractCdata(extractTag(xml,
 // attributes allowed: <item rdf:about=…>, <entry xml:lang=…>, blogger's <entry gd:etag=…>
 const blocks = (xml, tag) => [...xml.matchAll(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'gi'))].map(match => match[1])
 
-const parseRssItem = itemXml => ({
-  title: decodeEntities(extractCdata(extractTag(itemXml, 'title'))),
-  url: decodeEntities(extractCdata(extractTag(itemXml, 'link')).replace(/<[^>]+>/g, '').trim()),
-  date: isoDate(extractTag(itemXml, 'pubDate') || extractTag(itemXml, 'dc:date')) || '',
-  content: postHtml(extractTag(itemXml, 'content:encoded') || extractTag(itemXml, 'description'))
-})
+// "Small Web", small-web and #smallweb are one tag. wordpress's default
+// category says nothing about the post
+export const tagName = raw => raw.toLowerCase().replace(/[^\p{L}\p{N}_]/gu, '')
+const NOT_TAGS = new Set(['', 'uncategorized'])
+
+// #words in the post's text: not in code, not anchors, colors or numbers
+const hashtags = html => {
+  const text = html.replace(/<(pre|code|style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ')
+  return [...text.matchAll(/(?:^|[\s(])#(\p{L}[\p{L}\p{N}_]*)/gu)].map(match => match[1])
+}
+
+const postTags = (categories, html) =>
+  [...new Set([...categories, ...hashtags(html)].map(tagName))].filter(tag => !NOT_TAGS.has(tag))
+
+const parseRssItem = itemXml => {
+  const content = postHtml(extractTag(itemXml, 'content:encoded') || extractTag(itemXml, 'description'))
+  const categories = blocks(itemXml, 'category').map(category => decodeEntities(extractCdata(category)))
+  return {
+    title: decodeEntities(extractCdata(extractTag(itemXml, 'title'))),
+    url: decodeEntities(extractCdata(extractTag(itemXml, 'link')).replace(/<[^>]+>/g, '').trim()),
+    date: isoDate(extractTag(itemXml, 'pubDate') || extractTag(itemXml, 'dc:date')) || '',
+    content,
+    tags: postTags(categories, content)
+  }
+}
 
 // the post is rel="alternate" (or no rel); blogger lists replies, edit, self first
 const linkAttr = (tag, name) => tag.match(new RegExp(`\\s${name}=["']([^"']*)["']`, 'i'))?.[1]
@@ -46,12 +65,17 @@ const atomPostUrl = (entryXml) => {
   return decodeEntities(linkAttr(post || links[0] || '', 'href') || '')
 }
 
-const parseAtomEntry = entryXml => ({
-  title: decodeEntities(extractCdata(extractTag(entryXml, 'title'))),
-  url: atomPostUrl(entryXml) || extractCdata(extractTag(entryXml, 'link')),
-  date: isoDate(extractTag(entryXml, 'published') || extractTag(entryXml, 'updated')) || '',
-  content: postHtml(extractTag(entryXml, 'content') || extractTag(entryXml, 'summary'))
-})
+const parseAtomEntry = entryXml => {
+  const content = postHtml(extractTag(entryXml, 'content') || extractTag(entryXml, 'summary'))
+  const categories = (entryXml.match(/<category\b[^>]*>/gi) || []).map(category => decodeEntities(linkAttr(category, 'term') || ''))
+  return {
+    title: decodeEntities(extractCdata(extractTag(entryXml, 'title'))),
+    url: atomPostUrl(entryXml) || extractCdata(extractTag(entryXml, 'link')),
+    date: isoDate(extractTag(entryXml, 'published') || extractTag(entryXml, 'updated')) || '',
+    content,
+    tags: postTags(categories, content)
+  }
+}
 
 export const parseFeed = xml => isAtom(xml)
   ? blocks(xml, 'entry').map(parseAtomEntry)

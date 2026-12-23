@@ -157,3 +157,38 @@ test('FeedParser: escaped atom content reads as html', t => {
     '<content type="html">&lt;a href=&quot;https://b.com/x&quot;&gt;here&lt;/a&gt;</content></entry></feed>'
   t.is(parseFeed(xml)[0].content, '<a href="https://b.com/x">here</a>')
 })
+
+// tags: what a post says it's about, for tag feeds. categories and #hashtags
+// in the text both count, lowercased, spaces and dashes dropped so
+// "Small Web", small-web and #smallweb are the same tag
+test('parseFeed: rss categories are a post\'s tags', t => {
+  const rss = '<rss><channel><item><link>https://a.com/p</link>' +
+    '<category>TTRPG</category><category><![CDATA[Small Web]]></category><category>small-web</category>' +
+    '<description>hi</description></item></channel></rss>'
+  t.deepEqual(parseFeed(rss)[0].tags, ['ttrpg', 'smallweb'])
+})
+
+test('parseFeed: atom categories are a post\'s tags', t => {
+  const atom = '<feed xmlns="http://www.w3.org/2005/Atom"><entry><link href="https://a.com/p"/>' +
+    '<category term="IndieWeb"/><category scheme="x" term="rss" label="RSS"></category>' +
+    '<content>hi</content></entry></feed>'
+  t.deepEqual(parseFeed(atom)[0].tags, ['indieweb', 'rss'])
+})
+
+test('parseFeed: #hashtags in the post are tags too', t => {
+  const rss = '<rss><channel><item><link>https://a.com/p</link><category>rss</category>' +
+    '<description><![CDATA[<p>Post. (#FKR) and #RSS</p><p>#blogroll #indieweb</p>]]></description></item></channel></rss>'
+  t.deepEqual(parseFeed(rss)[0].tags, ['rss', 'fkr', 'blogroll', 'indieweb'])
+})
+
+test('parseFeed: anchors, colors, entities, numbers and code aren\'t hashtags', t => {
+  const html = '<p style="color:#fff">see <a href="#notes">notes</a> at https://a.com/#top, it&#39;s #1</p>' +
+    '<pre>#include x</pre><code>#define y</code><style>p{color:#abc}</style>'
+  const rss = `<rss><channel><item><link>https://a.com/p</link><description><![CDATA[${html}]]></description></item></channel></rss>`
+  t.deepEqual(parseFeed(rss)[0].tags, [])
+})
+
+test('parseFeed: "uncategorized" isn\'t a tag', t => {
+  const rss = '<rss><channel><item><link>https://a.com/p</link><category>Uncategorized</category><description>hi</description></item></channel></rss>'
+  t.deepEqual(parseFeed(rss)[0].tags, [])
+})
