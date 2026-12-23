@@ -105,7 +105,7 @@ const entry = row => {
   if (!post) return ''
   return `<li><a href="${xmlAttr(post)}" rel="nofollow ugc">${xmlAttr(row.title || post)}</a>` +
     ` · ${xmlAttr(row.domain)} · <time>${xmlAttr(row.date.slice(0, 10))}</time>` +
-    (row.tags.length ? ` · ${row.tags.map(tag => `<a href="/tags/${xmlAttr(tag)}">#${xmlAttr(tag)}</a>`).join(' ')}` : '') + '</li>'
+    (row.tags.length ? ` <span class="post-tags">${row.tags.map(tag => `<a href="/tags/${xmlAttr(tag)}">#${xmlAttr(tag)}</a>`).join(' ')}</span>` : '') + '</li>'
 }
 
 export const tagPage = async (db, raw, { site, denied }) => {

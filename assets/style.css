@@ -76,6 +76,10 @@ body {
 .mentions { padding-left: var(--space-4); }
 .mentions li { margin-bottom: var(--space-2); color: var(--color-text-muted); }
 .mentions a { color: var(--color-text-primary); }
+/* a post's tags: smaller, in blogroll's tan, each a way to wander off */
+.mentions .post-tags { font-size: 0.8em; }
+.mentions .post-tags a { color: var(--color-accent); text-decoration: none; }
+.mentions .post-tags a:hover { text-decoration: underline; }
 
 h2 {
   font-family: var(--font-heading);
