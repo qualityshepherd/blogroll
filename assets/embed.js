@@ -167,7 +167,7 @@
     // your mentions or a tag is a guest, not a blog: a dashed ring in
     // blogroll's own color, a little darker
     ':where(.blogroll-roll-guest) :where(.blogroll-roll-image,.blogroll-roll-mark){outline:2px dashed #957a65;outline-offset:1px;filter:brightness(.8)}' +
-    ':where(.blogroll-roll-blog,.blogroll-roll-via,.blogroll-roll time){flex:none;white-space:nowrap}' +
+    ':where(.blogroll-roll-blog,.blogroll-roll time){flex:none;white-space:nowrap}' +
     ':where(.blogroll-roll-post){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
   const styleRoll = () => {
     if (script.hasAttribute('data-bare') || document.querySelector('style[data-blogroll]')) return
@@ -202,17 +202,12 @@
         const post = document.createElement('a')
         post.className = 'blogroll-roll-post'
         post.href = postUrl
-        post.textContent = blog.post.title || postUrl
+        // a guest's post is someone's: it says whose, on the same line, so
+        // any layout that has room for a post has room for it
+        const whose = blog.guest && blog.post.domain ? ` · ${blog.post.domain}` : ''
+        post.textContent = (blog.post.title || postUrl) + whose
         post.rel = 'noopener'
         li.appendChild(post)
-        // a guest's post is someone's: say whose
-        if (blog.guest && blog.post.domain) {
-          li.appendChild(document.createTextNode(' '))
-          const via = document.createElement('span')
-          via.className = 'blogroll-roll-via'
-          via.textContent = blog.post.domain
-          li.appendChild(via)
-        }
       }
       // the newest post's date, or the last one the cron saw
       const when = (blog.post && blog.post.date) || blog.updated
