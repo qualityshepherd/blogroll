@@ -157,3 +157,16 @@ test('tags: an empty or junk tag in the list is a 404', async t => {
     t.is((await get('/tags/rss,no%20spaces.xml')).status, 404)
   } finally { await web.close() }
 })
+
+// every tag a post carries, each a way to wander off to that tag
+test('tags: each post shows all its tags, on the page as links and in the feed as categories', async t => {
+  const { web, get } = await setup({ alice: { roll: ['bob'] }, bob: { posts: [{ slug: 'p', categories: ['rss', 'Gemini'] }] } })
+  try {
+    const html = await (await get('/tags/rss')).text()
+    t.contains(html, '<a href="/tags/gemini">#gemini</a>')
+    t.contains(html, '<a href="/tags/rss">#rss</a>')
+    const xml = await (await get('/tags/rss.xml')).text()
+    t.contains(xml, '<category>gemini</category>')
+    t.contains(xml, '<category>rss</category>')
+  } finally { await web.close() }
+})

@@ -66,6 +66,16 @@ export const postsTagged = async (db, tag, denied) => {
   return results.filter(row => reached.has(row.domain)).slice(0, SHOWN)
 }
 
+// the shown posts, each with every tag it carries, for wandering off to them
+const withTheirTags = async (db, posts) => {
+  if (!posts.length) return posts
+  const { results } = await db.prepare(`SELECT post, tag FROM tags WHERE post IN (${posts.map(() => '?').join(',')}) ORDER BY tag`)
+    .bind(...posts.map(row => row.post)).all()
+  const tagsOf = new Map()
+  for (const row of results) tagsOf.set(row.post, [...(tagsOf.get(row.post) || []), row.tag])
+  return posts.map(row => ({ ...row, tags: tagsOf.get(row.post) || [] }))
+}
+
 const rfc822 = row => new Date(row.date).toUTCString()
 
 const item = row => '<item>' +
@@ -74,12 +84,13 @@ const item = row => '<item>' +
   `<guid isPermaLink="true">${xmlAttr(row.post)}</guid>` +
   `<pubDate>${rfc822(row)}</pubDate>` +
   `<description>${xmlAttr(`<p>${xmlAttr(row.domain)}</p>`)}</description>` +
+  row.tags.map(tag => `<category>${xmlAttr(tag)}</category>`).join('') +
   '</item>'
 
 export const tagFeed = async (db, raw, { site, denied }) => {
   const { tag, res } = resolve(raw, '.xml')
   if (res) return res
-  const posts = await postsTagged(db, tag, denied)
+  const posts = await withTheirTags(db, await postsTagged(db, tag, denied))
   return new Response('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>' +
     `<title>${xmlAttr(hashtags(tag))}</title><link>${xmlAttr(`${site}/tags/${tag}`)}</link>` +
     `<description>The newest posts tagged ${xmlAttr(hashtags(tag))}, from blogs on blogrolls</description>` +
@@ -93,13 +104,14 @@ const entry = row => {
   const post = webHref(row.post)
   if (!post) return ''
   return `<li><a href="${xmlAttr(post)}" rel="nofollow ugc">${xmlAttr(row.title || post)}</a>` +
-    ` · ${xmlAttr(row.domain)} · <time>${xmlAttr(row.date.slice(0, 10))}</time></li>`
+    ` · ${xmlAttr(row.domain)} · <time>${xmlAttr(row.date.slice(0, 10))}</time>` +
+    (row.tags.length ? ` · ${row.tags.map(tag => `<a href="/tags/${xmlAttr(tag)}">#${xmlAttr(tag)}</a>`).join(' ')}` : '') + '</li>'
 }
 
 export const tagPage = async (db, raw, { site, denied }) => {
   const { tag, res } = resolve(raw, '')
   if (res) return res
-  const posts = await postsTagged(db, tag, denied)
+  const posts = await withTheirTags(db, await postsTagged(db, tag, denied))
   const body = posts.length ? `<ul class="mentions">${posts.map(entry).join('')}</ul>` : '<p>Nothing tagged this yet.</p>'
   return new Response('<!doctype html><html lang="en"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
