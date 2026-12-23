@@ -178,6 +178,15 @@ test('page: an owner\'s mentions, readable in a browser', async t => {
   } finally { await web.close() }
 })
 
+test('page: carries a card for when it is shared', async t => {
+  const { web, get } = await setup()
+  try {
+    const html = await (await get(`/mentions/${web.domain('alice')}`)).text()
+    t.contains(html, `<meta property="og:title" content="Mentions of ${web.domain('alice')}">`)
+    t.contains(html, '<meta property="og:image" content="https://blogroll.example/og.png">')
+  } finally { await web.close() }
+})
+
 test('page: a post title can\'t put html on the page', async t => {
   const { web, get } = await setup({
     alice: { roll: ['bob'] },

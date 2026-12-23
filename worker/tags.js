@@ -6,7 +6,7 @@ import { tagList } from './feedParser.js'
 import { isDenied } from './denied.js'
 import { blogsOn } from './blogroll.js'
 import { headers, notFound } from './read.js'
-import { bareHost, isoDate, xmlAttr } from './utils.js'
+import { bareHost, isoDate, xmlAttr, cardTags } from './utils.js'
 import { webHref } from './html.js'
 import { blogsIn } from './db.js'
 import { colorOf } from './roll.js'
@@ -153,6 +153,7 @@ export const tagPage = async (db, raw, { site, denied }) => {
   return new Response('<!doctype html><html lang="en"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
     `<title>${xmlAttr(hashtags(tag))}</title>` +
+    cardTags({ title: hashtags(tag), description: `The newest posts tagged ${hashtags(tag)}, from blogs on blogrolls`, url: `${site}/tags/${tag}`, image: `${site}/tag.png` }) +
     '<link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/style.css">' +
     `<link rel="alternate" type="application/rss+xml" href="/tags/${xmlAttr(tag)}.xml">` +
     '</head><body><main class="container"><header><h1 class="logo"><a href="/">blogroll</a></h1></header>' +

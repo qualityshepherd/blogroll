@@ -5,7 +5,7 @@ import { circleFor } from './circle.js'
 import { blogsOn } from './blogroll.js'
 import { isDenied } from './denied.js'
 import { register } from './queue.js'
-import { bareHost, xmlAttr } from './utils.js'
+import { bareHost, xmlAttr, cardTags } from './utils.js'
 import { webHref } from './html.js'
 import { urlMatchKey } from './url-normalize.js'
 import { bump, today } from './db.js'
@@ -139,6 +139,7 @@ export const mentionFeed = async (db, raw, { site, now = Date.now(), denied }) =
 const page = (domain, site, body) => new Response('<!doctype html><html lang="en"><head><meta charset="utf-8">' +
   '<meta name="viewport" content="width=device-width, initial-scale=1">' +
   `<title>Mentions of ${xmlAttr(domain)}</title>` +
+  cardTags({ title: `Mentions of ${domain}`, description: `Posts from ${domain}'s circle that link to it`, url: `${site}/mentions/${domain}`, image: `${site}/og.png`, wide: true }) +
   '<link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/style.css">' +
   `<link rel="alternate" type="application/rss+xml" href="/mentions/${xmlAttr(domain)}.xml">` +
   '</head><body><main class="container"><header><h1 class="logo"><a href="/">blogroll</a></h1></header>' +

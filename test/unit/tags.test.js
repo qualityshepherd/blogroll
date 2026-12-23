@@ -239,3 +239,15 @@ test('tags: a tag the post no longer carries is dropped on the next read', async
   await saveTags(db, tagRows('a.example', post(['rss', 'ai']), 'https://a.example/feed', NOW))
   t.is(db.changes, before)
 })
+
+// shared on mastodon and the like: a card that says what the page is
+test('tags: the page carries a card for when it is shared', async t => {
+  const { web, get } = await setup({ alice: { roll: ['bob'] }, bob: { posts: [] } })
+  try {
+    const html = await (await get('/tags/indieweb,rss')).text()
+    t.contains(html, '<meta property="og:title" content="#indieweb #rss">')
+    t.contains(html, '<meta property="og:description" content="The newest posts tagged #indieweb #rss, from blogs on blogrolls">')
+    t.contains(html, '<meta property="og:image" content="https://blogroll.example/tag.png">')
+    t.contains(html, '<meta property="og:url" content="https://blogroll.example/tags/indieweb,rss">')
+  } finally { await web.close() }
+})
