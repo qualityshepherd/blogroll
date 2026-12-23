@@ -150,9 +150,9 @@
     const mark = svg('svg', { class: 'blogroll-roll-mark', width: '48', height: '48', viewBox: '0 0 48 48', 'aria-hidden': 'true' })
     mark.appendChild(svg('circle', { cx: '24', cy: '24', r: '24', fill: color, 'fill-opacity': '0.2' }))
     const letter = svg('text', { x: '24', y: '24', 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': '22', fill: color })
-    // "The Grumpy Welshman" is a G
+    // "The Grumpy Welshman" is a G. a tag is a #
     const name = (blog.title || blog.domain || '').replace(/^\s*(the|an?)\s+(?=\S)/i, '')
-    letter.textContent = (name.match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase()
+    letter.textContent = blog.guest === 'tag' ? '#' : (name.match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase()
     mark.appendChild(letter)
     return mark
   }
@@ -164,10 +164,10 @@
   const ROLL_STYLE = ':where(.blogroll-roll){list-style:none;padding:0}' +
     ':where(.blogroll-roll li){display:flex;align-items:center;gap:.75em;margin-bottom:.75em}' +
     ':where(.blogroll-roll-image,.blogroll-roll-mark){flex:none;width:2em;height:2em;border-radius:50%}' +
-    // a mentions feed is a guest, not a blog: a dashed ring in blogroll's own
-    // color, a little darker
-    ':where(.blogroll-roll-mentions) :where(.blogroll-roll-image,.blogroll-roll-mark){outline:2px dashed #957a65;outline-offset:1px;filter:brightness(.8)}' +
-    ':where(.blogroll-roll-blog,.blogroll-roll time){flex:none;white-space:nowrap}' +
+    // your mentions or a tag is a guest, not a blog: a dashed ring in
+    // blogroll's own color, a little darker
+    ':where(.blogroll-roll-guest) :where(.blogroll-roll-image,.blogroll-roll-mark){outline:2px dashed #957a65;outline-offset:1px;filter:brightness(.8)}' +
+    ':where(.blogroll-roll-blog,.blogroll-roll-via,.blogroll-roll time){flex:none;white-space:nowrap}' +
     ':where(.blogroll-roll-post){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
   const styleRoll = () => {
     if (script.hasAttribute('data-bare') || document.querySelector('style[data-blogroll]')) return
@@ -185,7 +185,9 @@
       const home = web(blog.home)
       if (!home) continue
       const li = document.createElement('li')
-      if (blog.mentions === true) li.className = 'blogroll-roll-mentions'
+      // guests: -mentions stays for css written before tags
+      if (blog.guest === 'tag') li.className = 'blogroll-roll-guest blogroll-roll-tag'
+      else if (blog.mentions === true) li.className = 'blogroll-roll-guest blogroll-roll-mentions'
       li.appendChild(picture(blog))
       li.appendChild(document.createTextNode(' '))
       const name = document.createElement('a')
@@ -203,6 +205,14 @@
         post.textContent = blog.post.title || postUrl
         post.rel = 'noopener'
         li.appendChild(post)
+        // a guest's post is someone's: say whose
+        if (blog.guest && blog.post.domain) {
+          li.appendChild(document.createTextNode(' '))
+          const via = document.createElement('span')
+          via.className = 'blogroll-roll-via'
+          via.textContent = blog.post.domain
+          li.appendChild(via)
+        }
       }
       // the newest post's date, or the last one the cron saw
       const when = (blog.post && blog.post.date) || blog.updated

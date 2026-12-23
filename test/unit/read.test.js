@@ -488,24 +488,34 @@ test('roll json: no newest post on file yet, the date the cron already had still
 
 // a mentions feed from this blogroll is a guest, not a blog: the embed rings it.
 // the same path on anyone else's site is just a feed
-test('roll json: a mentions feed from this blogroll is marked as one', async t => {
-  const web = await makeWeb({ hub: {}, carol: { posts: [] } })
+// guests sit on the roll beside blogs, each read from our own tables: never
+// fetched, and no two share anything
+test('roll json: guests show beside blogs, each with its own newest post', async t => {
+  const web = await makeWeb({
+    alice: {},
+    bob: { image: 'https://bob.example/me.png', posts: [{ slug: 'hi', title: 'Hi Alice', categories: ['RSS'], links: ['alice'] }] }
+  })
   try {
-    const roll = [`${web.home('carol')}mentions/alice.xml`, `${web.home('hub')}mentions/alice.xml`]
+    const roll = [web.home('bob'), 'https://blogroll.example/mentions/' + web.domain('alice') + '.xml', 'https://blogroll.example/tags/rss.xml', 'https://blogroll.example/tags/fkr.xml']
     web.blogs.alice = { rollLink: `data:text/plain,${encodeURIComponent(roll.join('\n'))}` }
     const db = makeDb()
     await register(db, web.home('alice'), NOW)
-    await drain(db)
-    const env = { DB: db, DOMAIN_NAME: web.domain('hub') }
-    const res = await worker.fetch(new Request(`https://${web.domain('hub')}/roll/${web.domain('alice')}.json`), env)
-    const marked = Object.fromEntries((await res.json()).map(blog => [blog.domain, blog.mentions]))
-    t.deepEqual(marked, { [web.domain('carol')]: false, [web.domain('hub')]: true })
-    // and opens the mentions you can read, not the xml or the front page
-    const guest = (await (await worker.fetch(new Request(`https://${web.domain('hub')}/roll/${web.domain('alice')}.json`), env)).json()).find(blog => blog.mentions)
-    t.is(guest.home, `${web.home('hub')}mentions/alice`)
+    for (let i = 0; i < 100; i++) if ((await runQueue(db, { now: NOW, budget: 1000, queries: 1000, domain: 'blogroll.example' })).idle) break
+    const env = { DB: db, DOMAIN_NAME: 'blogroll.example' }
+    const shown = await (await worker.fetch(new Request(`https://blogroll.example/roll/${web.domain('alice')}.json`), env)).json()
+    const guests = shown.filter(entry => entry.guest)
+    const mentions = guests.find(entry => entry.guest === 'mentions')
+    t.is(mentions.home, `https://blogroll.example/mentions/${web.domain('alice')}`)
+    t.is(mentions.mentions, true)
+    t.deepEqual([mentions.post.url, mentions.post.domain, mentions.image], [web.post('bob', 'hi'), web.domain('bob'), 'https://bob.example/me.png'])
+    const rss = guests.find(entry => entry.tag === 'rss')
+    t.deepEqual([rss.guest, rss.title, rss.home, rss.mentions, rss.image], ['tag', '#rss', 'https://blogroll.example/tags/rss', false, null])
+    t.deepEqual([rss.post.url, rss.post.domain], [web.post('bob', 'hi'), web.domain('bob')])
+    const quiet = guests.find(entry => entry.tag === 'fkr')
+    t.is(quiet.post, null)
+    t.is(new Set(shown.map(entry => entry.color)).size, 4)
   } finally { await web.close() }
 })
-
 test('roll json: no two blogs on a roll share a color, until there are more blogs than colors', async t => {
   const names = Array.from({ length: 12 }, (_, i) => `pal${i}`)
   const blogs = { alice: { roll: names } }

@@ -375,3 +375,20 @@ test('check: each blog comes with its picture and its color', async t => {
     t.not(bob, carol)
   } finally { await web.close() }
 })
+
+// guests come from our own tables: never fetched, always readable, and the
+// same line the live roll will show
+test('check: guests on the roll are never fetched, and say what they are', async t => {
+  const web = await makeWeb({ alice: {}, bob: { posts: [{ text: full, categories: ['rss'] }] } })
+  const db = makeDb()
+  try {
+    const lines = [web.home('bob'), 'https://blogroll.example/mentions/' + web.domain('alice') + '.xml', 'https://blogroll.example/tags/rss.xml']
+    web.blogs.alice.rollLink = `data:,${encodeURIComponent(lines.join('\n'))}`
+    const report = await check(db, web, 'alice', { domain: 'blogroll.example', site: 'https://blogroll.example' })
+    const [blog, mentions, rss] = report.roll
+    t.is(blog.guest, undefined)
+    t.deepEqual([mentions.guest, mentions.mentions, mentions.status, mentions.home], ['mentions', true, 'ok', `https://blogroll.example/mentions/${web.domain('alice')}`])
+    t.deepEqual([rss.guest, rss.tag, rss.title, rss.status, rss.home], ['tag', 'rss', '#rss', 'ok', 'https://blogroll.example/tags/rss'])
+    t.is(new Set(report.roll.map(entry => entry.color)).size, 3)
+  } finally { await web.close() }
+})

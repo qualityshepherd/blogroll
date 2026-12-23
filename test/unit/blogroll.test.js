@@ -475,3 +475,35 @@ test('skippedLines: in markdown only list items without a link are mistakes', t 
 test('parseBlogroll: a plain text roll reads the same as before', t => {
   t.deepEqual(parseBlogroll('https://a.example\nhttps://b.example/feed.xml\n').map(blog => blog.domain), ['a.example', 'b.example'])
 })
+
+// guests: this blogroll's own feeds on a roll. each is its own entry, known
+// by its address, never a blog: a roll can hold your mentions and any tags
+const SITE = 'blogroll.example'
+test('guests: mentions and tag feeds from this blogroll are guests, each its own entry', t => {
+  const text = [
+    'https://bob.example/',
+    'https://blogroll.example/mentions/me.example.xml',
+    'https://blogroll.example/tags/rss.xml',
+    'https://blogroll.example/tags/indieweb',
+    'https://blogroll.example/tags/rss.xml'
+  ].join('\n')
+  const roll = parseBlogroll(text, 'https://me.example/blogroll.txt', new Set(['me.example']), SITE)
+  t.deepEqual(roll.map(entry => entry.guest || null), [null, { kind: 'mentions', of: 'me.example' }, { kind: 'tag', tag: 'rss' }, { kind: 'tag', tag: 'indieweb' }])
+  t.deepEqual(roll.slice(1).map(entry => [entry.url, entry.home]), [
+    ['https://blogroll.example/mentions/me.example.xml', 'https://blogroll.example/mentions/me.example'],
+    ['https://blogroll.example/tags/rss.xml', 'https://blogroll.example/tags/rss'],
+    ['https://blogroll.example/tags/indieweb.xml', 'https://blogroll.example/tags/indieweb']
+  ])
+})
+
+test('guests: the same paths on any other site are just that site', t => {
+  const roll = parseBlogroll('https://other.example/tags/rss.xml\nhttps://other.example/mentions/x.xml', 'https://me.example/r.txt', new Set(), SITE)
+  t.deepEqual(roll.map(entry => [entry.domain, entry.guest || null]), [['other.example', null]])
+})
+
+test('guests: they count toward the 42', t => {
+  const blogs = Array.from({ length: 41 }, (unused, i) => `https://b${i}.example/`)
+  const roll = parseBlogroll([...blogs, 'https://blogroll.example/tags/rss.xml', 'https://blogroll.example/tags/ai.xml'].join('\n'), 'https://me.example/r.txt', new Set(), SITE)
+  t.is(roll.length, 42)
+  t.deepEqual(roll.at(-1).guest, { kind: 'tag', tag: 'rss' })
+})

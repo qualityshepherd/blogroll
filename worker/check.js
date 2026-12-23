@@ -1,17 +1,17 @@
 // The submit page's check: is the tag there, what's on the roll, and is
 // each feed readable. Done live, inside one request's fetch budget. A tag
 // found quietly queues the blog; the tag is what does it, so nothing says so.
-import { loadRoll } from './blogroll.js'
+import { loadRoll, blogsOn } from './blogroll.js'
 import { probeFeed } from './feeds.js'
 import { feedStatus } from './feed-status.js'
 import { register } from './queue.js'
-import { colorPicker, mentionsPage } from './roll.js'
+import { colorPicker, mentionsPage, guestEntry } from './roll.js'
 import { mapPool, bareHost } from './utils.js'
 import { getState, setState, bump, blogsIn, today } from './db.js'
 
 export const CHECK_EVERY = 5 * 60000
 // bump when a report's shape changes, so a deploy never serves an old one
-const REPORT_VERSION = 13
+const REPORT_VERSION = 14
 
 const checkStatus = (feed, now) => feed.error === 'over budget' ? { status: 'unchecked', error: null, code: null, lastPost: null } : feedStatus(feed, now)
 
@@ -40,11 +40,14 @@ export const checkDomain = async (db, home, { now = Date.now(), budget = 45, che
   let report = { ...base, home: loaded.home, link: loaded.link, error: loaded.error }
 
   if (loaded.link) {
-    const readings = await cronReadings(db, loaded.roll.map(blog => blog.domain))
+    const readings = await cronReadings(db, blogsOn(loaded.roll).map(blog => blog.domain))
     // picked in roll order, so each blog gets the color the live roll gives it
     const colorFor = colorPicker()
-    const colors = new Map(loaded.roll.map(blog => [blog.domain, colorFor(blog.domain)]))
+    const keyOf = blog => blog.guest ? blog.url : blog.domain
+    const colors = new Map(loaded.roll.map(blog => [keyOf(blog), colorFor(keyOf(blog))]))
     const roll = await mapPool(loaded.roll, 6, async blog => {
+      // ours: never fetched, always readable
+      if (blog.guest) return { ...await guestEntry(db, blog, { now }), url: blog.url, status: 'ok', error: null, code: null, lastPost: null, color: colors.get(keyOf(blog)), hasRoll: false }
       const row = readings.get(blog.domain)
       const seen = fresh(row, blog.url)
         ? { status: row.feed_status, error: row.feed_error, code: row.feed_code || null, lastPost: row.feed_last_post || null }

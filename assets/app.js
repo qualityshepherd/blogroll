@@ -109,8 +109,9 @@
   const web = href => { try { return /^https?:$/.test(new URL(href).protocol) } catch { return false } }
 
   // what they last wrote, as far as the cron has read: the live roll, previewed
-  const lastPost = post => post && web(post.url)
-    ? [' ', el('a', { class: 'roll-post', href: post.url, target: '_blank', rel: 'noopener' }, post.title),
+  // a guest's post is someone's: it says whose
+  const lastPost = (post, whose) => post && web(post.url)
+    ? [' ', el('a', { class: 'roll-post', href: post.url, target: '_blank', rel: 'noopener' }, whose ? `${post.title} · ${whose}` : post.title),
         ...(post.date && !isNaN(Date.parse(post.date)) ? [' ', el('time', { datetime: post.date }, ago(post.date))] : [])]
     : []
   // their avatar from their own server with no referrer, or their first
@@ -126,7 +127,7 @@
     const mark = svg('svg', { class: 'roll-mark', width: '48', height: '48', viewBox: '0 0 48 48', 'aria-hidden': 'true' })
     mark.appendChild(svg('circle', { cx: '24', cy: '24', r: '24', fill: color, 'fill-opacity': '0.2' }))
     const letter = svg('text', { x: '24', y: '24', 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': '22', fill: color })
-    letter.textContent = ((blog.domain || '').match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase()
+    letter.textContent = blog.guest === 'tag' ? '#' : ((blog.domain || '').match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase()
     mark.appendChild(letter)
     return mark
   }
@@ -142,16 +143,17 @@
   // is your hop 1, so its picks can mention you too
   const door = blog => blog.hasRoll
     ? el('a', { class: 'roll-door', href: `/?domain=${encodeURIComponent(blog.domain)}`, title: 'see their roll' }, picture(blog))
-    : blog.mentions
-      // a mentions feed is a guest, not a blog: a dashed ring
-      ? el('span', { class: 'roll-guest', title: 'a mentions feed: whoever linked them last' }, picture(blog))
+    : blog.guest || blog.mentions
+      // your mentions or a tag is a guest, not a blog: a dashed ring
+      ? el('span', { class: 'roll-guest', title: blog.guest === 'tag' ? 'a tag: the newest post tagged it' : 'a mentions feed: whoever linked them last' }, picture(blog))
       : picture(blog)
+  const nameOf = blog => blog.guest === 'tag' ? `#${blog.tag}` : blog.mentions ? 'mentions' : blog.domain
 
   const rollItem = blog => el('li', {},
     door(blog),
     ' ',
-    el('a', { class: 'roll-blog', href: blog.home, target: '_blank', rel: 'noopener' }, blog.mentions ? 'mentions' : blog.domain),
-    ...lastPost(blog.post),
+    el('a', { class: 'roll-blog', href: blog.home, target: '_blank', rel: 'noopener' }, nameOf(blog)),
+    ...lastPost(blog.post, blog.guest && blog.post?.domain),
     ' ',
     el('span', { class: `status-dot status-${blog.status}`, title: hover(blog) }))
 
@@ -169,7 +171,8 @@
     ...DOTS.filter(([status]) => roll.some(blog => blog.status === status))
       .map(([status, words]) => el('span', {}, el('span', { class: `status-dot status-${status}` }), words)),
     ...(roll.some(blog => blog.hasRoll) ? [el('span', {}, el('span', { class: 'roll-door-key' }), 'has a roll, click to see it')] : []),
-    ...(roll.some(blog => blog.mentions) ? [el('span', {}, el('span', { class: 'roll-guest-key' }), 'mentions, whoever linked you last')] : []))
+    ...(roll.some(blog => blog.mentions) ? [el('span', {}, el('span', { class: 'roll-guest-key' }), 'mentions, whoever linked you last')] : []),
+    ...(roll.some(blog => blog.guest === 'tag') ? [el('span', {}, el('span', { class: 'roll-guest-key' }), 'tags, the newest post tagged it')] : []))
 
   // the list above, on their own blog
   const liveRoll = () => el('section', { class: 'live-roll' },

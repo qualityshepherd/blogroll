@@ -2,6 +2,7 @@
 // it goes through the owner's circle as it is right now, so dropping a friend
 // hides their mentions without deleting anything.
 import { circleFor } from './circle.js'
+import { blogsOn } from './blogroll.js'
 import { isDenied } from './denied.js'
 import { register } from './queue.js'
 import { bareHost, xmlAttr } from './utils.js'
@@ -49,7 +50,7 @@ export const servable = (raw, denied) => {
 export const circleOf = async (db, domain, denied) => {
   const row = await db.prepare('SELECT registered, roll_link, roll, roll_checked FROM blogs WHERE domain = ?').bind(domain).first()
   if (!row?.registered || !row.roll_link) return { row, circle: null }
-  const allowed = roll => roll.filter(entry => !isDenied(entry.domain, denied))
+  const allowed = roll => blogsOn(roll).filter(entry => !isDenied(entry.domain, denied))
   const roll = allowed(JSON.parse(row.roll || '[]'))
   const rolls = new Map([[domain, roll]])
   const friends = roll.map(entry => entry.domain)
@@ -80,7 +81,7 @@ const wake = async (db, domain, row, now) => {
 
 // a blog's mentions from its current circle, newest first. null, and a check
 // queued, for a blog that isn't set up
-const mentionsOf = async (db, domain, denied, now) => {
+export const mentionsOf = async (db, domain, denied, now) => {
   const { row, circle } = await circleOf(db, domain, denied)
   if (!circle) {
     await wake(db, domain, row, now)

@@ -4,7 +4,7 @@
 // Whoever's on it can mention you.
 import { bareHost } from './utils.js'
 import { tagRe, attrs, linkTags, hasRel, webHref } from './html.js'
-import { decodeEntities } from './feedParser.js'
+import { decodeEntities, tagName } from './feedParser.js'
 import { fetchText } from './fetch.js'
 
 export const MAX_ENTRIES = 42
@@ -96,11 +96,33 @@ const pathOf = url => { try { return new URL(url).pathname } catch { return '' }
 const isProfile = blog => SHARED_HOSTS.has(blog.domain) ||
   [blog.home, blog.url].some(url => bareHost(url) === blog.domain && pathOf(url).startsWith('/@'))
 
-// every blog listed, in document order, one per domain. base resolves a
+// this blogroll's own feeds on a roll: your mentions, or a tag. guests, not
+// blogs: each is its own entry, known by its address, and never fetched. the
+// page works as well as the feed; either way the feed is what's kept
+const GUEST_PATH = /^\/(mentions|tags)\/([^/]+?)(\.xml)?$/
+const guestOf = (url, site) => {
+  try {
+    const parsed = new URL(url)
+    const path = parsed.host === site && GUEST_PATH.exec(parsed.pathname)
+    if (!path) return null
+    const name = decodeURIComponent(path[2]).toLowerCase()
+    if (path[1] === 'tags' && name !== tagName(name)) return null
+    return path[1] === 'mentions' ? { kind: 'mentions', of: name } : { kind: 'tag', tag: name }
+  } catch { return null }
+}
+const asGuest = (blog, site) => {
+  const guest = blog && guestOf(blog.url, site)
+  if (!guest) return blog
+  const page = `https://${site}/${guest.kind === 'tag' ? 'tags' : 'mentions'}/${guest.tag || guest.of}`
+  return { ...blog, url: `${page}.xml`, home: page, guest }
+}
+export const blogsOn = roll => roll.filter(entry => !entry.guest)
+
+// every blog listed, in document order, one per domain (a guest, one per address). base resolves a
 // page's relative links; self is the blog's own hosts, never its own roll,
 // whatever the format (reader exports often list your own feed first). a
 // page's own host is self too: its links home are the site, not friends
-const allEntries = (text = '', base, self = new Set()) => {
+const allEntries = (text = '', base, self = new Set(), site) => {
   const raw = String(text ?? '')
   const entries = isOpml(raw)
     ? [...raw.matchAll(OUTLINE_RE)].map(([tag]) => fromOutline(tag))
@@ -108,17 +130,18 @@ const allEntries = (text = '', base, self = new Set()) => {
       ? pageEntries(raw, base, new Set([...self, base && bareHost(base)].filter(Boolean)))
       : raw.split('\n').map(fromLine)
   const seen = new Set(self)
-  return entries.filter(blog => blog && !seen.has(blog.domain) && seen.add(blog.domain))
+  const key = blog => blog.guest ? blog.url : blog.domain
+  return entries.map(blog => asGuest(blog, site)).filter(blog => blog && !seen.has(key(blog)) && seen.add(key(blog)))
 }
 
 // listed blogs, profiles split off before the 42 are counted
-const splitProfiles = (text, base, self) => {
-  const all = allEntries(text, base, self)
+const splitProfiles = (text, base, self, site) => {
+  const all = allEntries(text, base, self, site)
   const blogs = all.filter(blog => !isProfile(blog))
   return { blogs, profiles: all.length - blogs.length }
 }
 
-export const parseBlogroll = (text, base, self) => splitProfiles(text, base, self).blogs.slice(0, MAX_ENTRIES)
+export const parseBlogroll = (text, base, self, site) => splitProfiles(text, base, self, site).blogs.slice(0, MAX_ENTRIES)
 
 // lines that were meant as blogs but aren't urls (a bare domain, say). in a
 // text roll that's any line but blanks and # comments; in markdown, list items
@@ -173,8 +196,8 @@ const fetchHome = async (home, opts) => {
 // rather than show an empty roll. an opml-in-a-layout still reads, because
 // it has outlines
 const NOT_A_ROLL = 'that page has no list of links to other blogs'
-const readRoll = (text, base, self) => {
-  const { blogs, profiles } = splitProfiles(text, base, self)
+const readRoll = (text, base, self, site) => {
+  const { blogs, profiles } = splitProfiles(text, base, self, site)
   const roll = blogs.slice(0, MAX_ENTRIES)
   const page = !roll.length && !profiles && isPage(text)
   return { roll, error: page ? NOT_A_ROLL : null, skipped: skippedLines(text), over: blogs.length - roll.length, profiles }
@@ -218,6 +241,6 @@ const rollAt = async (url, opts) => {
     text = file.text
     base = file.url
   }
-  const { roll, error, skipped, over, profiles } = readRoll(text, base, new Set([bareHost(page.url)]))
+  const { roll, error, skipped, over, profiles } = readRoll(text, base, new Set([bareHost(page.url)]), opts.domain)
   return { home, link, roll, error: error && `blogroll: ${error}`, skipped, over, profiles }
 }

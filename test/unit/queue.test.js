@@ -615,3 +615,19 @@ test('queue: a remembered feed keeps saying the roll\'s address moved', async t 
     t.is(rows(db, 'SELECT feed_status FROM blogs WHERE domain = ?', web.domain('carol'))[0].feed_status, 'moved')
   } finally { await web.close() }
 })
+
+// guests are this blogroll's own feeds: kept on the roll, never fetched, and
+// nobody's friend, so they can't mention anyone or bring anyone in
+test('queue: a guest on a roll is kept, never fetched, and isn\'t a friend', async t => {
+  const blogs = pals()
+  const { web, db } = await setup(blogs)
+  try {
+    const lines = [web.home('bob'), 'https://blogroll.example/mentions/alice.example.xml', 'https://blogroll.example/tags/rss.xml'].join('\n')
+    web.blogs.alice.rollLink = `data:,${encodeURIComponent(lines)}`
+    await drain(db, { domain: 'blogroll.example' })
+    const roll = JSON.parse(rows(db, 'SELECT roll FROM blogs WHERE domain = ?', web.domain('alice'))[0].roll)
+    t.deepEqual(roll.map(entry => entry.guest?.kind || entry.domain), [web.domain('bob'), 'mentions', 'tag'])
+    t.is(rows(db, 'SELECT count(*) AS n FROM blogs WHERE domain = ?', 'blogroll.example')[0].n, 0)
+    t.deepEqual(from(db).sort(), [web.domain('bob'), web.domain('carol')].sort())
+  } finally { await web.close() }
+})

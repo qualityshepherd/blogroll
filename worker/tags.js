@@ -4,6 +4,7 @@
 // brings them in, and dropping it (or denying it) lets them go.
 import { tagName } from './feedParser.js'
 import { isDenied } from './denied.js'
+import { blogsOn } from './blogroll.js'
 import { headers, notFound } from './read.js'
 import { bareHost, isoDate, xmlAttr } from './utils.js'
 import { webHref } from './html.js'
@@ -38,7 +39,7 @@ export const connected = async (db, denied) => {
     const domain = todo.pop()
     if (reached.has(domain) || isDenied(domain, denied)) continue
     reached.add(domain)
-    for (const entry of JSON.parse(rolls.get(domain)?.roll || '[]')) todo.push(entry.domain)
+    for (const entry of blogsOn(JSON.parse(rolls.get(domain)?.roll || '[]'))) todo.push(entry.domain)
   }
   return reached
 }
@@ -49,7 +50,7 @@ const servableTag = raw => {
   return tag.length <= 64 && tag === tagName(tag) && tag ? tag : null
 }
 
-const postsTagged = async (db, tag, denied) => {
+export const postsTagged = async (db, tag, denied) => {
   const [{ results }, reached] = await Promise.all([
     db.prepare('SELECT domain, post, title, date FROM tags WHERE tag = ? ORDER BY date DESC LIMIT ?').bind(tag, READ_LIMIT).all(),
     connected(db, denied)

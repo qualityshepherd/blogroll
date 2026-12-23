@@ -2,8 +2,9 @@
 // as json for a /blogroll page.
 import { xmlAttr, mapPool } from './utils.js'
 import { blogsIn, getState, setState } from './db.js'
-import { servable, circleOf, headers, json, notFound } from './read.js'
-import { loadRoll } from './blogroll.js'
+import { servable, circleOf, mentionsOf, headers, json, notFound } from './read.js'
+import { postsTagged } from './tags.js'
+import { loadRoll, blogsOn } from './blogroll.js'
 import { peekFeed } from './feeds.js'
 import { isDenied } from './denied.js'
 
@@ -26,8 +27,8 @@ export const mentionsPage = (url, site) => {
 const membersOf = async (db, raw, denied) => {
   const domain = servable(raw, denied)
   if (!domain) return null
-  const { members } = await circleOf(db, domain, denied)
-  return members ? { domain, members } : null
+  const { row, members } = await circleOf(db, domain, denied)
+  return members ? { domain, members, roll: JSON.parse(row.roll || '[]') } : null
 }
 
 const opml = (domain, members, what) => {
@@ -96,7 +97,7 @@ const freshen = async (db, domain, { now = Date.now(), budget = 45, self, denied
     await db.prepare('UPDATE blogs SET roll_link = ?, roll = ?, roll_checked = ? WHERE domain = ?')
       .bind(loaded.link, JSON.stringify(loaded.roll), now, domain).run()
   }
-  const roll = (read ? loaded.roll : JSON.parse(owner.roll || '[]')).filter(entry => !isDenied(entry.domain, denied))
+  const roll = blogsOn(read ? loaded.roll : JSON.parse(owner.roll || '[]')).filter(entry => !isDenied(entry.domain, denied))
   const known = new Map((await blogsIn(db, 'domain, feed_url, feed_from, post_date', roll.map(entry => entry.domain))).map(row => [row.domain, row]))
   const peeks = await mapPool(roll, 6, async entry => {
     const row = known.get(entry.domain)
@@ -120,12 +121,39 @@ const freshen = async (db, domain, { now = Date.now(), budget = 45, self, denied
 // your roll with each blog's newest post, freshest first. hop 0 only: who
 // you read, not who can mention you. a view kicks off a fresh look, which
 // the next view gets
-export const rollJson = async (db, raw, { site, denied, ctx, budget, self } = {}) => {
+// a guest's line, from our own tables: your newest mention, or the tag's newest
+// post. post.domain says whose it is
+export const guestEntry = async (db, entry, { denied, now }) => {
+  const { guest } = entry
+  const newest = guest.kind === 'mentions'
+    ? (await mentionsOf(db, guest.of, denied, now) || []).map(mention => ({ title: mention.from_title, url: mention.from_post, date: mention.from_date, domain: mention.from_domain }))[0]
+    : (await postsTagged(db, guest.tag, denied)).map(row => ({ title: row.title, url: row.post, date: row.date, domain: row.domain }))[0]
+  const image = guest.kind === 'mentions' && newest
+    ? (await db.prepare('SELECT feed_image FROM blogs WHERE domain = ?').bind(newest.domain).first())?.feed_image || null
+    : null
+  return {
+    domain: entry.domain,
+    home: entry.home,
+    title: entry.title || (guest.kind === 'tag' ? `#${guest.tag}` : `Mentions of ${guest.of}`),
+    post: newest?.title && newest.url ? newest : null,
+    updated: newest?.date || null,
+    image,
+    mentions: guest.kind === 'mentions',
+    guest: guest.kind,
+    ...(guest.kind === 'tag' ? { tag: guest.tag } : {})
+  }
+}
+
+export const rollJson = async (db, raw, { site, denied, ctx, budget, self, now = Date.now() } = {}) => {
   const found = await membersOf(db, raw, denied)
   if (!found) return notFound()
   const roll = found.members.filter(blog => blog.hop === 0)
+  const guests = found.roll.filter(entry => entry.guest)
   const known = new Map((await blogsIn(db, 'domain, feed_title, post_title, post_url, post_date, feed_last_post, feed_image', roll.map(blog => blog.domain))).map(row => [row.domain, row]))
+  // colors go in roll order, so each keeps the one the check page gives it
   const colorFor = colorPicker()
+  const colors = new Map(found.roll.map(entry => entry.guest ? [entry.url, colorFor(entry.url)] : [entry.domain, colorFor(entry.domain)]))
+  const guestEntries = await Promise.all(guests.map(async entry => ({ ...await guestEntry(db, entry, { denied, now }), color: colors.get(entry.url) })))
   const entries = roll.map(blog => {
     const row = known.get(blog.domain) || {}
     const page = mentionsPage(blog.url, site)
@@ -139,10 +167,10 @@ export const rollJson = async (db, raw, { site, denied, ctx, budget, self } = {}
       // the newest post's date, or the one the cron had before it kept posts
       updated: row.post_date || row.feed_last_post || null,
       image: row.feed_image || null,
-      color: colorFor(blog.domain),
+      color: colors.get(blog.domain) || colorFor(blog.domain),
       mentions: Boolean(page)
     }
-  })
+  }).concat(guestEntries)
   // freshest first; nothing read yet goes last, in roll order
   const updated = entry => entry.updated || ''
   const res = json(entries.sort((a, b) => updated(b).localeCompare(updated(a))), ROLL_MAX_AGE)

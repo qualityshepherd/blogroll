@@ -3,7 +3,7 @@
 //   feed: read its feed and check new links to any owner it's in the circle of
 // A run does whatever's overdue, oldest first, until the fetch budget or the
 // deadline runs out. Whatever it didn't get to is still due next run.
-import { loadRoll } from './blogroll.js'
+import { loadRoll, blogsOn } from './blogroll.js'
 import { circleFor } from './circle.js'
 import { loadFeed } from './feeds.js'
 import { mentionCandidates, verifyMention, knownMentions, saveMentions } from './mentions.js'
@@ -44,13 +44,13 @@ const owners = (blogs, denied) => [...blogs.values()].filter(blog => blog.regist
 
 const rolls = (blogs, denied) => new Map([...blogs.values()]
   .filter(blog => blog.roll_link && !isDenied(blog.domain, denied))
-  .map(blog => [blog.domain, blog.roll.filter(entry => !isDenied(entry.domain, denied))]))
+  .map(blog => [blog.domain, blogsOn(blog.roll).filter(entry => !isDenied(entry.domain, denied))]))
 
 const oldestFirst = (a, b) => a.due - b.due || (a.domain < b.domain ? -1 : 1)
 
 // whose rolls the cron reads: owners, and the friends on their rolls
 const friendsOf = (own, denied) => new Set(own.filter(owner => owner.roll_link)
-  .flatMap(owner => owner.roll.map(entry => entry.domain).filter(friend => friend !== owner.domain && !isDenied(friend, denied))))
+  .flatMap(owner => blogsOn(owner.roll).map(entry => entry.domain).filter(friend => friend !== owner.domain && !isDenied(friend, denied))))
 
 // owners first: an owner's roll decides whose rolls matter at all
 const nextRoll = (blogs, now, denied) => {
@@ -152,7 +152,7 @@ const readRoll = async (job, { db, blogs, opts, stats, now, denied, rollEvery })
       .bind(loaded.home, registered, loaded.link, loaded.link ? JSON.stringify(loaded.roll) : null, now, due, domain).run()
   }
   stats.rolls++
-  if (job.owner && blog.roll_link) await track(db, blogs, blog.roll.filter(entry => entry.domain !== domain && !isDenied(entry.domain, denied)), now)
+  if (job.owner && blog.roll_link) await track(db, blogs, blogsOn(blog.roll).filter(entry => entry.domain !== domain && !isDenied(entry.domain, denied)), now)
 }
 
 // the feed for a roll entry: straight to one found from this entry's page
