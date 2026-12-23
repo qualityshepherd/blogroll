@@ -174,30 +174,19 @@ test('check: a recent cron read of a different address is fetched fresh', async 
   } finally { await web.close() }
 })
 
-test('check: feeds the cron read in the last few hours come from the cron, not a fetch', async t => {
-  const web = await makeWeb({ alice: { roll: ['bob', 'carol'] }, bob: { posts: [{ text: full }] }, carol: { posts: [{ text: full }] } })
+// the check page is the front door: a cron running behind mustn't empty its
+// dots. what the cron last read at this address stands, status, error and
+// code, however old. no fetch
+test('check: what the cron last read at the same address is used as is, however old', async t => {
+  const web = await makeWeb({ alice: { roll: ['bob', 'carol', 'dave'] }, bob: {}, carol: {}, dave: {} })
   const db = makeDb()
   try {
     seed(db, web, 'bob', 'ok', null, NOW - HOUR)
-    seed(db, web, 'carol', 'error', 'http 500', NOW - 2 * HOUR, 500)
+    seed(db, web, 'carol', 'error', 'http 500', NOW - 3 * FEED_EVERY, 500)
+    seed(db, web, 'dave', 'error', 'fetch failed', NOW - HOUR, 0)
     const report = await check(db, web, 'alice')
-    t.deepEqual(report.roll.map(blog => [blog.status, blog.error]), [['ok', null], ['error', 'http 500']])
-    t.deepEqual(web.hitsFor('bob'), [])
-    t.deepEqual(web.hitsFor('carol'), [])
-    t.is(web.hits.length, 2)
-  } finally { await web.close() }
-})
-
-// the check page is the front door: a cron running behind mustn't empty its
-// dots. the last reading counts however old, if it's from the roll's address
-test('check: the cron\'s last reading counts however old it is', async t => {
-  const web = await makeWeb({ alice: { roll: ['bob'] }, bob: { posts: [{ text: full }] } })
-  const db = makeDb()
-  try {
-    seed(db, web, 'bob', 'error', 'http 500', NOW - 3 * FEED_EVERY)
-    const report = await check(db, web, 'alice')
-    t.deepEqual([report.roll[0].status, report.roll[0].error], ['error', 'http 500'])
-    t.is(web.hitsFor('bob').length, 0)
+    t.deepEqual(report.roll.map(blog => [blog.status, blog.error, blog.code]), [['ok', null, 200], ['error', 'http 500', 500], ['error', 'fetch failed', null]])
+    t.deepEqual(['bob', 'carol', 'dave'].flatMap(name => web.hitsFor(name)), [])
   } finally { await web.close() }
 })
 
@@ -221,17 +210,6 @@ test('check: a missing feed shows its 404', async t => {
     const report = await check(makeDb(), web, 'alice')
     t.is(report.roll[0].status, 'error')
     t.is(report.roll[0].code, 404)
-  } finally { await web.close() }
-})
-
-test('check: a feed the cron read recently keeps its code too', async t => {
-  const web = await makeWeb({ alice: { roll: ['bob', 'carol'] }, bob: {}, carol: {} })
-  const db = makeDb()
-  try {
-    seed(db, web, 'bob', 'ok', null, NOW - HOUR)
-    seed(db, web, 'carol', 'error', 'fetch failed', NOW - HOUR, 0)
-    const report = await check(db, web, 'alice')
-    t.deepEqual(report.roll.map(blog => blog.code), [200, null])
   } finally { await web.close() }
 })
 
@@ -263,16 +241,6 @@ test('check: says how many lines of a text roll were skipped', async t => {
     web.blogs.alice.rollLink = `data:text/plain,${encodeURIComponent(`${web.home('bob')}\ncarol.example\n\ndave.example`)}`
     const report = await check(makeDb(), web, 'alice')
     t.deepEqual([report.roll.map(blog => blog.domain), report.skipped], [[web.domain('bob')], 2])
-  } finally { await web.close() }
-})
-
-test('check: a cron reading from before codes were stored is fetched fresh', async t => {
-  const web = await makeWeb({ alice: { roll: ['bob'] }, bob: { posts: [{ text: full }] } })
-  const db = makeDb()
-  try {
-    seed(db, web, 'bob', 'ok', null, NOW - HOUR, null)
-    await check(db, web, 'alice')
-    t.is(web.hitsFor('bob').length, 1)
   } finally { await web.close() }
 })
 

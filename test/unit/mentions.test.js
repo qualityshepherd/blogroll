@@ -91,12 +91,6 @@ test('verifyMention: a page with no article or main still counts its links', asy
   } finally { await web.close() }
 })
 
-// link post page followed by "related posts", each its own <article>
-test('postBody: the first article only, not the related posts after it', t => {
-  const body = postBody('<article><p>the post</p></article><section><article><a href="https://other.example/">related</a></article></section>')
-  t.is(body, '<p>the post</p>')
-})
-
 test('verifyMention: a page we cannot load is not verified, and says why', async t => {
   const web = await makeWeb({ bob: { posts: [{ slug: 'p' }], status: { '/posts/p': 500 } } })
   try {
@@ -187,12 +181,14 @@ test('verifyMention: an app shell page trusts the blog\'s own feed', async t => 
   } finally { await web.close() }
 })
 
-// an excerpt feed's post is read from its page; only the post itself counts,
-// never link sidebar blogroll that links everyone on every page
-test('postBody: the article, else main, else nothing', t => {
+// checking a mention reads the post's page: only the post itself counts, never
+// a sidebar blogroll that links everyone on every page, or the related posts
+// after it, each its own <article>
+test('postBody: the first article, else main, else nothing', t => {
   const page = '<nav><a href="https://friend.example/">friend</a></nav><article><p><a href="https://a.com/x">x</a></p></article><aside><a href="https://a.com/">roll</a></aside>'
   t.is(postBody(page), '<p><a href="https://a.com/x">x</a></p>')
   t.is(postBody('<main><p>hi</p></main><footer>f</footer>'), '<p>hi</p>')
   t.is(postBody('<div><a href="https://a.com/">sidebar</a></div>'), null)
   t.is(postBody(''), null)
+  t.is(postBody('<article><p>the post</p></article><section><article><a href="https://other.example/">related</a></article></section>'), '<p>the post</p>')
 })

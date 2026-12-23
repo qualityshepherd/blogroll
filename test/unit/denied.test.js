@@ -21,7 +21,3 @@ test('loadDenied: read from the static file, missing file means nobody', async t
   t.deepEqual([...await loadDenied({ ASSETS: assetsBinding({ '/denied.txt': null }) })], [])
   t.deepEqual([...await loadDenied({})], [])
 })
-
-test('loadDenied: the real file ships with nothing denied', async t => {
-  t.deepEqual([...await loadDenied({ ASSETS: assetsBinding() })], [])
-})

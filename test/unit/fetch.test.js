@@ -44,30 +44,19 @@ test('fetchText: the body, status and final url', async t => {
   } finally { await server.close() }
 })
 
-test('fetchText: follows two redirects, relative ones too, and reports where it landed', async t => {
+// a feed host to the blog, the blog to www, www to the real file: three hops
+// is a real feed
+test('fetchText: follows three redirects, relative ones too, and reports where it landed', async t => {
   const server = await serve({
     '/a': { status: 301, headers: { location: '/b' } },
     '/b': { status: 302, headers: { location: '/c' } },
-    '/c': { body: 'landed' }
-  })
-  try {
-    const result = await fetchText(`${server.base}/a`)
-    t.is(result.text, 'landed')
-    t.is(result.url, `${server.base}/c`)
-  } finally { await server.close() }
-})
-
-// a feed host to the blog, the blog to www, www to the real file: three hops
-// is a real feed
-test('fetchText: follows three redirects', async t => {
-  const server = await serve({
-    '/a': { status: 301, headers: { location: '/b' } },
-    '/b': { status: 301, headers: { location: '/c' } },
     '/c': { status: 301, headers: { location: '/d' } },
     '/d': { body: 'landed' }
   })
   try {
-    t.is((await fetchText(`${server.base}/a`)).text, 'landed')
+    const result = await fetchText(`${server.base}/a`)
+    t.is(result.text, 'landed')
+    t.is(result.url, `${server.base}/d`)
   } finally { await server.close() }
 })
 

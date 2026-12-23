@@ -36,61 +36,16 @@ const atomXml = `<?xml version="1.0" encoding="UTF-8"?>
   </entry>
 </feed>`
 
-const feedConfig = { url: 'https://example.com/feed.xml' }
-
-// extractTag
-
-// extractCdata
-
-// extractAttr
-
-// isAtom
-
-// parseFeedTitle
-
-test('FeedParser: parseFeedTitle extracts title from rss', t => {
+// the basics: a feed's title, and each post's title and url, newest first as written
+test('parseFeed: rss, the feed\'s title and each item\'s title and url', t => {
   t.is(parseFeedTitle(rssXml), 'Test Blog')
+  t.deepEqual(parseFeed(rssXml).map(post => [post.title, post.url]), [['Post Two', 'https://example.com/post-two'], ['Post One', 'https://example.com/post-one']])
 })
 
-test('FeedParser: parseFeedTitle extracts title from atom', t => {
+test('parseFeed: atom, the feed\'s title and each entry\'s title, its url from the href', t => {
   t.is(parseFeedTitle(atomXml), 'Atom Blog')
+  t.deepEqual(parseFeed(atomXml).map(post => [post.title, post.url]), [['Atom Post', 'https://example.com/atom-post']])
 })
-
-// parseFeed (RSS)
-
-test('FeedParser: parseFeed returns correct number of rss items', t => {
-  const posts = parseFeed(rssXml, feedConfig)
-  t.is(posts.length, 2)
-})
-
-test('FeedParser: parseFeed rss item has correct title', t => {
-  const [first] = parseFeed(rssXml, feedConfig)
-  t.is(first.title, 'Post Two')
-})
-
-test('FeedParser: parseFeed rss item has correct url', t => {
-  const [first] = parseFeed(rssXml, feedConfig)
-  t.is(first.url, 'https://example.com/post-two')
-})
-
-// parseFeed (Atom)
-
-test('FeedParser: parseFeed returns atom entries', t => {
-  const posts = parseFeed(atomXml, { url: 'https://example.com/atom.xml' })
-  t.is(posts.length, 1)
-})
-
-test('FeedParser: parseFeed atom entry has correct title', t => {
-  const [first] = parseFeed(atomXml, { url: 'https://example.com/atom.xml' })
-  t.is(first.title, 'Atom Post')
-})
-
-test('FeedParser: parseFeed atom entry url comes from href attr', t => {
-  const [first] = parseFeed(atomXml, { url: 'https://example.com/atom.xml' })
-  t.is(first.url, 'https://example.com/atom-post')
-})
-
-// image pipeline
 
 // feeds whose entries carry attributes parsed as empty: 19 curated blogs had no posts
 test('parseFeed: blogger atom - single-quoted xmlns, entries with attributes', t => {

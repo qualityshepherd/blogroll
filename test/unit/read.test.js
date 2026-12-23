@@ -397,19 +397,6 @@ test('roll opml: the feeds found for home pages, not the pages', async t => {
   } finally { await web.close() }
 })
 
-test('roll opml: no roll, no file', async t => {
-  t.is((await worker.fetch(new Request('https://blogroll.example/roll/nobody.example.opml'), { DB: makeDb() })).status, 404)
-})
-
-test('roll opml: denied blogs are left out', async t => {
-  const { web, db } = await setup()
-  try {
-    const res = await worker.fetch(new Request(`https://blogroll.example/roll/${web.domain('alice')}.opml`), deniedEnv(db, web.domain('bob')))
-    t.is(res.status, 200)
-    t.deepEqual(parseBlogroll(await res.text()).map(blog => blog.domain), [])
-  } finally { await web.close() }
-})
-
 // the live roll: who you read, freshest post first, for a /blogroll page
 const DAY = 86400000
 const living = () => ({
@@ -594,25 +581,6 @@ test('roll json: a roll that won\'t load on a view keeps the one on file', async
   } finally { await web.close() }
 })
 
-test('roll json: no roll, nothing to show', async t => {
-  t.is((await worker.fetch(new Request('https://blogroll.example/roll/nobody.example.json'), { DB: makeDb() })).status, 404)
-})
-
-// the embed runs on other sites: a 404 has to be readable there too, or it
-// can't tell "no such roll" from a network failure
-test('roll json: a missing roll is a 404 the embed can read from anywhere', async t => {
-  const res = await worker.fetch(new Request('https://blogroll.example/roll/nobody.example.json'), { DB: makeDb() })
-  t.deepEqual([res.status, res.headers.get('access-control-allow-origin')], [404, '*'])
-})
-
-test('roll json: denied blogs are left out', async t => {
-  const { web, db } = await setup(living())
-  try {
-    const res = await worker.fetch(new Request(`https://blogroll.example/roll/${web.domain('alice')}.json`), deniedEnv(db, web.domain('bob')))
-    t.deepEqual((await res.json()).map(blog => blog.domain), [web.domain('carol'), web.domain('dave')])
-  } finally { await web.close() }
-})
-
 // a reader subscribing to the opml may knock first
 test('circle opml: a HEAD gets the same answer, no body', async t => {
   const { web, db } = await setup()
@@ -621,18 +589,6 @@ test('circle opml: a HEAD gets the same answer, no body', async t => {
     t.is(res.status, 200)
     t.match(res.headers.get('content-type'), /opml/)
     t.is(await res.text(), '')
-  } finally { await web.close() }
-})
-
-test('circle opml: no circle, no file', async t => {
-  t.is((await worker.fetch(new Request('https://blogroll.example/circle/nobody.example.opml'), { DB: makeDb() })).status, 404)
-})
-
-test('circle opml: denied blogs are left out', async t => {
-  const { web, db } = await setup()
-  try {
-    const res = await worker.fetch(new Request(`https://blogroll.example/circle/${web.domain('alice')}.opml`), deniedEnv(db, web.domain('carol')))
-    t.deepEqual(parseBlogroll(await res.text()).map(blog => blog.domain), [web.domain('bob')])
   } finally { await web.close() }
 })
 
@@ -656,6 +612,29 @@ test('circle opml: a roll with no names falls back to the domain', async t => {
 })
 
 // every mention of a blog, for a /mentions page
+
+// a blog not set up has no roll anywhere: a 404 the embed can read from any site
+test('roll and circle: no roll, no file, wherever you ask', async t => {
+  for (const path of ['/roll/nobody.example.json', '/roll/nobody.example.opml', '/circle/nobody.example.opml']) {
+    const res = await worker.fetch(new Request(`https://blogroll.example${path}`), { DB: makeDb() })
+    t.deepEqual([res.status, res.headers.get('access-control-allow-origin')], [404, '*'], path)
+  }
+})
+
+// one deny list, every way a roll goes out
+test('roll and circle: denied blogs are left out of the roll json and both opmls', async t => {
+  const { web, db } = await setup()
+  try {
+    const env = deniedEnv(db, web.domain('carol'))
+    const domains = async (path, read) => read(await (await worker.fetch(new Request(`https://blogroll.example${path}`), env)).text())
+    const fromOpml = text => parseBlogroll(text).map(blog => blog.domain)
+    t.deepEqual(await domains(`/circle/${web.domain('alice')}.opml`, fromOpml), [web.domain('bob')])
+    t.deepEqual(await domains(`/roll/${web.domain('alice')}.opml`, fromOpml), [web.domain('bob')])
+    t.deepEqual(await domains(`/roll/${web.domain('alice')}.json`, text => JSON.parse(text).map(blog => blog.domain)), [web.domain('bob')])
+    const env2 = deniedEnv(db, web.domain('bob'))
+    t.deepEqual(parseBlogroll(await (await worker.fetch(new Request(`https://blogroll.example/roll/${web.domain('alice')}.opml`), env2)).text()), [])
+  } finally { await web.close() }
+})
 
 test('all: every mention of the blog, newest first, with which page it linked', async t => {
   const { web, get } = await setup()

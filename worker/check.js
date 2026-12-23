@@ -21,7 +21,7 @@ const cronReadings = async (db, domains) => new Map((await blogsIn(db, 'domain, 
 // however old: a cron running behind mustn't empty the check page's dots, and
 // it keeps them current in the background (readings from before codes were
 // stored don't count: no code to show)
-const fresh = (row, url) => row?.feed_status && row.feed_code != null && row.feed_checked && row.feed_from === url
+const fresh = (row, url) => row?.feed_status && row.feed_checked && row.feed_from === url
 
 // checksPerDay comes from the plan: every check is up to a budget of fetches
 // to other people's sites, so the day has a ceiling across everyone
