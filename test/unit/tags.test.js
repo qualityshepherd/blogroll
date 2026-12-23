@@ -122,3 +122,38 @@ test('tags: a post a feed claims on someone else\'s site isn\'t tagged as theirs
     t.deepEqual(await urlsOf(await get('/tags/rss.xml')), [])
   } finally { await web.close() }
 })
+
+// commas: several tags in one feed, a post once however many it matches
+test('tags: commas follow several tags at once, each post once', async t => {
+  const { web, get } = await setup({
+    alice: { roll: ['bob', 'carol', 'dave'] },
+    bob: { posts: [{ slug: 'both', categories: ['rss', 'IndieWeb'] }] },
+    carol: { posts: [{ slug: 'one', categories: ['indieweb'] }] },
+    dave: { posts: [{ slug: 'other', categories: ['ai'] }] }
+  })
+  try {
+    const urls = await urlsOf(await get('/tags/indieweb,rss.xml'))
+    t.deepEqual(urls.sort(), [web.post('bob', 'both'), web.post('carol', 'one')].sort())
+    const html = await (await get('/tags/indieweb,rss')).text()
+    t.contains(html, '#indieweb #rss')
+  } finally { await web.close() }
+})
+
+test('tags: the same tags in any order, case or repeat are one address', async t => {
+  const { web, get } = await setup({ alice: { roll: ['bob'] }, bob: { posts: [] } })
+  try {
+    const res = await get('/tags/RSS,indieweb,rss.xml')
+    t.is(res.status, 301)
+    t.is(res.headers.get('location'), '/tags/indieweb,rss.xml')
+    t.is((await get('/tags/rss,indieweb')).headers.get('location'), '/tags/indieweb,rss')
+    t.is((await get('/tags/indieweb,rss.xml')).status, 200)
+  } finally { await web.close() }
+})
+
+test('tags: an empty or junk tag in the list is a 404', async t => {
+  const { web, get } = await setup({ alice: { roll: ['bob'] }, bob: { posts: [] } })
+  try {
+    t.is((await get('/tags/rss,,ai.xml')).status, 404)
+    t.is((await get('/tags/rss,no%20spaces.xml')).status, 404)
+  } finally { await web.close() }
+})

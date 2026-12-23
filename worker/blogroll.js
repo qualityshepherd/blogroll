@@ -4,7 +4,7 @@
 // Whoever's on it can mention you.
 import { bareHost } from './utils.js'
 import { tagRe, attrs, linkTags, hasRel, webHref } from './html.js'
-import { decodeEntities, tagName } from './feedParser.js'
+import { decodeEntities, tagList } from './feedParser.js'
 import { fetchText } from './fetch.js'
 
 export const MAX_ENTRIES = 42
@@ -106,8 +106,9 @@ const guestOf = (url, site) => {
     const path = parsed.host === site && GUEST_PATH.exec(parsed.pathname)
     if (!path) return null
     const name = decodeURIComponent(path[2]).toLowerCase()
-    if (path[1] === 'tags' && name !== tagName(name)) return null
-    return path[1] === 'mentions' ? { kind: 'mentions', of: name } : { kind: 'tag', tag: name }
+    if (path[1] === 'mentions') return { kind: 'mentions', of: name }
+    const tag = tagList(name)
+    return tag ? { kind: 'tag', tag } : null
   } catch { return null }
 }
 const asGuest = (blog, site) => {

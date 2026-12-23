@@ -50,6 +50,8 @@ A tag goes on your roll like any blog: list `https://blogroll.brine.dev/tags/rss
 
 Tags come from a feed's categories and the #hashtags in its posts, lowercased, with spaces and dashes dropped, so "Small Web", small-web and #smallweb are one tag. Each tag feed is the newest 42 posts, from whoever posted them. A blog that tags everything can fill a tag. That's honest.
 
+Follow several at once with commas: `/tags/rss,indieweb,smallweb.xml` is every post with any of them, newest first, each post once. It's one entry on your roll, so five tags take one slot, not five. Spellings that split a topic (`ai,artificialintelligence`) come back together this way. Any order works; the address settles on the tags sorted, so a list is always one feed. That's an algorithm you wrote yourself: those topics, newest first, nothing else.
+
 Unlike mentions, tags aren't limited to your circle. A tag reaches any blog that's connected to the rolls blogroll started with, through rolls, any number of hops. Anyone listed by someone counts. A ring of new sites that only list each other connects to nothing and reaches nobody; spam still needs a real blogger to vouch for it, and dropping or denying one site cuts off everything only it brought in. Links on tag pages are `rel="nofollow ugc"`, so a spot in a tag is worth nothing to a search engine.
 
 Nothing extra gets fetched: tags come from the same feed reads mentions do.
@@ -95,7 +97,7 @@ One exception: some blogs are JavaScript apps, and their post pages are an empty
 - `/mentions/for?url=` one page's mentions, as JSON, for the embed
 - `/mentions/{domain}` the mentions, as a page you can read
 - `/mentions/{domain}.json` every mention of a blog (the latest 42), as JSON, for a /mentions page
-- `/tags/{tag}.xml` the newest 42 posts tagged {tag}, from any connected blog
+- `/tags/{tag}.xml` the newest 42 posts tagged {tag}, from any connected blog. Commas for several: `/tags/rss,indieweb.xml`
 - `/tags/{tag}` the same, as a page you can read
 - `/roll/{domain}.opml` your roll alone, as OPML, for a feed reader
 - `/roll/{domain}.json` your roll with each blog's newest post, avatar and color, freshest first, for a /blogroll page

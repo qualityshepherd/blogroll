@@ -147,7 +147,7 @@
       // your mentions or a tag is a guest, not a blog: a dashed ring
       ? el('span', { class: 'roll-guest', title: blog.guest === 'tag' ? 'a tag: the newest post tagged it' : 'a mentions feed: whoever linked them last' }, picture(blog))
       : picture(blog)
-  const nameOf = blog => blog.guest === 'tag' ? `#${blog.tag}` : blog.mentions ? 'mentions' : blog.domain
+  const nameOf = blog => blog.guest === 'tag' ? blog.tag.split(',').map(tag => `#${tag}`).join(' ') : blog.mentions ? 'mentions' : blog.domain
 
   const rollItem = blog => el('li', {},
     door(blog),

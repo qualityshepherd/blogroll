@@ -2,7 +2,7 @@
 // the rolls that started blogroll. A ring of new rolls listing only each other
 // connects to nothing and reaches nobody; one real roll listing one of them
 // brings them in, and dropping it (or denying it) lets them go.
-import { tagName } from './feedParser.js'
+import { tagList } from './feedParser.js'
 import { isDenied } from './denied.js'
 import { blogsOn } from './blogroll.js'
 import { headers, notFound } from './read.js'
@@ -44,15 +44,23 @@ export const connected = async (db, denied) => {
   return reached
 }
 
-// the tag to serve, or null for junk: what's typed has to already be a tag
-const servableTag = raw => {
-  const tag = String(raw || '').toLowerCase()
-  return tag.length <= 64 && tag === tagName(tag) && tag ? tag : null
+// #rss #indieweb, for a list's titles
+export const hashtags = tag => tag.split(',').map(one => `#${one}`).join(' ')
+
+// what to serve: the tags, or a redirect to their one address, or a 404
+const resolve = (raw, suffix) => {
+  const tag = tagList(raw)
+  if (!tag) return { res: notFound() }
+  if (tag !== raw) return { res: new Response(null, { status: 301, headers: { Location: `/tags/${tag}${suffix}`, 'Access-Control-Allow-Origin': '*' } }) }
+  return { tag }
 }
 
+// a post tagged two of them is one row
 export const postsTagged = async (db, tag, denied) => {
+  const tags = tag.split(',')
   const [{ results }, reached] = await Promise.all([
-    db.prepare('SELECT domain, post, title, date FROM tags WHERE tag = ? ORDER BY date DESC LIMIT ?').bind(tag, READ_LIMIT).all(),
+    db.prepare(`SELECT domain, post, title, MAX(date) AS date FROM tags WHERE tag IN (${tags.map(() => '?').join(',')}) GROUP BY post ORDER BY date DESC LIMIT ?`)
+      .bind(...tags, READ_LIMIT).all(),
     connected(db, denied)
   ])
   return results.filter(row => reached.has(row.domain)).slice(0, SHOWN)
@@ -69,12 +77,12 @@ const item = row => '<item>' +
   '</item>'
 
 export const tagFeed = async (db, raw, { site, denied }) => {
-  const tag = servableTag(raw)
-  if (!tag) return notFound()
+  const { tag, res } = resolve(raw, '.xml')
+  if (res) return res
   const posts = await postsTagged(db, tag, denied)
   return new Response('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>' +
-    `<title>#${xmlAttr(tag)}</title><link>${xmlAttr(`${site}/tags/${tag}`)}</link>` +
-    `<description>The newest posts tagged #${xmlAttr(tag)}, from blogs on blogrolls</description>` +
+    `<title>${xmlAttr(hashtags(tag))}</title><link>${xmlAttr(`${site}/tags/${tag}`)}</link>` +
+    `<description>The newest posts tagged ${xmlAttr(hashtags(tag))}, from blogs on blogrolls</description>` +
     `<atom:link href="${xmlAttr(`${site}/tags/${tag}.xml`)}" rel="self" type="application/rss+xml"/>` +
     (posts[0] ? `<lastBuildDate>${rfc822(posts[0])}</lastBuildDate>` : '') +
     posts.map(item).join('') + '</channel></rss>', { headers: headers('application/rss+xml; charset=utf-8') })
@@ -89,17 +97,17 @@ const entry = row => {
 }
 
 export const tagPage = async (db, raw, { site, denied }) => {
-  const tag = servableTag(raw)
-  if (!tag) return notFound()
+  const { tag, res } = resolve(raw, '')
+  if (res) return res
   const posts = await postsTagged(db, tag, denied)
   const body = posts.length ? `<ul class="mentions">${posts.map(entry).join('')}</ul>` : '<p>Nothing tagged this yet.</p>'
   return new Response('<!doctype html><html lang="en"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-    `<title>#${xmlAttr(tag)}</title>` +
+    `<title>${xmlAttr(hashtags(tag))}</title>` +
     '<link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/style.css">' +
     `<link rel="alternate" type="application/rss+xml" href="/tags/${xmlAttr(tag)}.xml">` +
     '</head><body><main class="container"><header><h1 class="logo"><a href="/">blogroll</a></h1></header>' +
-    `<h2>#${xmlAttr(tag)}</h2>${body}` +
+    `<h2>${xmlAttr(hashtags(tag))}</h2>${body}` +
     `<p class="try">In your reader: <a href="/tags/${xmlAttr(tag)}.xml">${xmlAttr(`${site}/tags/${tag}.xml`)}</a></p>` +
     '</main></body></html>', { headers: headers('text/html; charset=utf-8') })
 }

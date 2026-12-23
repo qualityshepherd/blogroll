@@ -507,3 +507,10 @@ test('guests: they count toward the 42', t => {
   t.is(roll.length, 42)
   t.deepEqual(roll.at(-1).guest, { kind: 'tag', tag: 'rss' })
 })
+
+test('guests: a tag list is one guest, its tags sorted so any spelling of it is the same entry', t => {
+  const roll = parseBlogroll('https://blogroll.example/tags/rss,IndieWeb.xml\nhttps://blogroll.example/tags/indieweb,rss', 'https://me.example/r.txt', new Set(), SITE)
+  t.is(roll.length, 1)
+  t.deepEqual(roll[0].guest, { kind: 'tag', tag: 'indieweb,rss' })
+  t.is(roll[0].url, 'https://blogroll.example/tags/indieweb,rss.xml')
+})

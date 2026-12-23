@@ -3,7 +3,7 @@
 import { xmlAttr, mapPool } from './utils.js'
 import { blogsIn, getState, setState } from './db.js'
 import { servable, circleOf, mentionsOf, headers, json, notFound } from './read.js'
-import { postsTagged } from './tags.js'
+import { postsTagged, hashtags } from './tags.js'
 import { loadRoll, blogsOn } from './blogroll.js'
 import { peekFeed } from './feeds.js'
 import { isDenied } from './denied.js'
@@ -134,7 +134,7 @@ export const guestEntry = async (db, entry, { denied, now }) => {
   return {
     domain: entry.domain,
     home: entry.home,
-    title: entry.title || (guest.kind === 'tag' ? `#${guest.tag}` : `Mentions of ${guest.of}`),
+    title: entry.title || (guest.kind === 'tag' ? hashtags(guest.tag) : `Mentions of ${guest.of}`),
     post: newest?.title && newest.url ? newest : null,
     updated: newest?.date || null,
     image,

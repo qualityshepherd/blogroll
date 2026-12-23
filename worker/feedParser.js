@@ -36,6 +36,14 @@ const blocks = (xml, tag) => [...xml.matchAll(new RegExp(`<${tag}\\b[^>]*>([\\s\
 export const tagName = raw => raw.toLowerCase().replace(/[^\p{L}\p{N}_]/gu, '')
 const NOT_TAGS = new Set(['', 'uncategorized'])
 
+// a typed list of tags, comma separated, as one canonical string: sorted, no
+// repeats, so rss,IndieWeb and indieweb,rss are one feed. null if any is junk
+export const tagList = raw => {
+  const tags = String(raw || '').toLowerCase().split(',')
+  if (tags.length > 42 || tags.some(tag => !tag || tag.length > 64 || tag !== tagName(tag))) return null
+  return [...new Set(tags)].sort().join(',')
+}
+
 // #words in the post's text: not in code, not anchors, colors or numbers
 const hashtags = html => {
   const text = html.replace(/<(pre|code|style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ')
