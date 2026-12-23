@@ -150,7 +150,7 @@ Rather have no JavaScript at all? Your mentions feed is plain RSS, and your roll
 
 ## Privacy
 
-No accounts, no cookies. The embed and `/mentions/for` are never tracked: they run on other people's blogs, for their readers. If you turn on analytics (see below), only homepage visits and mention feed fetches get sent.
+No accounts, no cookies. The embed and `/mentions/for` are never tracked: they run on other people's blogs, for their readers. If you turn on analytics (see below), only homepage visits, mention feed fetches, and tag pages and feeds get sent.
 
 ## Run your own
 

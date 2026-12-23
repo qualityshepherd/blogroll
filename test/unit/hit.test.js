@@ -5,7 +5,7 @@ import worker from '../../worker/index.js'
 import { makeDb } from '../helpers/db.js'
 import { assetsBinding } from '../helpers/app.js'
 
-// what goes to chalk: the homepage, its checks and the mention feeds, nothing else.
+// what goes to chalk: the homepage, its checks, the mention feeds and tags, nothing else.
 // the embed runs on other people's blogs and promises no tracking
 
 test('tracked: the homepage, shared check links too', t => {
@@ -22,8 +22,15 @@ test('tracked: mention feeds, labeled by whose they are', t => {
   t.deepEqual(tracked('/mentions/brine.dev.xml'), { rssFeed: 'mentions:brine.dev' })
 })
 
+// tags are this site's own pages: which tag links get opened, and which tag
+// feeds get subscribed to, labeled by their tags
+test('tracked: tag pages, and tag feeds by their tags', t => {
+  t.deepEqual(tracked('/tags/indieweb,rss'), { rssFeed: null })
+  t.deepEqual(tracked('/tags/indieweb,rss.xml'), { rssFeed: 'tags:indieweb,rss' })
+})
+
 test('tracked: never the embed, its data, or files', t => {
-  for (const path of ['/embed.js', '/mentions/for?url=https%3A%2F%2Fbrine.dev%2F', '/app.js', '/style.css', '/fonts/Inter.var.woff2', '/nope']) {
+  for (const path of ['/embed.js', '/mentions/for?url=https%3A%2F%2Fbrine.dev%2F', '/app.js', '/style.css', '/fonts/Inter.var.woff2', '/tag.png', '/tag-card.png', '/og.png', '/nope']) {
     t.is(tracked(path), null, path)
   }
 })

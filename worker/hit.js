@@ -1,13 +1,19 @@
 // Forwards raw hit signal to chalk, which does all the classifying. An
-// allowlist, not a skip list: the homepage, its checks and the mention feeds. The
+// allowlist, not a skip list: the homepage, its checks, the mention feeds and
+// tags (pages and feeds, this site's own). The
 // embed and its data run on other people's blogs, for their readers, and
 // promise no tracking, so they never leave here.
 const MENTION_FEED = /^\/mentions\/([^/]+)\.xml$/
+const TAG_FEED = /^\/tags\/([^/]+)\.xml$/
+const TAG_PAGE = /^\/tags\/[^/]+$/
 
 export const tracked = path => {
   const pathname = path.split('?')[0]
   const feed = pathname.match(MENTION_FEED)
   if (feed) return { rssFeed: `mentions:${feed[1]}` }
+  const tags = pathname.match(TAG_FEED)
+  if (tags) return { rssFeed: `tags:${tags[1]}` }
+  if (TAG_PAGE.test(pathname)) return { rssFeed: null }
   if (pathname === '/' || pathname === '/check') return { rssFeed: null }
   return null
 }
