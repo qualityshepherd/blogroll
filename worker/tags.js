@@ -8,6 +8,8 @@ import { blogsOn } from './blogroll.js'
 import { headers, notFound } from './read.js'
 import { bareHost, isoDate, xmlAttr } from './utils.js'
 import { webHref } from './html.js'
+import { blogsIn } from './db.js'
+import { colorOf } from './roll.js'
 
 const SHOWN = 42
 // rolls first seen before this started the graph. all of them were real
@@ -21,12 +23,15 @@ export const tagRows = (domain, posts, feedUrl, now) => posts.flatMap(post => {
   const url = webHref(post.url, feedUrl)
   if (!url || bareHost(url) !== domain || !post.tags?.length) return []
   const date = isoDate(post.date) || new Date(now).toISOString()
-  return post.tags.map(tag => ({ tag, domain, post: url, title: post.title || null, date }))
+  return post.tags.map((tag, pos) => ({ tag, domain, post: url, title: post.title || null, date, pos }))
 })
 
+// a row already kept is only written again if its place in the post moved:
+// every feed read touching every row would eat the free plan's writes
 export const saveTags = (db, rows) => rows.length
-  ? db.batch(rows.map(row => db.prepare('INSERT OR IGNORE INTO tags (tag, domain, post, title, date) VALUES (?, ?, ?, ?, ?)')
-    .bind(row.tag, row.domain, row.post, row.title, row.date)))
+  ? db.batch(rows.map(row => db.prepare('INSERT INTO tags (tag, domain, post, title, date, pos) VALUES (?, ?, ?, ?, ?, ?) ' +
+    'ON CONFLICT (tag, post) DO UPDATE SET pos = excluded.pos WHERE tags.pos != excluded.pos')
+    .bind(row.tag, row.domain, row.post, row.title, row.date, row.pos)))
   : null
 
 // every blog reachable from the starting rolls through rolls, any number of hops
@@ -66,11 +71,30 @@ export const postsTagged = async (db, tag, denied) => {
   return results.filter(row => reached.has(row.domain)).slice(0, SHOWN)
 }
 
+// each blog's own picture, from its feed, for the page's rows
+const withPictures = async (db, posts) => {
+  const pictures = new Map((await blogsIn(db, 'domain, feed_image', [...new Set(posts.map(row => row.domain))])).map(row => [row.domain, row.feed_image]))
+  return posts.map(row => ({ ...row, image: webHref(pictures.get(row.domain)) }))
+}
+
+// the blog's picture, no referrer, or its first letter in its color: the roll's look
+const picture = row => {
+  if (row.image) return `<img class="post-pic" src="${xmlAttr(row.image)}" alt="" width="48" height="48" loading="lazy" referrerpolicy="no-referrer">`
+  const color = colorOf(row.domain)
+  const letter = (row.domain.match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase()
+  return `<svg class="post-pic" width="48" height="48" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="${color}" fill-opacity="0.2"/>` +
+    `<text x="24" y="24" text-anchor="middle" dominant-baseline="central" font-size="22" fill="${color}">${xmlAttr(letter)}</text></svg>`
+}
+
 // the shown posts, each with every tag it carries, for wandering off to them
-const withTheirTags = async (db, posts) => {
+// only tags another blog shares: one only this blog uses leads nowhere but
+// back to it. the tags being looked at always show, so you see why it's here
+const withTheirTags = async (db, posts, tag) => {
   if (!posts.length) return posts
-  const { results } = await db.prepare(`SELECT post, tag FROM tags WHERE post IN (${posts.map(() => '?').join(',')}) ORDER BY tag`)
-    .bind(...posts.map(row => row.post)).all()
+  const looking = tag.split(',')
+  const { results } = await db.prepare(`SELECT post, tag FROM tags t WHERE post IN (${posts.map(() => '?').join(',')}) ` +
+    `AND (tag IN (${looking.map(() => '?').join(',')}) OR (SELECT count(DISTINCT domain) FROM tags shared WHERE shared.tag = t.tag) > 1) ORDER BY pos, tag`)
+    .bind(...posts.map(row => row.post), ...looking).all()
   const tagsOf = new Map()
   for (const row of results) tagsOf.set(row.post, [...(tagsOf.get(row.post) || []), row.tag])
   return posts.map(row => ({ ...row, tags: tagsOf.get(row.post) || [] }))
@@ -78,48 +102,57 @@ const withTheirTags = async (db, posts) => {
 
 const rfc822 = row => new Date(row.date).toUTCString()
 
-const item = row => '<item>' +
+// in a reader: whose it is in the list (dc:creator), and a reason to open the
+// item, its tags to wander off to. never the post's words: those are theirs
+const item = site => row => '<item>' +
   `<title>${xmlAttr(row.title || row.post)}</title>` +
   `<link>${xmlAttr(row.post)}</link>` +
   `<guid isPermaLink="true">${xmlAttr(row.post)}</guid>` +
   `<pubDate>${rfc822(row)}</pubDate>` +
-  `<description>${xmlAttr(`<p>${xmlAttr(row.domain)}</p>`)}</description>` +
+  `<dc:creator>${xmlAttr(row.domain)}</dc:creator>` +
+  `<description>${xmlAttr(`<p>Read it on <a href="${xmlAttr(row.post)}">${xmlAttr(row.domain)}</a></p>` +
+    (row.tags.length ? `<p>${row.tags.map(tag => `<a href="${xmlAttr(`${site}/tags/${tag}`)}">#${xmlAttr(tag)}</a>`).join(' ')}</p>` : ''))}</description>` +
   row.tags.map(tag => `<category>${xmlAttr(tag)}</category>`).join('') +
   '</item>'
 
 export const tagFeed = async (db, raw, { site, denied }) => {
   const { tag, res } = resolve(raw, '.xml')
   if (res) return res
-  const posts = await withTheirTags(db, await postsTagged(db, tag, denied))
-  return new Response('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>' +
+  const posts = await withTheirTags(db, await postsTagged(db, tag, denied), tag)
+  return new Response('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel>' +
     `<title>${xmlAttr(hashtags(tag))}</title><link>${xmlAttr(`${site}/tags/${tag}`)}</link>` +
     `<description>The newest posts tagged ${xmlAttr(hashtags(tag))}, from blogs on blogrolls</description>` +
+    // the roll's # mark, so it looks like what it is in a reader's sidebar
+    `<image><url>${xmlAttr(`${site}/tag.png`)}</url><title>${xmlAttr(hashtags(tag))}</title><link>${xmlAttr(`${site}/tags/${tag}`)}</link></image>` +
     `<atom:link href="${xmlAttr(`${site}/tags/${tag}.xml`)}" rel="self" type="application/rss+xml"/>` +
     (posts[0] ? `<lastBuildDate>${rfc822(posts[0])}</lastBuildDate>` : '') +
-    posts.map(item).join('') + '</channel></rss>', { headers: headers('application/rss+xml; charset=utf-8') })
+    posts.map(item(site)).join('') + '</channel></rss>', { headers: headers('application/rss+xml; charset=utf-8') })
 }
+
+// a tag, linked to its own page: clicking through tags is the wandering
+const tagLinks = tags => tags.map(tag => `<a href="/tags/${xmlAttr(tag)}">#${xmlAttr(tag)}</a>`).join(' ')
 
 // nofollow: a spot in a tag feed is worth nothing to a search engine
 const entry = row => {
   const post = webHref(row.post)
   if (!post) return ''
-  return `<li><a href="${xmlAttr(post)}" rel="nofollow ugc">${xmlAttr(row.title || post)}</a>` +
+  return `<li>${picture(row)}<div><a href="${xmlAttr(post)}" rel="nofollow ugc">${xmlAttr(row.title || post)}</a>` +
     ` · ${xmlAttr(row.domain)} · <time>${xmlAttr(row.date.slice(0, 10))}</time>` +
-    (row.tags.length ? ` <span class="post-tags">${row.tags.map(tag => `<a href="/tags/${xmlAttr(tag)}">#${xmlAttr(tag)}</a>`).join(' ')}</span>` : '') + '</li>'
+    (row.tags.length ? `<span class="post-tags">${tagLinks(row.tags)}</span>` : '') + '</div></li>'
 }
 
 export const tagPage = async (db, raw, { site, denied }) => {
   const { tag, res } = resolve(raw, '')
   if (res) return res
-  const posts = await withTheirTags(db, await postsTagged(db, tag, denied))
-  const body = posts.length ? `<ul class="mentions">${posts.map(entry).join('')}</ul>` : '<p>Nothing tagged this yet.</p>'
+  const posts = await withPictures(db, await withTheirTags(db, await postsTagged(db, tag, denied), tag))
+  const body = posts.length ? `<ul class="mentions tagged">${posts.map(entry).join('')}</ul>` : '<p>Nothing tagged this yet.</p>'
   return new Response('<!doctype html><html lang="en"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
     `<title>${xmlAttr(hashtags(tag))}</title>` +
     '<link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/style.css">' +
     `<link rel="alternate" type="application/rss+xml" href="/tags/${xmlAttr(tag)}.xml">` +
     '</head><body><main class="container"><header><h1 class="logo"><a href="/">blogroll</a></h1></header>' +
-    `<h2>${xmlAttr(hashtags(tag))}</h2>${body}` +
+    `<h2>${tagLinks(tag.split(','))}</h2>${body}` +
     `<p class="try">In your reader: <a href="/tags/${xmlAttr(tag)}.xml">${xmlAttr(`${site}/tags/${tag}.xml`)}</a></p>` +
     '</main></body></html>', { headers: headers('text/html; charset=utf-8') })
 }

@@ -76,10 +76,19 @@ body {
 .mentions { padding-left: var(--space-4); }
 .mentions li { margin-bottom: var(--space-2); color: var(--color-text-muted); }
 .mentions a { color: var(--color-text-primary); }
-/* a post's tags: smaller, in blogroll's tan, each a way to wander off */
-.mentions .post-tags { font-size: 0.8em; }
+/* a post's tags: their own line, smaller, in blogroll's tan, each a way to
+   wander off. the date matters less than the post: smaller too */
+.mentions time { font-size: 0.8em; }
+.mentions .post-tags { display: block; font-size: 0.8em; }
+/* one line of tags, in the writer's order: spam them and your best get cut */
+.tagged li > div { min-width: 0; }
+.tagged .post-tags { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mentions .post-tags a { color: var(--color-accent); text-decoration: none; }
 .mentions .post-tags a:hover { text-decoration: underline; }
+/* a tag page's rows look like the roll: the blog's picture beside its post */
+.tagged { list-style: none; padding-left: 0; }
+.tagged li { display: flex; gap: var(--space-3); align-items: flex-start; margin-bottom: var(--space-3); }
+.tagged .post-pic { flex: none; width: 2.25rem; height: 2.25rem; border-radius: 50%; object-fit: cover; background: var(--color-surface-1); }
 
 h2 {
   font-family: var(--font-heading);
@@ -90,6 +99,8 @@ h2 {
 
 a { color: var(--color-text-muted); text-decoration: none; }
 a:hover, a:focus-visible { color: var(--color-accent); }
+/* a tag page's heading tags stay heading colored until you point at one */
+h2 a { color: inherit; }
 
 .muted { color: var(--color-text-muted); }
 .error { color: var(--color-danger); }

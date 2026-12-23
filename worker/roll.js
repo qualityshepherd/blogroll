@@ -60,7 +60,7 @@ export const rollOpml = (db, raw, { denied } = {}) => opmlOf(db, raw, denied, 'r
 // a blog's color from its name: one of a set that reads on light and dark
 // pages. fnv-1a, then scrambled so one letter's difference lands anywhere
 const PALETTE = ['#d95f5f', '#e0823d', '#d4a017', '#8fae3a', '#3fa66b', '#2a9d8f', '#3a9bd9', '#5a72d6', '#7d5fd3', '#ad5cc7', '#d45c9c', '#8a8f98']
-const colorOf = domain => {
+export const colorOf = domain => {
   let hash = 0x811c9dc5
   for (const char of domain) hash = Math.imul(hash ^ char.codePointAt(0), 0x01000193)
   hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b)
