@@ -44,6 +44,16 @@ Read your roll. Hear from your circle. `/roll/yourdomain.opml` is who you read; 
 
 Show it, too: the embed turns your roll into a live list on any page, freshest post first, with blogs gone quiet sinking to the bottom (see [The embed](#the-embed)).
 
+## Tags
+
+A tag goes on your roll like any blog: list `https://blogroll.brine.dev/tags/rss.xml` and your roll shows the newest posts tagged #rss. Your mentions feed (`/mentions/yourdomain.xml`) can go on your roll the same way. Both are guests, not blogs: they're never fetched, they can't mention anyone, and each counts toward your 42. On the live roll they get a dashed ring, and a tag gets a `#` for a picture.
+
+Tags come from a feed's categories and the #hashtags in its posts, lowercased, with spaces and dashes dropped, so "Small Web", small-web and #smallweb are one tag. Each tag feed is the newest 42 posts, from whoever posted them. A blog that tags everything can fill a tag. That's honest.
+
+Unlike mentions, tags aren't limited to your circle. A tag reaches any blog that's connected to the rolls blogroll started with, through rolls, any number of hops. Anyone listed by someone counts. A ring of new sites that only list each other connects to nothing and reaches nobody; spam still needs a real blogger to vouch for it, and dropping or denying one site cuts off everything only it brought in. Links on tag pages are `rel="nofollow ugc"`, so a spot in a tag is worth nothing to a search engine.
+
+Nothing extra gets fetched: tags come from the same feed reads mentions do.
+
 The check page shows a dot by every blog on your roll: working, moved, dormant, empty, or broken. A blogroll that's mostly dots gone quiet is a badge, not a circle.
 
 A line on your roll can be a blog's homepage or its feed. Give it a homepage and the first feed that page advertises gets read. Blogs with several feeds (everything, just the blog, a micro-blog) are where listing the feed itself pays off: you get the one you actually want. Listing the feed also fixes the two dots a homepage can earn: amber when the advertised feed has moved (list where it moved to), red when the homepage advertises no feed at all (list the feed if the blog has one). A feed hosted on another domain, like feedburner, needs OPML, where the feed and the blog each get their own address.
@@ -63,9 +73,9 @@ A mention is a fact: on some day, this post linked that page. Once it's verified
 
 What you *see* is different. Your feed and the embed run every mention through your roll as it is right now. Drop a blog and its mentions disappear from your view (within half an hour, once cached copies expire), but the records stay. Add the blog back and they're back.
 
-A link only gets caught if it's still in the feed when the cron comes around. Mentions from before you joined are mostly gone already, since feeds only keep their last 10 or 20 posts.
+A link only gets caught if it's still in the feed when the cron comes around. Mentions from before you joined are mostly gone already, since feeds only keep their last 10 or 20 posts. The cron looks at each feed's newest 42.
 
-Excerpt-only feeds hide their links, so for those the cron reads each new post from its own page instead, once. Only the post itself counts (the `<article>`, or `<main>`), never the sidebar, so a blogroll widget doesn't mention everyone on every post.
+Only what the feed carries counts. A summary-only feed hides its links, so its posts never mention anyone: the post pages aren't read to find them. Want your links to count? Publish a full-text feed. Your readers will thank you too.
 
 ## Verifying
 
@@ -83,7 +93,10 @@ One exception: some blogs are JavaScript apps, and their post pages are an empty
 - `/check?domain=` the same check, as JSON
 - `/mentions/{domain}.xml` the mentions feed
 - `/mentions/for?url=` one page's mentions, as JSON, for the embed
-- `/mentions/{domain}.json` every mention of a blog (the latest 100), as JSON, for a /mentions page
+- `/mentions/{domain}` the mentions, as a page you can read
+- `/mentions/{domain}.json` every mention of a blog (the latest 42), as JSON, for a /mentions page
+- `/tags/{tag}.xml` the newest 42 posts tagged {tag}, from any connected blog
+- `/tags/{tag}` the same, as a page you can read
 - `/roll/{domain}.opml` your roll alone, as OPML, for a feed reader
 - `/roll/{domain}.json` your roll with each blog's newest post, avatar and color, freshest first, for a /blogroll page
 - `/circle/{domain}.opml` everyone who can mention you (your roll plus your friends' rolls), for your feed reader
@@ -117,7 +130,7 @@ Want a /blogroll page that isn't a badge? Add `data-roll`, and it lists your rol
 <script src="https://blogroll.brine.dev/embed.js" data-roll defer></script>
 ```
 
-Each blog gets its avatar or logo, the image its own feed carries, or else its first letter in a circle of its own color. An avatar that won't load turns into the letter. Avatars load straight from the blog's own server, the same as in any feed reader, with no referrer, so they don't learn which page they're on. The hooks are `.blogroll-roll`, `.blogroll-roll-blog`, `.blogroll-roll-post`, and `.blogroll-roll-image` or `.blogroll-roll-mark` for the picture.
+Each blog gets its avatar or logo, the image its own feed carries, or else its first letter in a circle of its own color. An avatar that won't load turns into the letter. Avatars load straight from the blog's own server, the same as in any feed reader, with no referrer, so they don't learn which page they're on. The hooks are `.blogroll-roll`, `.blogroll-roll-blog`, `.blogroll-roll-post`, and `.blogroll-roll-image` or `.blogroll-roll-mark` for the picture. A guest (a tag or your mentions) is an `li.blogroll-roll-guest`, plus `.blogroll-roll-tag` or `.blogroll-roll-mentions`, and its post line says whose post it is.
 
 It comes with just enough style to look like a roll on any theme: no bullets, the picture beside the words, a 2em circle. Any rule your css writes for those hooks wins, and `data-bare` on the script tag turns the built-in style off. Want the name and time on one line with the newest post under them? Add this to your css:
 
