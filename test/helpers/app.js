@@ -58,6 +58,8 @@ export const serveApp = async (env, pages = {}) => {
   return {
     port,
     at: (name, path = '/') => `http://${name}.localhost:${port}${path}`,
-    close: () => new Promise(resolve => server.close(resolve))
+    // a browser holds keep-alive connections open, and close waits for every
+    // one: cut them, or the first test hangs on its way out
+    close: () => new Promise(resolve => { server.close(resolve); server.closeAllConnections() })
   }
 }

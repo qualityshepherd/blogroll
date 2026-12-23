@@ -319,3 +319,27 @@ test('e2e: embed: a roll that isn\'t there leaves a hint in the console, nothing
     t.ok(logged.some(line => line.includes('nobody.example') && line.includes('data-domain')), logged.join(' | '))
   } finally { await site.close() }
 })
+
+// a tag guest: a # for a picture, the same dashed ring, and whose post it is
+// on the post's own line, so any layout with room for a post has room for it
+test('e2e: embed: a tag on the roll is a # with a ring, its post saying whose', async t => {
+  const site = await serve({ '/blogroll': rollPage() })
+  try {
+    const port = new URL(site.at('alice', '/')).port
+    const bob = `bob.localhost:${port}`
+    const tag = { domain: `blogroll.localhost:${port}`, url: site.at('blogroll', '/tags/rss.xml'), home: site.at('blogroll', '/tags/rss'), title: '', guest: { kind: 'tag', tag: 'rss' } }
+    site.db.sqlite.prepare('UPDATE blogs SET roll = ? WHERE domain = ?')
+      .run(JSON.stringify([{ domain: bob, url: site.at('bob', '/feed.xml'), home: site.at('bob', '/') }, tag]), `alice.localhost:${port}`)
+    site.db.sqlite.prepare("INSERT INTO tags (tag, domain, post, title, date) VALUES ('rss', ?, ?, 'Feeds rule', '2026-12-01T00:00:00Z')").run(bob, site.at('bob', '/posts/feeds'))
+    await t.goto(site.at('alice', '/blogroll'))
+    await t.waitFor('.blogroll-roll-tag')
+    const shown = await t.eval(() => {
+      const li = document.querySelector('.blogroll-roll-tag')
+      const mark = li.querySelector('.blogroll-roll-mark')
+      const style = getComputedStyle(mark)
+      return { name: li.querySelector('.blogroll-roll-blog').textContent, mark: mark.textContent, ring: style.outlineStyle, post: li.querySelector('.blogroll-roll-post').textContent, items: li.children.length }
+    })
+    t.deepEqual(shown, { name: '#rss', mark: '#', ring: 'dashed', post: `Feeds rule · ${bob}`, items: shown.items })
+    t.ok(!(await t.exists('.blogroll-roll-via')))
+  } finally { await site.close() }
+})

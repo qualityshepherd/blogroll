@@ -71,7 +71,8 @@
       // on a /mentions page, say which of your pages it linked
       let on = ''
       if (mention.to_url) { try { on = ' on ' + new URL(mention.to_url).pathname } catch {} }
-      li.appendChild(document.createTextNode(' · ' + mention.from_domain + via + on))
+      // \u00b7, not the dot itself: a page that never says utf-8 reads this file as latin-1
+      li.appendChild(document.createTextNode(' \u00b7 ' + mention.from_domain + via + on))
       list.appendChild(li)
     }
     if (!list.children.length) return null
@@ -204,7 +205,7 @@
         post.href = postUrl
         // a guest's post is someone's: it says whose, on the same line, so
         // any layout that has room for a post has room for it
-        const whose = blog.guest && blog.post.domain ? ` · ${blog.post.domain}` : ''
+        const whose = blog.guest && blog.post.domain ? ` \u00b7 ${blog.post.domain}` : ''
         post.textContent = (blog.post.title || postUrl) + whose
         post.rel = 'noopener'
         li.appendChild(post)

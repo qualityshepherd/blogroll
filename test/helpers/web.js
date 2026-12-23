@@ -110,6 +110,8 @@ export const makeWeb = async (blogs) => {
     home,
     feed,
     post: postUrl,
-    close: () => new Promise(resolve => server.close(resolve))
+    // a browser holds keep-alive connections open, and close waits for every
+    // one: cut them, or the first test hangs on its way out
+    close: () => new Promise(resolve => { server.close(resolve); server.closeAllConnections() })
   }
 }
