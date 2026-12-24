@@ -1,0 +1,3 @@
+# tag pages are other people's posts, one page per tag. nothing to index
+User-agent: *
+Disallow: /tags/

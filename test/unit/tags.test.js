@@ -1,10 +1,11 @@
 import { unit as test } from '../testpup.js'
 import worker from '../../worker/index.js'
 import { register, runQueue } from '../../worker/queue.js'
-import { tagRows, saveTags } from '../../worker/tags.js'
+import { tagRows, saveTags, ROLLS } from '../../worker/tags.js'
 import { parseFeed } from '../../worker/feedParser.js'
 import { makeWeb } from '../helpers/web.js'
 import { makeDb, rows } from '../helpers/db.js'
+import { readFileSync } from 'node:fs'
 import { assetsBinding } from '../helpers/app.js'
 
 // before the rolls that start the tag graph were frozen, and after
@@ -250,4 +251,19 @@ test('tags: the page carries a card for when it is shared', async t => {
     t.contains(html, '<meta property="og:image" content="https://blogroll.example/tag-card.png">')
     t.contains(html, '<meta property="og:url" content="https://blogroll.example/tags/indieweb,rss">')
   } finally { await web.close() }
+})
+
+// every uncached tag page walks the rolls. without an index it reads all
+// 666 blogs to find the 31 with a roll; a crawler walking every tag pays it each time
+test('tags: finding the rolls reads only blogs with one', t => {
+  const plan = makeDb().sqlite.prepare(`EXPLAIN QUERY PLAN ${ROLLS}`).all().map(row => row.detail).join('\n')
+  t.assert.match(plan, /USING INDEX blogs_with_rolls/)
+})
+
+// polite crawlers (GPTBot, Baidu) walked every tag. the homepage stays findable
+test('tags: crawlers are asked to stay off tag pages, not the homepage', t => {
+  const robots = readFileSync('assets/robots.txt', 'utf8')
+  t.assert.match(robots, /^User-agent: \*$/m)
+  t.assert.match(robots, /^Disallow: \/tags\/$/m)
+  t.assert.doesNotMatch(robots, /^Disallow: \/$/m)
 })

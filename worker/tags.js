@@ -39,8 +39,9 @@ export const saveTags = (db, posts) => {
 }
 
 // every blog reachable from the starting rolls through rolls, any number of hops
+export const ROLLS = 'SELECT domain, roll, added FROM blogs WHERE roll_link IS NOT NULL'
 export const connected = async (db, denied) => {
-  const { results } = await db.prepare('SELECT domain, roll, added FROM blogs WHERE roll_link IS NOT NULL').all()
+  const { results } = await db.prepare(ROLLS).all()
   const rolls = new Map(results.map(row => [row.domain, row]))
   const reached = new Set()
   const todo = results.filter(row => row.added < SEEDS_BEFORE).map(row => row.domain)
