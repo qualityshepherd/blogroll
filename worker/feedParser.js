@@ -32,9 +32,9 @@ export const parseFeedTitle = xml => decodeEntities(extractCdata(extractTag(xml,
 const blocks = (xml, tag) => [...xml.matchAll(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'gi'))].map(match => match[1])
 
 // "Small Web", small-web and #smallweb are one tag. wordpress's default
-// category says nothing about the post
+// category says nothing about the post, in british or german either
 export const tagName = raw => raw.toLowerCase().replace(/[^\p{L}\p{N}_]/gu, '')
-const NOT_TAGS = new Set(['', 'uncategorized'])
+const NOT_TAGS = new Set(['', 'uncategorized', 'uncategorised', 'allgemein'])
 
 // a typed list of tags, comma separated, as one canonical string: sorted, no
 // repeats, so rss,IndieWeb and indieweb,rss are one feed. null if any is junk
