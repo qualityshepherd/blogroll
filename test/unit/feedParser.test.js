@@ -154,6 +154,11 @@ test('parseFeed: the british and german "uncategorized" aren\'t tags either', t 
   t.deepEqual(parseFeed(rss)[0].tags, ['musik'])
 })
 
+test('parseFeed: the french and spanish "uncategorized" aren\'t tags either', t => {
+  const rss = '<rss><channel><item><link>https://a.com/p</link><category>Non classé</category><category>Sin categoría</category><category>rss</category><description>hi</description></item></channel></rss>'
+  t.deepEqual(parseFeed(rss)[0].tags, ['rss'])
+})
+
 // the writer's own tag line says the most, then the blog's categories, then
 // a #word in a sentence, which is as often an accident ("the #hashtags in
 // your posts") as a tag. only the first six count
