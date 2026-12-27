@@ -252,3 +252,8 @@ footer em {
 
 .opml { text-align: right; margin: 0; font-size: 0.9rem; }
 .circle-opml svg { vertical-align: -2px; }
+
+/* the passphrase meter, as bmail has it */
+.phrase-strength { height: 3px; background: var(--color-border); border-radius: 2px; margin: var(--space-1) 0; overflow: hidden; }
+.strength-bar { height: 100%; width: 0%; border-radius: 2px; transition: width 0.25s, background 0.25s; }
+.strength-flavor { font-size: 0.8rem; color: var(--color-text-muted); min-height: 1rem; }

@@ -60,7 +60,7 @@ test('e2e: reader: a weak phrase gets the meter and no key', async t => {
   try {
     await t.goto(site.page)
     await t.type('#domain', site.web.domain('alice'))
-    await t.type('#phrase', 'hunter2')
+    await t.type('#phrase', 'password')
     await t.page.waitForFunction(() => document.getElementById('strength-flavor')?.textContent)
     t.is(await t.getText('#strength-flavor'), 'your dog could guess this')
     await t.wait(800)

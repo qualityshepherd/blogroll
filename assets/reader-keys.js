@@ -30,3 +30,23 @@ export const readerKeys = async (domain, phrase, { rounds = ROUNDS } = {}) => {
   const signature = await crypto.subtle.sign({ name: 'Ed25519' }, privateKey, text.encode(`reader:${domain}`))
   return { key: `ed25519:${x}`, signature: base64url(signature) }
 }
+
+// the same meter as brine and bmail. a key needs not bad or better
+export const STRONG_ENOUGH = 3
+const FLAVORS = [
+  'your dog could guess this',
+  'a bored 12-year-old could crack this',
+  'mediocre. try an obscure, paraphrased movie quote',
+  'not bad. a determined nerd might get there',
+  'heat death of the universe. nice.'
+]
+export const scorePassphrase = phrase => {
+  const words = phrase.trim().split(/\s+/).length
+  let score = 0
+  if (phrase.length >= 12) score++
+  if (phrase.length >= 20) score++
+  if (words >= 4) score++
+  if (/[A-Z0-9]|[^a-zA-Z0-9\s]/.test(phrase)) score++
+  score = Math.min(score, 4)
+  return { score, flavor: FLAVORS[score] }
+}

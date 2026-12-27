@@ -1,10 +1,27 @@
 // The reader page: a phrase in, a key for the tag and a feed address out.
 // All of it happens here; the only request is the test, when asked for.
-import { readerKeys, readerDomain } from './reader-keys.js'
+import { readerKeys, readerDomain, scorePassphrase, STRONG_ENOUGH } from './reader-keys.js'
 
 const domainInput = document.getElementById('domain')
 const phraseInput = document.getElementById('phrase')
 const out = document.getElementById('keys')
+const bar = document.getElementById('strength-bar')
+const flavor = document.getElementById('strength-flavor')
+
+// bmail's bar: red, amber, green as the phrase gets harder to guess
+const SCORE_COLORS = ['#c06060', '#b08040', '#b08040', '#6a9a6a', '#6a9a6a']
+const meter = phrase => {
+  if (!phrase) {
+    bar.style.width = '0%'
+    flavor.textContent = ''
+    return 0
+  }
+  const { score, flavor: words } = scorePassphrase(phrase)
+  bar.style.width = `${(score + 1) * 20}%`
+  bar.style.background = SCORE_COLORS[score]
+  flavor.textContent = words
+  return score
+}
 
 const el = (tag, attrs = {}, ...kids) => {
   const node = document.createElement(tag)
@@ -72,8 +89,8 @@ const update = () => {
   clearTimeout(timer)
   const domain = readerDomain(domainInput.value)
   const phrase = phraseInput.value.trim()
-  if (!domain || !phrase) return out.replaceChildren()
-  if (phrase.length < 12) return out.replaceChildren(el('p', { class: 'try' }, 'Longer is safer: four or more words.'))
+  const score = meter(phrase)
+  if (!domain || !phrase || score < STRONG_ENOUGH) return out.replaceChildren()
   timer = setTimeout(async () => {
     const mine = ++asked
     out.replaceChildren(el('p', { class: 'try' }, 'Making your key…'))
