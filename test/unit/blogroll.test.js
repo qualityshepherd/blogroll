@@ -291,6 +291,29 @@ test('loadRoll: no tag means not on blogroll, and that is not an error', async t
   } finally { await web.close() }
 })
 
+// plus: a key on the tag, and everyone past the 42 kept apart from the roll
+const KEY = `ed25519:${'A'.repeat(43)}`
+const many = count => Array.from({ length: count }, (_, i) => `blog${i}`)
+
+test('loadRoll: past the 42 is the overflow, and the tag\'s key comes back', async t => {
+  const web = await makeWeb({ alice: { roll: many(45), key: KEY } })
+  try {
+    const loaded = await loadRoll(web.home('alice'))
+    t.is(loaded.roll.length, MAX_ENTRIES)
+    t.deepEqual(loaded.overflow.map(blog => blog.domain), ['blog42', 'blog43', 'blog44'].map(web.domain))
+    t.is(loaded.key, KEY)
+  } finally { await web.close() }
+})
+
+test('loadRoll: a key that is not an ed25519 public key is no key', async t => {
+  for (const key of ['ed25519:short', `rsa:${'A'.repeat(43)}`, `ed25519:${'A'.repeat(42)}!`]) {
+    const web = await makeWeb({ alice: { roll: ['bob'], key } })
+    try {
+      t.is((await loadRoll(web.home('alice'))).key, null)
+    } finally { await web.close() }
+  }
+})
+
 test('loadRoll: a data: roll needs no second fetch', async t => {
   const web = await makeWeb({ alice: { rollLink: 'data:,https://x.blog%0Ahttps://y.blog' } })
   try {
