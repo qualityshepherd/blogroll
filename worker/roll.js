@@ -28,7 +28,7 @@ const membersOf = async (db, raw, denied) => {
   const domain = servable(raw, denied)
   if (!domain) return null
   const { row, members } = await circleOf(db, domain, denied)
-  return members ? { domain, members, roll: JSON.parse(row.roll || '[]') } : null
+  return members ? { domain, members, roll: JSON.parse(row.roll || '[]'), reader: Boolean(row.reader_key) } : null
 }
 
 const opml = (domain, members, what) => {
@@ -174,6 +174,11 @@ export const rollJson = async (db, raw, { site, denied, ctx, budget, self, now =
   // freshest first; nothing read yet goes last, in roll order
   const updated = entry => entry.updated || ''
   const res = json(entries.sort((a, b) => updated(b).localeCompare(updated(a))), ROLL_MAX_AGE)
+  // the embed shows a lock when there's a reader to unlock
+  if (found.reader) {
+    res.headers.set('X-Blogroll-Reader', 'on')
+    res.headers.set('Access-Control-Expose-Headers', 'X-Blogroll-Reader')
+  }
   const work = freshen(db, found.domain, { budget, self, denied }).catch(err => console.error('blogroll freshen failed:', err))
   if (ctx?.waitUntil) ctx.waitUntil(work)
   else await work

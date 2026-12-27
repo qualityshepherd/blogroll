@@ -6,7 +6,7 @@ import { makeWeb } from '../helpers/web.js'
 import { makeDb } from '../helpers/db.js'
 import { assetsBinding } from '../helpers/app.js'
 import { signedBy } from '../../worker/reader.js'
-import { readerKeys, readerDomain } from '../../assets/reader-keys.js'
+import { readerKeys, readerDomain, scorePassphrase, STRONG_ENOUGH } from '../../assets/reader-keys.js'
 
 // reader: your roll's newest posts, words and all, at an address only your
 // phrase can make. the key on your tag checks it; nothing is stored
@@ -164,4 +164,55 @@ test('readerKeys: the page\'s key on the tag opens the page\'s address', async t
     await drain(db, NOW + ROLL_EVERY)
     t.is((await get(`/reader/${domain}/${signature}.xml`)).status, 200)
   } finally { await web.close() }
+})
+
+// the same posts as json, for the embed's reader on your own site
+const readerJson = (web, signature) => `/reader/${web.domain('alice')}/${signature}.json`
+
+test('reader json: the right signature gets the posts, who wrote each, words and all', async t => {
+  const { key, sign } = await keyPair()
+  const { web, get } = await setup({ alice: { roll: ['bob'], key }, bob: { posts: postsOf('bob', 1) } })
+  try {
+    const res = await get(readerJson(web, await sign(web.domain('alice'))))
+    t.is(res.status, 200)
+    t.is(res.headers.get('access-control-allow-origin'), '*')
+    const [post] = await res.json()
+    t.deepEqual({ ...post, date: Boolean(post.date) }, { domain: web.domain('bob'), name: 'bob', url: web.post('bob', 'p0'), title: 'bob 0', date: true, content: '<p>bob words 0</p>' })
+  } finally { await web.close() }
+})
+
+test('reader json: wrong signature 403, no key 404, same as the feed', async t => {
+  const { key, sign } = await keyPair()
+  const { web, get } = await setup({ alice: { roll: ['bob'], key }, bob: { posts: postsOf('bob', 1) } })
+  try {
+    t.is((await get(readerJson(web, await sign('elsewhere.blog')))).status, 403)
+  } finally { await web.close() }
+  const plain = await setup({ alice: { roll: ['bob'] }, bob: { posts: postsOf('bob', 1) } })
+  try {
+    t.is((await plain.get(readerJson(plain.web, await sign(plain.web.domain('alice'))))).status, 404)
+  } finally { await plain.web.close() }
+})
+
+// the embed shows a lock only when there's a reader to unlock
+test('roll json: says when the roll has a reader, and lets the embed see it', async t => {
+  const { key } = await keyPair()
+  const keyed = await setup({ alice: { roll: ['bob'], key }, bob: {} })
+  try {
+    const res = await keyed.get(`/roll/${keyed.web.domain('alice')}.json`)
+    t.is(res.headers.get('x-blogroll-reader'), 'on')
+    t.match(res.headers.get('access-control-expose-headers'), /x-blogroll-reader/i)
+  } finally { await keyed.web.close() }
+  const plain = await setup({ alice: { roll: ['bob'] }, bob: {} })
+  try {
+    t.is((await plain.get(`/roll/${plain.web.domain('alice')}.json`)).headers.get('x-blogroll-reader'), null)
+  } finally { await plain.web.close() }
+})
+
+// the meter brine and bmail use, and the bar brine sets: not bad or better
+test('scorePassphrase: a short weak phrase scores 0, a long one of many words is strong enough', t => {
+  t.is(scorePassphrase('abc').score, 0)
+  t.ok(scorePassphrase('correct horse battery staple').score >= STRONG_ENOUGH)
+  t.ok(scorePassphrase('a phrase only alice knows').score >= STRONG_ENOUGH)
+  t.ok(scorePassphrase('hunter2').score < STRONG_ENOUGH)
+  t.is(typeof scorePassphrase('test').flavor, 'string')
 })

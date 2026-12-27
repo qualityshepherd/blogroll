@@ -1,0 +1,88 @@
+// The reader page: a phrase in, a key for the tag and a feed address out.
+// All of it happens here; the only request is the test, when asked for.
+import { readerKeys, readerDomain } from './reader-keys.js'
+
+const domainInput = document.getElementById('domain')
+const phraseInput = document.getElementById('phrase')
+const out = document.getElementById('keys')
+
+const el = (tag, attrs = {}, ...kids) => {
+  const node = document.createElement(tag)
+  for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value)
+  for (const kid of kids) node.append(kid)
+  return node
+}
+
+// the submit page's copy button: two overlapping pages, then a check
+const COPY_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>'
+const DONE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>'
+const look = (btn, done) => {
+  btn.classList.toggle('copied', done)
+  btn.innerHTML = done ? DONE_ICON : COPY_ICON
+  btn.setAttribute('aria-label', done ? 'copied' : 'copy')
+}
+
+const copyable = (id, text) => {
+  const btn = el('button', { type: 'button', class: 'copy' })
+  look(btn, false)
+  btn.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(text) } catch { return }
+    look(btn, true)
+    setTimeout(() => look(btn, false), 1500)
+  })
+  return el('pre', {}, el('code', { id }, text), btn)
+}
+
+// what the test found, in words
+const verdict = (status, domain) => {
+  if (status === 200) return el('p', {}, 'It works. Put the address in your feed reader.')
+  if (status === 403) return el('p', {}, 'Your tag has a different key. Check the phrase. Just changed the tag? ', el('a', { href: `/?domain=${domain}` }, 'Check your blog'), ' and it gets reread within the hour.')
+  if (status === 404) return el('p', {}, 'No key on your tag yet. Added it? ', el('a', { href: `/?domain=${domain}` }, 'Check your blog'), ' and it gets reread within the hour.')
+  return el('p', { class: 'error' }, 'Couldn\'t reach blogroll. Try again in a bit.')
+}
+
+const show = (domain, { key, signature }) => {
+  const address = `${location.origin}/reader/${domain}/${signature}.xml`
+  const result = el('p', { id: 'verdict' })
+  const test = el('button', { type: 'button', class: 'btn', id: 'test' }, 'test it')
+  test.addEventListener('click', async () => {
+    test.disabled = true
+    let status = 0
+    try { status = (await fetch(address, { cache: 'no-store' })).status } catch {}
+    result.replaceWith(Object.assign(verdict(status, domain), { id: 'verdict' }))
+    test.disabled = false
+  })
+  out.replaceChildren(
+    el('h2', {}, 'Your key'),
+    el('p', {}, 'Add this to the <link rel="blogroll"> tag on your homepage:'),
+    copyable('key', `data-key="${key}"`),
+    el('p', { class: 'try' }, `Like this: <link rel="blogroll" href="/blogroll.opml" data-key="${key}">`),
+    el('h2', {}, 'Your reader'),
+    el('p', {}, 'Keep this address to yourself. Put it in your feed reader:'),
+    copyable('address', address),
+    el('p', {}, test),
+    result
+  )
+}
+
+// a moment after typing stops: the key is slow to make, on purpose
+let timer = null
+let asked = 0
+const update = () => {
+  clearTimeout(timer)
+  const domain = readerDomain(domainInput.value)
+  const phrase = phraseInput.value.trim()
+  if (!domain || !phrase) return out.replaceChildren()
+  if (phrase.length < 12) return out.replaceChildren(el('p', { class: 'try' }, 'Longer is safer: four or more words.'))
+  timer = setTimeout(async () => {
+    const mine = ++asked
+    out.replaceChildren(el('p', { class: 'try' }, 'Making your key…'))
+    const keys = await readerKeys(domain, phrase)
+    // only the newest typing gets shown
+    if (mine === asked) show(domain, keys)
+  }, 400)
+}
+
+domainInput.addEventListener('input', update)
+phraseInput.addEventListener('input', update)
+document.getElementById('reader').addEventListener('submit', event => event.preventDefault())

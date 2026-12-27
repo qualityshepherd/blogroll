@@ -24,14 +24,22 @@
 // itself, even when a single page app draws it later. It brings a little
 // style your css always beats; data-bare and it brings none.
 //
+// Your roll has a reader (a data-key on your blogroll tag)? The roll gets a
+// lock. Click it, paste your reader's address, and in your browser the roll
+// becomes your reader: its newest posts, words and all. Get the address at
+// blogroll's /reader page.
+//
 // WHAT IT WILL AND WON'T DO
 // - talks to one server: the one it was loaded from, or data-api. the only
-//   other requests are avatars, from each blog's own server, no referrer
+//   other requests are avatars and a reader's images, from each blog's own
+//   server, no referrer
 // - reads two things from your page: its address (or its canonical link)
 //   and any <div data-blogroll-roll> to fill. nothing else
-// - no cookies, no storage, nothing about your readers sent anywhere
-// - never puts html from the server on your page: every word is
-//   textContent, so a post title can't inject anything
+// - no cookies, nothing about your readers sent anywhere. the only thing it
+//   ever stores is your reader's address, in your own browser, when you paste it
+// - every word from the server is textContent, so a title can't inject
+//   anything. a reader's posts are rebuilt from a short list of plain tags:
+//   no scripts, styles, frames, forms or event handlers ever make it across
 // - only http(s) links make it onto your page
 // - anything fails, nothing shows. it never breaks your page
 //
@@ -169,7 +177,11 @@
     // blogroll's own color, a little darker
     ':where(.blogroll-roll-guest) :where(.blogroll-roll-image,.blogroll-roll-mark){outline:2px dashed #957a65;outline-offset:1px;filter:brightness(.8)}' +
     ':where(.blogroll-roll-blog,.blogroll-roll time){flex:none;white-space:nowrap}' +
-    ':where(.blogroll-roll-post){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
+    ':where(.blogroll-roll-post){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    ':where(.blogroll-reader){list-style:none;padding:0}' +
+    ':where(.blogroll-reader-post){margin-bottom:2em}' +
+    ':where(.blogroll-reader-content img){max-width:100%;height:auto}' +
+    ':where(.blogroll-reader-lock,.blogroll-reader-forget){background:none;border:0;padding:0;cursor:pointer;color:inherit;opacity:.6}'
   const styleRoll = () => {
     if (script.hasAttribute('data-bare') || document.querySelector('style[data-blogroll]')) return
     const style = document.createElement('style')
@@ -230,28 +242,210 @@
   // (jsbin, localhost) gets a hint in the console instead
   const hint = why => console.info(`blogroll: ${why}`)
 
-  const showRoll = (forDomain, place) => {
+  const fetchRoll = forDomain => {
     const at = new URL(`/roll/${forDomain}.json`, server)
-    fetch(at)
+    return fetch(at)
       .then(res => {
         if (res.status === 404) hint(`no roll for ${forDomain}. Is that your blog? Set data-domain="yourblog.example" on the script tag.`)
-        return res.ok ? res.json() : null
+        return res.ok ? res.json().then(roll => ({ roll, reader: res.headers.get('X-Blogroll-Reader') === 'on' })) : null
       })
-      .then(roll => {
-        const list = Array.isArray(roll) && buildRoll(roll)
-        if (!list) return
-        styleRoll()
-        place(list)
+      .catch(() => { hint(`${at} didn't answer with a roll. Check data-api points at a Blogroll server.`); return null })
+  }
+
+  // THE READER: for the roll's owner, in their own browser only
+
+  const storeKey = forDomain => `blogroll-reader:${forDomain}`
+  const saved = forDomain => { try { return localStorage.getItem(storeKey(forDomain)) } catch { return null } }
+  const save = (forDomain, address) => { try { localStorage.setItem(storeKey(forDomain), address) } catch {} }
+  const forget = forDomain => { try { localStorage.removeItem(storeKey(forDomain)) } catch {} }
+
+  // only this server's reader for this blog, as json
+  const readerAt = (forDomain, address) => {
+    try {
+      const url = new URL(String(address || '').trim())
+      const path = /^\/reader\/([^/]+)\/([A-Za-z0-9_-]+)\.(xml|json)$/.exec(url.pathname)
+      if (url.origin !== new URL(server).origin || !path || decodeURIComponent(path[1]) !== forDomain) return null
+      return new URL(`/reader/${path[1]}/${path[2]}.json`, server).href
+    } catch { return null }
+  }
+
+  // someone else's html, rebuilt here from plain tags. parsed into a page that
+  // never runs or loads anything; only what's on these lists comes across
+  const KEEP = new Set(['P', 'BR', 'A', 'EM', 'STRONG', 'B', 'I', 'U', 'S', 'DEL', 'INS', 'SMALL', 'MARK', 'SUB', 'SUP', 'CODE', 'PRE', 'KBD',
+    'BLOCKQUOTE', 'Q', 'CITE', 'ABBR', 'UL', 'OL', 'LI', 'DL', 'DT', 'DD', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HR', 'IMG', 'FIGURE', 'FIGCAPTION',
+    'TABLE', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'TH', 'TD', 'CAPTION'])
+  // gone with everything in them. anything else unknown keeps its words
+  const DROP = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'FRAME', 'FRAMESET', 'OBJECT', 'EMBED', 'SVG', 'MATH', 'TEMPLATE', 'NOSCRIPT', 'FORM', 'INPUT',
+    'BUTTON', 'SELECT', 'TEXTAREA', 'LINK', 'META', 'BASE', 'AUDIO', 'VIDEO', 'SOURCE', 'CANVAS', 'DIALOG', 'TITLE', 'HEAD'])
+  const webFrom = (href, base) => {
+    try {
+      const url = new URL(href, base)
+      return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null
+    } catch { return null }
+  }
+  const rebuild = (from, into, base) => {
+    for (const node of from.childNodes) {
+      if (node.nodeType === Node.TEXT_NODE) { into.appendChild(document.createTextNode(node.textContent)); continue }
+      if (node.nodeType !== Node.ELEMENT_NODE) continue
+      const tag = node.tagName.toUpperCase()
+      if (DROP.has(tag)) continue
+      if (!KEEP.has(tag)) { rebuild(node, into, base); continue }
+      // a post's own big headings sit under its title
+      const made = document.createElement(tag === 'H1' || tag === 'H2' ? 'H3' : tag)
+      if (tag === 'A') {
+        const href = node.hasAttribute('href') && webFrom(node.getAttribute('href'), base)
+        if (href) { made.href = href; made.rel = 'noopener' }
+      }
+      if (tag === 'IMG') {
+        const src = node.hasAttribute('src') && webFrom(node.getAttribute('src'), base)
+        if (!src) continue
+        made.alt = node.getAttribute('alt') || ''
+        made.loading = 'lazy'
+        made.referrerPolicy = 'no-referrer'
+        made.src = src
+      }
+      if (tag === 'ABBR' && node.hasAttribute('title')) made.title = node.getAttribute('title')
+      rebuild(node, made, base)
+      into.appendChild(made)
+    }
+  }
+  const content = (html, base) => {
+    const box = document.createElement('div')
+    box.className = 'blogroll-reader-content'
+    rebuild(new DOMParser().parseFromString(String(html || ''), 'text/html').body, box, base)
+    return box
+  }
+
+  // a padlock, outline like everything else
+  const lockIcon = open => {
+    const icon = svg('svg', { width: '16', height: '16', viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'aria-hidden': 'true' })
+    icon.appendChild(svg('rect', { x: '5', y: '11', width: '14', height: '10', rx: '2' }))
+    icon.appendChild(svg('path', { d: open ? 'M8 11V7a4 4 0 0 1 7.5-2' : 'M8 11V7a4 4 0 0 1 8 0v4' }))
+    return icon
+  }
+  const button = (className, label, open) => {
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.className = className
+    btn.setAttribute('aria-label', label)
+    btn.title = label
+    btn.appendChild(lockIcon(open))
+    return btn
+  }
+
+  const readerView = (forDomain, posts) => {
+    const box = document.createElement('div')
+    box.className = 'blogroll-reader-box'
+    const lock = button('blogroll-reader-forget', 'lock: this browser forgets your reader', true)
+    lock.addEventListener('click', () => {
+      forget(forDomain)
+      fetchRoll(forDomain).then(got => { const nodes = rollNodes(forDomain, got); if (nodes) box.replaceWith(...nodes) })
+    })
+    box.appendChild(lock)
+    const list = document.createElement('ul')
+    list.className = 'blogroll-reader'
+    for (const post of Array.isArray(posts) ? posts : []) {
+      const url = web(post.url)
+      if (!url) continue
+      const li = document.createElement('li')
+      li.className = 'blogroll-reader-post'
+      const meta = document.createElement('p')
+      meta.className = 'blogroll-reader-meta'
+      const blog = document.createElement('a')
+      blog.className = 'blogroll-reader-blog'
+      blog.href = new URL(url).origin + '/'
+      blog.textContent = post.name || post.domain
+      blog.rel = 'noopener'
+      meta.appendChild(blog)
+      if (post.date && !isNaN(Date.parse(post.date))) {
+        meta.appendChild(document.createTextNode(' · '))
+        const time = document.createElement('time')
+        time.dateTime = post.date
+        time.textContent = ago(post.date)
+        meta.appendChild(time)
+      }
+      const title = document.createElement('a')
+      title.className = 'blogroll-reader-title'
+      title.href = url
+      title.textContent = post.title || url
+      title.rel = 'noopener'
+      const heading = document.createElement('h3')
+      heading.appendChild(title)
+      li.append(meta, heading, content(post.content, url))
+      list.appendChild(li)
+    }
+    box.appendChild(list)
+    return box
+  }
+
+  // the lock under a roll that has a reader: paste the address, get the reader
+  const unlockFor = (forDomain, list) => {
+    const area = document.createElement('div')
+    area.className = 'blogroll-reader-lock-area'
+    const lock = button('blogroll-reader-lock', 'unlock your reader', false)
+    lock.addEventListener('click', () => {
+      lock.remove()
+      const form = document.createElement('form')
+      form.className = 'blogroll-reader-unlock'
+      const input = document.createElement('input')
+      input.placeholder = "your reader's address"
+      input.setAttribute('aria-label', "your reader's address")
+      const go = document.createElement('button')
+      go.type = 'submit'
+      go.textContent = 'unlock'
+      const why = document.createElement('p')
+      why.className = 'blogroll-reader-why'
+      form.append(input, go, why)
+      form.addEventListener('submit', event => {
+        event.preventDefault()
+        const at = readerAt(forDomain, input.value)
+        if (!at) { why.textContent = `That's not a reader address for ${forDomain}.`; return }
+        fetch(at)
+          .then(res => res.ok ? res.json() : Promise.reject(res.status))
+          .then(posts => {
+            save(forDomain, input.value.trim())
+            area.remove()
+            list.replaceWith(readerView(forDomain, posts))
+          })
+          .catch(status => { why.textContent = status === 403 ? "That address doesn't match the key on your tag." : "Couldn't open that reader." })
       })
-      .catch(() => hint(`${at} didn't answer with a roll. Check data-api points at a Blogroll server.`))
+      area.appendChild(form)
+      input.focus()
+    })
+    area.appendChild(lock)
+    return area
+  }
+
+  const rollNodes = (forDomain, got) => {
+    const list = got && Array.isArray(got.roll) && buildRoll(got.roll)
+    if (!list) return null
+    styleRoll()
+    return got.reader ? [list, unlockFor(forDomain, list)] : [list]
+  }
+
+  // your saved reader if this browser has one, else the roll. a reader that's
+  // refused (a new key, or none) is forgotten; one that just failed is kept
+  const showRoll = (forDomain, place) => {
+    const asRoll = () => fetchRoll(forDomain).then(got => { const nodes = rollNodes(forDomain, got); if (nodes) place(nodes) })
+    const at = readerAt(forDomain, saved(forDomain))
+    if (!at) return asRoll()
+    // past the browser's copy: only the owner loads this, and a new key
+    // should lock an old address out on the next visit
+    fetch(at, { cache: 'no-cache' })
+      .then(res => {
+        if (res.status === 403 || res.status === 404) { forget(forDomain); return asRoll() }
+        if (!res.ok) return asRoll()
+        return res.json().then(posts => { styleRoll(); place([readerView(forDomain, posts)]) })
+      })
+      .catch(asRoll)
   }
 
   // SINGLE PAGE APPS: put an empty element in the page (markdown can hold
   // <div data-blogroll-roll></div>) and hand it over after rendering
   window.blogrollRoll = (el, forDomain) => {
-    showRoll(forDomain || domain, list => {
-      if (!el.isConnected || el.querySelector('.blogroll-roll')) return
-      el.appendChild(list)
+    showRoll(forDomain || domain, nodes => {
+      if (!el.isConnected || el.querySelector('.blogroll-roll, .blogroll-reader')) return
+      el.append(...nodes)
     })
   }
 
@@ -287,8 +481,8 @@
 
   // data-roll: your roll, live, for a /blogroll page
   if (script.hasAttribute('data-roll')) {
-    showRoll(domain, list => {
-      if (!document.querySelector('.blogroll-roll')) script.insertAdjacentElement('afterend', list)
+    showRoll(domain, nodes => {
+      if (!document.querySelector('.blogroll-roll, .blogroll-reader')) script.after(...nodes)
     })
     return
   }

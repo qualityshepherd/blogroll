@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>blogroll reader</title>
+  <meta name="description" content="Your roll's newest posts, words and all, at an address only your phrase can make.">
+  <meta name="robots" content="noindex">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="container">
+    <header>
+      <h1 class="logo"><a href="/">blogroll</a></h1>
+    </header>
+
+    <section class="intro">
+      <p class="lede">Your reader</p>
+      <p>Your roll's newest posts, words and all, in one feed. Its address comes from a phrase only you know. Your browser turns the phrase into a key for your blogroll tag and the address of your feed. The phrase never leaves this page, and nothing about it is stored.</p>
+    </section>
+
+    <form id="reader" autocomplete="off">
+      <label for="domain">your blog</label>
+      <input id="domain" name="domain" placeholder="example.com" spellcheck="false" autocapitalize="off">
+      <label for="phrase">your phrase</label>
+      <input id="phrase" name="phrase" type="password" placeholder="four or more words" spellcheck="false" autocapitalize="off">
+      <p class="try">The same phrase makes the same address on every device. Lose it? Pick a new one and swap the key: every old address stops working.</p>
+    </form>
+
+    <div id="keys" aria-live="polite"></div>
+
+    <section class="about">
+      <h2>Past the 42</h2>
+      <p>Only your first 42 count for mentions. With a key on your tag, the rest of your roll (up to 200 more) goes in your reader too. They're for reading: they never mention anyone, and they never bring their friends.</p>
+    </section>
+  </main>
+  <footer>
+    <em>by <a href="https://brine.dev">brine</a> • <a href="mailto:ping@brine.dev">ping@brine.dev</a> • <a href="https://github.com/qualityshepherd/blogroll">source</a></em>
+  </footer>
+  <script type="module" src="/reader.js"></script>
+</body>
+</html>

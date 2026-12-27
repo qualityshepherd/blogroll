@@ -72,19 +72,35 @@ const item = (post, names) => '<item>' +
 // a short stay: a new key on the tag should kill an old address soon
 const MAX_AGE = 300
 
-export const readerFeed = async (db, raw, signature, { site, denied } = {}) => {
+// the posts behind a signed address, or the response that says why not
+const signedPosts = async (db, raw, signature, denied) => {
   const domain = servable(raw, denied)
-  if (!domain) return notFound()
+  if (!domain) return { refused: notFound() }
   const row = await db.prepare('SELECT registered, roll_link, roll, reader_key, overflow FROM blogs WHERE domain = ?').bind(domain).first()
-  if (!row?.registered || !row.roll_link || !row.reader_key) return notFound()
-  if (!await signedBy(row.reader_key, domain, signature)) return new Response('wrong signature', { status: 403, headers: { 'Access-Control-Allow-Origin': '*' } })
+  if (!row?.registered || !row.roll_link || !row.reader_key) return { refused: notFound() }
+  if (!await signedBy(row.reader_key, domain, signature)) return { refused: new Response('wrong signature', { status: 403, headers: { 'Access-Control-Allow-Origin': '*' } }) }
   const listed = [...blogsOn(JSON.parse(row.roll || '[]')), ...blogsOn(JSON.parse(row.overflow || '[]'))]
     .filter(entry => entry.domain !== domain && !isDenied(entry.domain, denied))
   const names = new Map(listed.map(entry => [entry.domain, entry.title || entry.domain]))
-  const posts = await newestOf(db, [...names.keys()])
+  return { domain, names, posts: await newestOf(db, [...names.keys()]) }
+}
+
+const privately = type => ({ ...headers(type, MAX_AGE), 'X-Robots-Tag': 'noindex' })
+
+export const readerFeed = async (db, raw, signature, { site, denied } = {}) => {
+  const { refused, domain, names, posts } = await signedPosts(db, raw, signature, denied)
+  if (refused) return refused
   const body = '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>' +
     `<title>${xmlAttr(domain)}'s reader</title><link>${xmlAttr(site)}</link>` +
     `<description>The newest posts from the blogs on ${xmlAttr(domain)}'s roll</description>` +
     posts.map(post => item(post, names)).join('') + '</channel></rss>'
-  return new Response(body, { headers: { ...headers('application/rss+xml; charset=utf-8', MAX_AGE), 'X-Robots-Tag': 'noindex' } })
+  return new Response(body, { headers: privately('application/rss+xml; charset=utf-8') })
+}
+
+// the same, for the embed's reader on your own site
+export const readerJson = async (db, raw, signature, { denied } = {}) => {
+  const { refused, names, posts } = await signedPosts(db, raw, signature, denied)
+  if (refused) return refused
+  const body = posts.map(post => ({ domain: post.domain, name: names.get(post.domain) || post.domain, url: post.url, title: post.title, date: post.date, content: post.content }))
+  return new Response(JSON.stringify(body), { headers: privately('application/json') })
 }
