@@ -632,14 +632,14 @@ test('queue: a guest on a roll is kept, never fetched, and isn\'t a friend', asy
   } finally { await web.close() }
 })
 
-// plus: a key on the tag reads past the 42 too, for its owner's reader. the
+// reader: a key on the tag reads past the 42 too, for its owner's reader. the
 // overflow is who you read, never who can mention you
 const KEY = `ed25519:${'A'.repeat(43)}`
 const FILL = Array.from({ length: 42 }, (unused, i) => `fill${i}`)
 const filled = extra => ({ ...Object.fromEntries(FILL.map(name => [name, {}])), ...extra })
 const feedHits = (web, name) => web.hitsFor(name).filter(hit => hit.endsWith('/feed.xml')).length
 
-test('queue: a plus roll\'s overflow is read, but can never mention you or bring its friends', async t => {
+test('queue: a keyed roll\'s overflow is read, but can never mention you or bring its friends', async t => {
   const blogs = filled({
     alice: { roll: [...FILL, 'olive'], key: KEY },
     olive: { roll: ['pete'], posts: [{ text: FULL, links: ['alice'], categories: ['rss'] }] },
@@ -684,7 +684,7 @@ test('queue: on one roll and in another\'s overflow, read once and mentioning on
 const sixPosts = () => Array.from({ length: 6 }, (unused, i) => ({ slug: `p${i}`, title: `Post ${i}`, text: `<p>words ${i}</p>` }))
 const kept = (db, domain) => rows(db, 'SELECT url, title, content FROM posts WHERE domain = ? ORDER BY date DESC', domain).map(row => ({ ...row }))
 
-test('queue: a plus roll keeps the newest 4 posts of every blog on it, overflow too', async t => {
+test('queue: a keyed roll keeps the newest 4 posts of every blog on it, overflow too', async t => {
   const blogs = filled({ alice: { roll: ['bob', ...FILL.slice(1), 'olive'], key: KEY }, bob: { posts: sixPosts() }, olive: { posts: sixPosts() } })
   const { web, db } = await setup(blogs)
   try {

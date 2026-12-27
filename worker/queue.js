@@ -11,7 +11,7 @@ import { bareHost, isoDate } from './utils.js'
 import { feedStatus } from './feed-status.js'
 import { isDenied } from './denied.js'
 import { tagRows, saveTags } from './tags.js'
-import { postRows, savePosts } from './plus.js'
+import { postRows, savePosts } from './reader.js'
 
 const HOUR = 3600000
 export const ROLL_EVERY = 24 * HOUR
@@ -68,32 +68,32 @@ const circles = (blogs, denied) => {
   return owners(blogs, denied).map(owner => ({ owner: owner.domain, circle: circleFor(owner.domain, all) }))
 }
 
-// a plus owner's overflow: read for its reader, never part of anyone's circle
-const overflowOf = (blog, denied) => blog.plus_key && blog.roll_link
+// an owner's overflow, with a key: read for its reader, never part of anyone's circle
+const overflowOf = (blog, denied) => blog.reader_key && blog.roll_link
   ? blogsOn(blog.overflow).filter(entry => entry.domain !== blog.domain && !isDenied(entry.domain, denied))
   : []
 
 // every feed in any circle, once, with the owners it serves. hop is the
-// closest it gets: 0 if it's anyone's own pick. plus: some reader keeps its posts.
+// closest it gets: 0 if it's anyone's own pick. reader: someone's reader keeps its posts.
 // the overflow serves no owner, so it can never mention anyone
 const feedTargets = (blogs, denied) => {
   const feeds = new Map()
   const add = (member, owner) => {
-    if (!feeds.has(member.domain)) feeds.set(member.domain, { url: member.url, domain: member.domain, owners: [], hop: member.hop, plus: false })
+    if (!feeds.has(member.domain)) feeds.set(member.domain, { url: member.url, domain: member.domain, owners: [], hop: member.hop, reader: false })
     const feed = feeds.get(member.domain)
     if (owner) feed.owners.push(owner)
     feed.hop = Math.min(feed.hop, member.hop)
     return feed
   }
   for (const { owner, circle } of circles(blogs, denied)) {
-    const plus = Boolean(blogs.get(owner).plus_key)
+    const reader = Boolean(blogs.get(owner).reader_key)
     for (const member of circle) {
       const feed = add(member, owner)
-      if (plus && member.hop === 0) feed.plus = true
+      if (reader && member.hop === 0) feed.reader = true
     }
   }
   for (const owner of owners(blogs, denied)) {
-    for (const entry of overflowOf(owner, denied)) add({ ...entry, hop: 0 }).plus = true
+    for (const entry of overflowOf(owner, denied)) add({ ...entry, hop: 0 }).reader = true
   }
   return feeds
 }
@@ -136,9 +136,9 @@ const metered = (db, meter) => {
 }
 
 // a roll job is at most an update and a batch; a feed job a lookup per owner,
-// a save, its tags, a plus reader's posts and an update
+// a save, its tags, a reader's posts and an update
 const ROLL_QUERIES = 2
-const feedQueries = feed => feed.owners.length + 4 + (feed.plus ? 1 : 0)
+const feedQueries = feed => feed.owners.length + 4 + (feed.reader ? 1 : 0)
 // mentions and tags only count going forward: a feed's newest 42 are plenty
 const POSTS_PER_FEED = 42
 const newestPosts = posts => posts
@@ -163,11 +163,11 @@ const readRoll = async (job, { db, blogs, opts, stats, now, denied, rollEvery })
     // no tag, no next look: a blog that adds one later comes and checks
     const registered = job.owner && !loaded.link ? 0 : blog.registered
     const due = loaded.link ? now + rollEvery : NEVER
-    // plus is an owner's own: a key on a friend's roll does nothing here
+    // a reader is an owner's own: a key on a friend's roll does nothing here
     const key = job.owner && loaded.link ? loaded.key || null : null
     const overflow = key ? loaded.overflow || [] : []
-    Object.assign(blog, { home: loaded.home, registered, roll_link: loaded.link, roll: loaded.roll, roll_error: null, roll_checked: now, roll_due: due, plus_key: key, overflow })
-    await db.prepare('UPDATE blogs SET home = ?, registered = ?, roll_link = ?, roll = ?, roll_error = NULL, roll_checked = ?, roll_due = ?, plus_key = ?, overflow = ? WHERE domain = ?')
+    Object.assign(blog, { home: loaded.home, registered, roll_link: loaded.link, roll: loaded.roll, roll_error: null, roll_checked: now, roll_due: due, reader_key: key, overflow })
+    await db.prepare('UPDATE blogs SET home = ?, registered = ?, roll_link = ?, roll = ?, roll_error = NULL, roll_checked = ?, roll_due = ?, reader_key = ?, overflow = ? WHERE domain = ?')
       .bind(loaded.home, registered, loaded.link, loaded.link ? JSON.stringify(loaded.roll) : null, now, due, key, key ? JSON.stringify(overflow) : null, domain).run()
   }
   stats.rolls++
@@ -223,7 +223,7 @@ const readFeed = async (target, ctx) => {
     found = await feedMentions(target, feed, ctx)
     // tags come from circles; an overflow-only blog isn't in one
     if (target.owners.length) await saveTags(db, tagRows(target.domain, feed.posts, feed.url, now))
-    if (target.plus) await savePosts(db, target.domain, postRows(target.domain, feed.posts, feed.url, now))
+    if (target.reader) await savePosts(db, target.domain, postRows(target.domain, feed.posts, feed.url, now))
   }
 
   // what we checked is kept even if we ran out partway through

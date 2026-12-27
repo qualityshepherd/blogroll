@@ -1,0 +1,123 @@
+import { unit as test } from '../testpup.js'
+import worker from '../../worker/index.js'
+import { register, runQueue, ROLL_EVERY } from '../../worker/queue.js'
+import { parseFeed } from '../../worker/feedParser.js'
+import { makeWeb } from '../helpers/web.js'
+import { makeDb } from '../helpers/db.js'
+import { assetsBinding } from '../helpers/app.js'
+
+// reader: your roll's newest posts, words and all, at an address only your
+// phrase can make. the key on your tag checks it; nothing is stored
+
+const NOW = Date.parse('2026-12-10T12:00:00Z')
+const base64url = bytes => Buffer.from(bytes).toString('base64url')
+
+// what the browser does with a phrase: a key pair, the public half on the tag,
+// and a signature of reader:<domain> as the feed's address
+const keyPair = async () => {
+  const pair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify'])
+  const key = `ed25519:${base64url(await crypto.subtle.exportKey('raw', pair.publicKey))}`
+  const sign = async domain => base64url(await crypto.subtle.sign({ name: 'Ed25519' }, pair.privateKey, new TextEncoder().encode(`reader:${domain}`)))
+  return { key, sign }
+}
+
+const drain = async (db, now = NOW) => {
+  for (let i = 0; i < 100; i++) if ((await runQueue(db, { now, budget: 1000, queries: 1000 })).idle) return
+}
+
+const postsOf = (name, count) => Array.from({ length: count }, (unused, i) => ({ slug: `p${i}`, title: `${name} ${i}`, text: `<p>${name} words ${i}</p>` }))
+
+const setup = async (blogs, { denied = () => '' } = {}) => {
+  const web = await makeWeb(blogs)
+  const db = makeDb()
+  await register(db, web.home('alice'), NOW)
+  await drain(db)
+  const env = { DB: db, DOMAIN_NAME: 'blogroll.example', ASSETS: assetsBinding({ '/denied.txt': denied(web) }) }
+  const get = path => worker.fetch(new Request(`https://blogroll.example${path}`), env)
+  return { web, db, get }
+}
+
+const readerFeed = (web, signature) => `/reader/${web.domain('alice')}/${signature}.xml`
+
+test('reader: the right signature gets the roll\'s newest posts, words and all', async t => {
+  const { key, sign } = await keyPair()
+  const { web, get } = await setup({ alice: { roll: ['bob'], key }, bob: { posts: postsOf('bob', 2) } })
+  try {
+    const res = await get(readerFeed(web, await sign(web.domain('alice'))))
+    t.is(res.status, 200)
+    t.match(res.headers.get('content-type'), /rss\+xml/)
+    const items = parseFeed(await res.text())
+    t.deepEqual(items.map(item => [item.title, item.url, item.content]), [
+      ['bob 0', web.post('bob', 'p0'), '<p>bob words 0</p>'],
+      ['bob 1', web.post('bob', 'p1'), '<p>bob words 1</p>']
+    ])
+  } finally { await web.close() }
+})
+
+test('reader: the overflow is in the feed too, newest 42 of everyone', async t => {
+  const { key, sign } = await keyPair()
+  const fill = Array.from({ length: 42 }, (unused, i) => `fill${i}`)
+  const blogs = { alice: { roll: [...fill, 'olive'], key }, olive: { posts: postsOf('olive', 1) } }
+  for (const name of fill) blogs[name] = { posts: postsOf(name, 1).map(post => ({ ...post, date: new Date(Date.parse('2026-01-01') + fill.indexOf(name) * 86400000).toUTCString() })) }
+  const { web, get } = await setup(blogs)
+  try {
+    const items = parseFeed(await (await get(readerFeed(web, await sign(web.domain('alice'))))).text())
+    t.is(items.length, 42)
+    t.is(items[0].title, 'olive 0')
+    t.falsy(items.some(item => item.title === 'fill0 0'))
+  } finally { await web.close() }
+})
+
+test('reader: a wrong signature, or one made for another blog, is refused', async t => {
+  const { key, sign } = await keyPair()
+  const other = await keyPair()
+  const { web, get } = await setup({ alice: { roll: ['bob'], key }, bob: { posts: postsOf('bob', 1) } })
+  try {
+    for (const signature of [await sign('bob.example'), await other.sign(web.domain('alice')), 'junk', 'A'.repeat(86)]) {
+      t.is((await get(readerFeed(web, signature))).status, 403)
+    }
+  } finally { await web.close() }
+})
+
+test('reader: no key on the tag, no reader feed', async t => {
+  const { sign } = await keyPair()
+  const { web, get } = await setup({ alice: { roll: ['bob'] }, bob: { posts: postsOf('bob', 1) } })
+  try {
+    t.is((await get(readerFeed(web, await sign(web.domain('alice'))))).status, 404)
+  } finally { await web.close() }
+})
+
+// a leaked address dies when the tag gets a new key
+test('reader: a new key on the tag kills the old address', async t => {
+  const first = await keyPair()
+  const second = await keyPair()
+  const { web, db, get } = await setup({ alice: { roll: ['bob'], key: first.key }, bob: { posts: postsOf('bob', 1) } })
+  try {
+    const old = await first.sign(web.domain('alice'))
+    t.is((await get(readerFeed(web, old))).status, 200)
+    web.blogs.alice.key = second.key
+    await drain(db, NOW + ROLL_EVERY)
+    t.is((await get(readerFeed(web, old))).status, 403)
+    t.is((await get(readerFeed(web, await second.sign(web.domain('alice'))))).status, 200)
+  } finally { await web.close() }
+})
+
+test('reader: a post\'s html and title come through whole, escaped and back', async t => {
+  const { key, sign } = await keyPair()
+  const text = '<p>a &amp; <b>c</b> "d" &lt;e&gt;</p>'
+  const { web, get } = await setup({ alice: { roll: ['bob'], key }, bob: { posts: [{ slug: 'odd', title: 'Odd <one> & "two"', text }] } })
+  try {
+    const [item] = parseFeed(await (await get(readerFeed(web, await sign(web.domain('alice'))))).text())
+    t.deepEqual([item.title, item.content], ['Odd <one> & "two"', text])
+  } finally { await web.close() }
+})
+
+test('reader: a denied blog drops out of the feed', async t => {
+  const { key, sign } = await keyPair()
+  const blogs = { alice: { roll: ['bob', 'carol'], key }, bob: { posts: postsOf('bob', 1) }, carol: { posts: postsOf('carol', 1) } }
+  const { web, get } = await setup(blogs, { denied: web => web.domain('carol') })
+  try {
+    const items = parseFeed(await (await get(readerFeed(web, await sign(web.domain('alice'))))).text())
+    t.deepEqual(items.map(item => item.title), ['bob 0'])
+  } finally { await web.close() }
+})

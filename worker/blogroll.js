@@ -8,7 +8,7 @@ import { decodeEntities, tagList } from './feedParser.js'
 import { fetchText } from './fetch.js'
 
 export const MAX_ENTRIES = 42
-// plus reads past the 42, for its owner's reader alone. more is an archive
+// a reader reads past the 42, for its owner alone. more is an archive
 export const MAX_OVERFLOW = 200
 // 42 blogs of opml is ~10KB. one wrapped in a site's whole layout was 32KB
 const MAX_ROLL_BYTES = 256 * 1024
@@ -164,9 +164,9 @@ export const findBlogrollLink = (html, base) => {
   return /^data:/i.test(href) ? href : webHref(href, base)
 }
 
-// plus: an ed25519 public key on the same tag, base64url. anything else is no key
+// reader: an ed25519 public key on the same tag, base64url. anything else is no key
 const KEY_RE = /^ed25519:[A-Za-z0-9_-]{43}$/
-export const findPlusKey = html => {
+export const findReaderKey = html => {
   const key = (rollTag(html)?.['data-key'] || '').trim()
   return KEY_RE.test(key) ? key : null
 }
@@ -240,7 +240,7 @@ const rollAt = async (url, opts) => {
 
   const link = findBlogrollLink(page.text, page.url)
   if (!link) return { home, link: null, roll: [], error: null }
-  const key = findPlusKey(page.text)
+  const key = findReaderKey(page.text)
 
   let text
   let base = page.url

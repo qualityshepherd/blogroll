@@ -291,7 +291,7 @@ test('loadRoll: no tag means not on blogroll, and that is not an error', async t
   } finally { await web.close() }
 })
 
-// plus: a key on the tag, and everyone past the 42 kept apart from the roll
+// reader: a key on the tag, and everyone past the 42 kept apart from the roll
 const KEY = `ed25519:${'A'.repeat(43)}`
 const many = count => Array.from({ length: count }, (_, i) => `blog${i}`)
 

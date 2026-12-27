@@ -1,8 +1,8 @@
--- plus: a key on the roll tag, and the blogs listed past the 42. the overflow
+-- reader: a key on the roll tag, and the blogs listed past the 42. the overflow
 -- is only ever read for its owner's reader: it never counts for mentions
-ALTER TABLE blogs ADD COLUMN plus_key TEXT;
+ALTER TABLE blogs ADD COLUMN reader_key TEXT;
 ALTER TABLE blogs ADD COLUMN overflow TEXT;
--- for plus readers: each blog's newest 4 posts, words and all
+-- for readers: each blog's newest 4 posts, words and all
 CREATE TABLE IF NOT EXISTS posts (
   domain TEXT NOT NULL,
   url TEXT NOT NULL,

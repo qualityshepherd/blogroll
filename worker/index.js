@@ -10,6 +10,7 @@ import { trackHit } from './hit.js'
 import { loadDenied, isDenied } from './denied.js'
 import { cached } from './edge.js'
 import { tagFeed, tagPage } from './tags.js'
+import { readerFeed } from './reader.js'
 
 // cron gets 15 min of wall clock; stop starting work well before that
 const RUN_FOR_MS = 10 * 60000
@@ -53,6 +54,8 @@ const route = (req, env, ctx) => {
   // the page sends this header; a bot pegging /check directly doesn't know to
   if (url.pathname === '/check' && req.headers.get('x-toilet-paper') !== 'over') return new Response('the roll goes over', { status: 418 })
   if (url.pathname === '/check') return check(env, url.searchParams.get('domain'), site)
+  const reader = url.pathname.match(/^\/reader\/([^/]+)\/([^/]+)\.xml$/)
+  if (reader) return cached(req, ctx, () => loadDenied(env).then(denied => readerFeed(env.DB, decodeURIComponent(reader[1]), reader[2], { site, denied })))
   for (const [path, serve] of READS) {
     const match = url.pathname.match(path)
     if (match) return cached(req, ctx, () => loadDenied(env).then(denied => serve(env.DB, decodeURIComponent(match[1]), { site, denied, ctx, budget: limitsFor(env).fetches, self: env.DOMAIN_NAME })))
