@@ -67,3 +67,31 @@ test('e2e: reader: a weak phrase gets the meter and no key', async t => {
     t.falsy(await t.exists('#key'))
   } finally { await site.close() }
 })
+
+// a long pubkey wraps before the copy button instead of running under it
+test('e2e: reader: the copy button never sits on the text', async t => {
+  const site = await setup({ alice: { roll: ['bob'] }, bob: {} })
+  try {
+    await t.goto(site.page)
+    await fill(t, site.web.domain('alice'))
+    const gap = await t.eval(() => {
+      const pre = document.getElementById('key').closest('pre')
+      const text = parseFloat(getComputedStyle(pre).paddingRight)
+      return pre.querySelector('.copy').getBoundingClientRect().left - (pre.getBoundingClientRect().right - text)
+    })
+    t.ok(gap >= 0, `text runs ${-gap}px under the button`)
+  } finally { await site.close() }
+})
+
+test('e2e: reader: the eye shows the phrase and hides it again', async t => {
+  const site = await setup({ alice: {} })
+  try {
+    await t.goto(site.page)
+    const type = () => t.eval(() => document.getElementById('phrase').type)
+    t.is(await type(), 'password')
+    await t.page.click('#toggle-phrase')
+    t.is(await type(), 'text')
+    await t.page.click('#toggle-phrase')
+    t.is(await type(), 'password')
+  } finally { await site.close() }
+})

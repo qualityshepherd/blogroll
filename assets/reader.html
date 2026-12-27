@@ -17,25 +17,28 @@
 
     <section class="intro">
       <p class="lede">Reader</p>
-      <p>A reader for your roll. Reader turns your blogroll into a live feed reader, on your own site. Or take the live feed to your favorite feed reader.</p>
-      <p>Use the form below to create public key based on your domain and a phrase that only you know. It is <em>never stored anywhere</em> so if you forget it, you'll need to create a new one.</p>
+      <p>Your blogroll, as a feed reader. Read it on your own site, or take the feed to the reader you already use.</p>
+      <p>Pick a phrase only you know. Your browser turns it and your domain into a pubkey for your blogroll tag. The phrase is <em>never sent or stored anywhere</em>, so if you forget it, pick a new one.</p>
     </section>
 
     <form id="reader" autocomplete="off">
       <label for="domain">your blog</label>
       <input id="domain" name="domain" placeholder="example.com" spellcheck="false" autocapitalize="off">
       <label for="phrase">your phrase</label>
-      <input id="phrase" name="phrase" type="password" placeholder="four or more words" spellcheck="false" autocapitalize="off">
+      <div class="phrase-wrap">
+        <input id="phrase" name="phrase" type="password" placeholder="four or more words" spellcheck="false" autocapitalize="off">
+        <button type="button" id="toggle-phrase" aria-label="Show phrase" title="Show phrase"></button>
+      </div>
       <div class="phrase-strength"><div class="strength-bar" id="strength-bar"></div></div>
       <div class="strength-flavor" id="strength-flavor"></div>
-      <p class="try">You'll use the same phrase on every device. Lose it? Pick a new one and swap the pubkey: every old address stops working.</p>
+      <p class="try">Same phrase, same address, on every device. New phrase, new pubkey, and every old address stops working.</p>
     </form>
 
     <div id="keys" aria-live="polite"></div>
 
     <section class="about">
       <h2>Outside Your Circle</h2>
-      <p>Only mentions from your circle get add to your mentions feed. Your roll and your roll's roll. Add your pubkey to your rel=blogroll tag, and any extra slots (up to 200 more) show in your reader. They're for reading: they cannot mention anyone.</p>
+      <p>Only your circle can mention you: your roll and your roll's rolls. With a pubkey on your tag, the blogs past your first 42 (up to 200 more) show in your reader too. They're there to read. Being there doesn't let them mention you.</p>
     </section>
   </main>
   <footer>
