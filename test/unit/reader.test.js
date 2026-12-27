@@ -5,6 +5,8 @@ import { parseFeed } from '../../worker/feedParser.js'
 import { makeWeb } from '../helpers/web.js'
 import { makeDb } from '../helpers/db.js'
 import { assetsBinding } from '../helpers/app.js'
+import { signedBy } from '../../worker/reader.js'
+import { readerKeys, readerDomain } from '../../assets/reader-keys.js'
 
 // reader: your roll's newest posts, words and all, at an address only your
 // phrase can make. the key on your tag checks it; nothing is stored
@@ -119,5 +121,47 @@ test('reader: a denied blog drops out of the feed', async t => {
   try {
     const items = parseFeed(await (await get(readerFeed(web, await sign(web.domain('alice'))))).text())
     t.deepEqual(items.map(item => item.title), ['bob 0'])
+  } finally { await web.close() }
+})
+
+// the /reader page's own code, run here as the browser runs it
+const keysFor = (domain, phrase) => readerKeys(domain, phrase, { rounds: 1000 })
+
+test('readerKeys: one phrase makes one key and one address, on any device', async t => {
+  const first = await keysFor('brine.dev', 'correct horse battery staple')
+  const again = await keysFor('brine.dev', 'correct horse battery staple')
+  t.deepEqual(again, first)
+  t.match(first.key, /^ed25519:[A-Za-z0-9_-]{43}$/)
+  t.ok(await signedBy(first.key, 'brine.dev', first.signature))
+})
+
+test('readerKeys: the same phrase on another blog is another key', async t => {
+  const mine = await keysFor('brine.dev', 'correct horse battery staple')
+  const theirs = await keysFor('other.blog', 'correct horse battery staple')
+  t.not(theirs.key, mine.key)
+  t.falsy(await signedBy(mine.key, 'other.blog', theirs.signature))
+})
+
+test('readerKeys: spaces around the phrase don\'t count, everything else does', async t => {
+  const phrase = await keysFor('brine.dev', 'correct horse battery staple')
+  t.deepEqual(await keysFor('brine.dev', '  correct horse battery staple\n'), phrase)
+  t.not((await keysFor('brine.dev', 'Correct horse battery staple')).key, phrase.key)
+})
+
+test('readerDomain: a domain however it\'s typed', t => {
+  for (const typed of ['brine.dev', 'Brine.dev', 'https://www.brine.dev/about', 'www.brine.dev/', ' brine.dev ']) t.is(readerDomain(typed), 'brine.dev')
+  t.is(readerDomain('localhost:8080'), 'localhost:8080')
+  t.is(readerDomain(''), null)
+})
+
+// the whole trip: the page's key on the tag, the page's address in a reader
+test('readerKeys: the page\'s key on the tag opens the page\'s address', async t => {
+  const { web, db, get } = await setup({ alice: { roll: ['bob'] }, bob: { posts: postsOf('bob', 1) } })
+  try {
+    const domain = web.domain('alice')
+    const { key, signature } = await keysFor(domain, 'a phrase only alice knows')
+    web.blogs.alice.key = key
+    await drain(db, NOW + ROLL_EVERY)
+    t.is((await get(`/reader/${domain}/${signature}.xml`)).status, 200)
   } finally { await web.close() }
 })
