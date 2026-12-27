@@ -1,4 +1,4 @@
-// The reader page: a phrase in, a key for the tag and a feed address out.
+// The reader page: a phrase in, a pubkey for the tag and a feed address out.
 // All of it happens here; the only request is the test, when asked for.
 import { readerKeys, readerDomain, scorePassphrase, STRONG_ENOUGH } from './reader-keys.js'
 
@@ -53,8 +53,8 @@ const copyable = (id, text) => {
 // what the test found, in words
 const verdict = (status, domain) => {
   if (status === 200) return el('p', {}, 'It works. Put the address in your feed reader.')
-  if (status === 403) return el('p', {}, 'Your tag has a different key. Check the phrase. Just changed the tag? ', el('a', { href: `/?domain=${domain}` }, 'Check your blog'), ' and it gets reread within the hour.')
-  if (status === 404) return el('p', {}, 'No key on your tag yet. Added it? ', el('a', { href: `/?domain=${domain}` }, 'Check your blog'), ' and it gets reread within the hour.')
+  if (status === 403) return el('p', {}, 'Your tag has a different pubkey. Check the phrase. Just changed the tag? ', el('a', { href: `/?domain=${domain}` }, 'Check your blog'), ' and it gets reread within the hour.')
+  if (status === 404) return el('p', {}, 'No pubkey on your tag yet. Added it? ', el('a', { href: `/?domain=${domain}` }, 'Check your blog'), ' and it gets reread within the hour.')
   return el('p', { class: 'error' }, 'Couldn\'t reach blogroll. Try again in a bit.')
 }
 
@@ -70,10 +70,10 @@ const show = (domain, { key, signature }) => {
     test.disabled = false
   })
   out.replaceChildren(
-    el('h2', {}, 'Your key'),
+    el('h2', {}, 'Your pubkey'),
     el('p', {}, 'Add this to the <link rel="blogroll"> tag on your homepage:'),
-    copyable('key', `data-key="${key}"`),
-    el('p', { class: 'try' }, `Like this: <link rel="blogroll" href="/blogroll.opml" data-key="${key}">`),
+    copyable('key', `data-pubkey="${key}"`),
+    el('p', { class: 'try' }, `Like this: <link rel="blogroll" href="/blogroll.opml" data-pubkey="${key}">`),
     el('h2', {}, 'Your reader'),
     el('p', {}, 'Keep this address to yourself. Put it in your feed reader:'),
     copyable('address', address),
@@ -82,7 +82,7 @@ const show = (domain, { key, signature }) => {
   )
 }
 
-// a moment after typing stops: the key is slow to make, on purpose
+// a moment after typing stops: the pubkey is slow to make, on purpose
 let timer = null
 let asked = 0
 const update = () => {
@@ -93,7 +93,7 @@ const update = () => {
   if (!domain || !phrase || score < STRONG_ENOUGH) return out.replaceChildren()
   timer = setTimeout(async () => {
     const mine = ++asked
-    out.replaceChildren(el('p', { class: 'try' }, 'Making your key…'))
+    out.replaceChildren(el('p', { class: 'try' }, 'Making your pubkey…'))
     const keys = await readerKeys(domain, phrase)
     // only the newest typing gets shown
     if (mine === asked) show(domain, keys)

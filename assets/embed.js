@@ -24,7 +24,7 @@
 // itself, even when a single page app draws it later. It brings a little
 // style your css always beats; data-bare and it brings none.
 //
-// Your roll has a reader (a data-key on your blogroll tag)? The roll gets a
+// Your roll has a reader (a data-pubkey on your blogroll tag)? The roll gets a
 // lock. Click it, paste your reader's address, and in your browser the roll
 // becomes your reader: its newest posts, words and all. Get the address at
 // blogroll's /reader page.

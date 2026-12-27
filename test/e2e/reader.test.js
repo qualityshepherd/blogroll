@@ -36,14 +36,14 @@ test('e2e: reader: the browser makes the key the tests make, and the address wor
     await site.drain()
     await t.goto(site.page)
     await fill(t, domain)
-    t.is(await t.getText('#key'), `data-key="${key}"`)
+    t.is(await t.getText('#key'), `data-pubkey="${key}"`)
     await t.page.click('#test')
     await t.page.waitForFunction(() => document.getElementById('verdict')?.textContent)
     t.contains(await t.getText('#verdict'), 'It works')
   } finally { await site.close() }
 })
 
-test('e2e: reader: no key on the tag yet says so', async t => {
+test('e2e: reader: no pubkey on the tag yet says so', async t => {
   const site = await setup({ alice: { roll: ['bob'] }, bob: {} })
   try {
     await site.drain()
@@ -51,7 +51,7 @@ test('e2e: reader: no key on the tag yet says so', async t => {
     await fill(t, site.web.domain('alice'))
     await t.page.click('#test')
     await t.page.waitForFunction(() => document.getElementById('verdict')?.textContent)
-    t.contains(await t.getText('#verdict'), 'No key on your tag yet')
+    t.contains(await t.getText('#verdict'), 'No pubkey on your tag yet')
   } finally { await site.close() }
 })
 

@@ -164,10 +164,10 @@ export const findBlogrollLink = (html, base) => {
   return /^data:/i.test(href) ? href : webHref(href, base)
 }
 
-// reader: an ed25519 public key on the same tag, base64url. anything else is no key
+// reader: an ed25519 pubkey on the same tag, data-pubkey, base64url. anything else is no key
 const KEY_RE = /^ed25519:[A-Za-z0-9_-]{43}$/
 export const findReaderKey = html => {
-  const key = (rollTag(html)?.['data-key'] || '').trim()
+  const key = (rollTag(html)?.['data-pubkey'] || '').trim()
   return KEY_RE.test(key) ? key : null
 }
 

@@ -16,8 +16,9 @@
     </header>
 
     <section class="intro">
-      <p class="lede">Your reader</p>
-      <p>Your roll's newest posts, words and all, in one feed. Its address comes from a phrase only you know. Your browser turns the phrase into a key for your blogroll tag and the address of your feed. The phrase never leaves this page, and nothing about it is stored.</p>
+      <p class="lede">Reader</p>
+      <p>A reader for your roll. Reader turns your blogroll into a live feed reader, on your own site. Or take the live feed to your favorite feed reader.</p>
+      <p>Use the form below to create public key based on your domain and a phrase that only you know. It is <em>never stored anywhere</em> so if you forget it, you'll need to create a new one.</p>
     </section>
 
     <form id="reader" autocomplete="off">
@@ -27,14 +28,14 @@
       <input id="phrase" name="phrase" type="password" placeholder="four or more words" spellcheck="false" autocapitalize="off">
       <div class="phrase-strength"><div class="strength-bar" id="strength-bar"></div></div>
       <div class="strength-flavor" id="strength-flavor"></div>
-      <p class="try">The same phrase makes the same address on every device. Lose it? Pick a new one and swap the key: every old address stops working.</p>
+      <p class="try">You'll use the same phrase on every device. Lose it? Pick a new one and swap the pubkey: every old address stops working.</p>
     </form>
 
     <div id="keys" aria-live="polite"></div>
 
     <section class="about">
-      <h2>Past the 42</h2>
-      <p>Only your first 42 count for mentions. With a key on your tag, the rest of your roll (up to 200 more) goes in your reader too. They're for reading: they never mention anyone, and they never bring their friends.</p>
+      <h2>Outside Your Circle</h2>
+      <p>Only mentions from your circle get add to your mentions feed. Your roll and your roll's roll. Add your pubkey to your rel=blogroll tag, and any extra slots (up to 200 more) show in your reader. They're for reading: they cannot mention anyone.</p>
     </section>
   </main>
   <footer>
