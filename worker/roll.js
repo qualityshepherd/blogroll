@@ -28,7 +28,7 @@ const membersOf = async (db, raw, denied) => {
   const domain = servable(raw, denied)
   if (!domain) return null
   const { row, members } = await circleOf(db, domain, denied)
-  return members ? { domain, members, roll: JSON.parse(row.roll || '[]'), reader: Boolean(row.reader_key) } : null
+  return members ? { domain, members, roll: JSON.parse(row.roll || '[]') } : null
 }
 
 const opml = (domain, members, what) => {
@@ -58,8 +58,9 @@ export const circleOpml = (db, raw, { denied } = {}) => opmlOf(db, raw, denied, 
 export const rollOpml = (db, raw, { denied } = {}) => opmlOf(db, raw, denied, 'roll', members => members.filter(blog => blog.hop === 0))
 
 // a blog's color from its name: one of a set that reads on light and dark
-// pages. fnv-1a, then scrambled so one letter's difference lands anywhere
-const PALETTE = ['#d95f5f', '#e0823d', '#d4a017', '#8fae3a', '#3fa66b', '#2a9d8f', '#3a9bd9', '#5a72d6', '#7d5fd3', '#ad5cc7', '#d45c9c', '#8a8f98']
+// pages. no gray: it reads as no color at all. fnv-1a, then scrambled so one
+// letter's difference lands anywhere
+const PALETTE = ['#d95f5f', '#e0823d', '#d4a017', '#8fae3a', '#3fa66b', '#2a9d8f', '#3a9bd9', '#5a72d6', '#7d5fd3', '#ad5cc7', '#d45c9c']
 export const colorOf = domain => {
   let hash = 0x811c9dc5
   for (const char of domain) hash = Math.imul(hash ^ char.codePointAt(0), 0x01000193)
@@ -69,7 +70,7 @@ export const colorOf = domain => {
 }
 
 // each blog's own color, unless one earlier on the roll took it: then the
-// next free one, round and round once all twelve are used
+// next free one, round and round once all eleven are used
 export const colorPicker = () => {
   const used = new Map()
   let given = 0
@@ -174,11 +175,6 @@ export const rollJson = async (db, raw, { site, denied, ctx, budget, self, now =
   // freshest first; nothing read yet goes last, in roll order
   const updated = entry => entry.updated || ''
   const res = json(entries.sort((a, b) => updated(b).localeCompare(updated(a))), ROLL_MAX_AGE)
-  // the embed shows a lock when there's a reader to unlock
-  if (found.reader) {
-    res.headers.set('X-Blogroll-Reader', 'on')
-    res.headers.set('Access-Control-Expose-Headers', 'X-Blogroll-Reader')
-  }
   const work = freshen(db, found.domain, { budget, self, denied }).catch(err => console.error('blogroll freshen failed:', err))
   if (ctx?.waitUntil) ctx.waitUntil(work)
   else await work

@@ -5,7 +5,7 @@
 //   alice: { roll: ['bob'], posts: [{ links: ['bob'] }] }
 //
 // roll: friend names. absent = not on blogroll. rollFormat: 'opml' | 'text'
-// rollLink: put any href in the tag (a data: url, another host). key: the tag's data-pubkey
+// rollLink: put any href in the tag (a data: url, another host)
 // posts: { slug, title, date, url, text, links, feedLinks, categories }. a link is a blog
 //   name, { to, path }, or any http url. feedLinks, if set, replaces links in
 //   the feed only. url, if set, is what the feed claims the post's url is.
@@ -44,14 +44,13 @@ export const makeWeb = async (blogs) => {
   const body = (links, text = '<p>Words.</p>') => `${text}${links.map(link => `<p><a href="${esc(href(link))}">a link</a></p>`).join('')}`
 
   const homepage = (name, blog) => {
-    const key = blog.key ? ` data-pubkey="${esc(blog.key)}"` : ''
     const rollTag = blog.rollLink
-      ? `<link rel="blogroll" href="${esc(blog.rollLink)}"${key}>`
+      ? `<link rel="blogroll" href="${esc(blog.rollLink)}">`
       : !blog.roll
           ? ''
           : blog.rollFormat === 'text'
-            ? `<link rel="blogroll" type="text/plain" href="/blogroll.txt"${key}>`
-            : `<link rel="blogroll" type="text/x-opml" href="/blogroll.opml"${key}>`
+            ? '<link rel="blogroll" type="text/plain" href="/blogroll.txt">'
+            : '<link rel="blogroll" type="text/x-opml" href="/blogroll.opml">'
     return `<!doctype html><html><head><title>${name}</title>${rollTag}` +
       '<link rel="alternate" type="application/rss+xml" href="/feed.xml">' +
       `</head><body><h1>${name}</h1></body></html>`

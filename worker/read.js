@@ -48,7 +48,7 @@ export const servable = (raw, denied) => {
 // who can mention a blog right now, with where each lives and what its roll
 // calls them. denied blogs drop out first. circle is null if not set up
 export const circleOf = async (db, domain, denied) => {
-  const row = await db.prepare('SELECT registered, roll_link, roll, roll_checked, reader_key FROM blogs WHERE domain = ?').bind(domain).first()
+  const row = await db.prepare('SELECT registered, roll_link, roll, roll_checked FROM blogs WHERE domain = ?').bind(domain).first()
   if (!row?.registered || !row.roll_link) return { row, circle: null }
   const allowed = roll => blogsOn(roll).filter(entry => !isDenied(entry.domain, denied))
   const roll = allowed(JSON.parse(row.roll || '[]'))

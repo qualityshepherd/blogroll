@@ -512,18 +512,33 @@ test('roll json: guests show beside blogs, each with its own newest post', async
     t.is(new Set(shown.map(entry => entry.color)).size, 4)
   } finally { await web.close() }
 })
-test('roll json: no two blogs on a roll share a color, until there are more blogs than colors', async t => {
-  const names = Array.from({ length: 12 }, (_, i) => `pal${i}`)
+// gray reads as no color at all: every blog gets a real one
+test('roll json: no blog is ever gray', async t => {
+  const names = Array.from({ length: 30 }, (_, i) => `hue${i}`)
   const blogs = { alice: { roll: names } }
   for (const name of names) blogs[name] = { posts: [] }
   const { web, get } = await setup(blogs)
   try {
     const roll = await (await get(`/roll/${web.domain('alice')}.json`)).json()
-    t.is(new Set(roll.map(blog => blog.color)).size, 12)
+    for (const { color } of roll) {
+      const [red, green, blue] = [1, 3, 5].map(at => parseInt(color.slice(at, at + 2), 16))
+      t.ok(Math.max(red, green, blue) - Math.min(red, green, blue) > 40, `${color} is gray`)
+    }
   } finally { await web.close() }
 })
 
-test('roll json: past twelve, the colors go round evenly', async t => {
+test('roll json: no two blogs on a roll share a color, until there are more blogs than colors', async t => {
+  const names = Array.from({ length: 11 }, (_, i) => `pal${i}`)
+  const blogs = { alice: { roll: names } }
+  for (const name of names) blogs[name] = { posts: [] }
+  const { web, get } = await setup(blogs)
+  try {
+    const roll = await (await get(`/roll/${web.domain('alice')}.json`)).json()
+    t.is(new Set(roll.map(blog => blog.color)).size, 11)
+  } finally { await web.close() }
+})
+
+test('roll json: past eleven, the colors go round evenly', async t => {
   const names = Array.from({ length: 25 }, (_, i) => `lap${i}`)
   const blogs = { alice: { roll: names } }
   for (const name of names) blogs[name] = { posts: [] }

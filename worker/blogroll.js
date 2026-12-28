@@ -8,8 +8,6 @@ import { decodeEntities, tagList } from './feedParser.js'
 import { fetchText } from './fetch.js'
 
 export const MAX_ENTRIES = 42
-// a reader reads past the 42, for its owner alone. more is an archive
-export const MAX_OVERFLOW = 200
 // 42 blogs of opml is ~10KB. one wrapped in a site's whole layout was 32KB
 const MAX_ROLL_BYTES = 256 * 1024
 
@@ -158,17 +156,10 @@ export const skippedLines = (text = '') => {
 
 // the first <link> with blogroll among its rel words decides. matched on rel
 // alone: real sites say type="text/xml", not text/x-opml
-const rollTag = html => linkTags(html).find(link => hasRel(link, 'blogroll'))
 export const findBlogrollLink = (html, base) => {
-  const href = (rollTag(html)?.href || '').trim()
+  const tag = linkTags(html).find(link => hasRel(link, 'blogroll'))
+  const href = (tag?.href || '').trim()
   return /^data:/i.test(href) ? href : webHref(href, base)
-}
-
-// reader: an ed25519 pubkey on the same tag, data-pubkey, base64url. anything else is no key
-const KEY_RE = /^ed25519:[A-Za-z0-9_-]{43}$/
-export const findReaderKey = html => {
-  const key = (rollTag(html)?.['data-pubkey'] || '').trim()
-  return KEY_RE.test(key) ? key : null
 }
 
 const TEXT_TYPE = /^text\/|[/+]xml$|opml/
@@ -209,9 +200,8 @@ const NOT_A_ROLL = 'that page has no list of links to other blogs'
 const readRoll = (text, base, self, site) => {
   const { blogs, profiles } = splitProfiles(text, base, self, site)
   const roll = blogs.slice(0, MAX_ENTRIES)
-  const overflow = blogs.slice(MAX_ENTRIES, MAX_ENTRIES + MAX_OVERFLOW)
   const page = !roll.length && !profiles && isPage(text)
-  return { roll, overflow, error: page ? NOT_A_ROLL : null, skipped: skippedLines(text), over: blogs.length - roll.length, profiles }
+  return { roll, error: page ? NOT_A_ROLL : null, skipped: skippedLines(text), over: blogs.length - roll.length, profiles }
 }
 
 // the site's root, when url is somewhere below it
@@ -240,19 +230,18 @@ const rollAt = async (url, opts) => {
 
   const link = findBlogrollLink(page.text, page.url)
   if (!link) return { home, link: null, roll: [], error: null }
-  const key = findReaderKey(page.text)
 
   let text
   let base = page.url
   if (/^data:/i.test(link)) {
     text = decodeDataUrl(link)
-    if (text === null) return { home, link, key, roll: [], overflow: [], error: 'unreadable data: url' }
+    if (text === null) return { home, link, roll: [], error: 'unreadable data: url' }
   } else {
     const file = await fetchText(link, { ...opts, maxBytes: MAX_ROLL_BYTES })
-    if (!file.ok) return { home, link, key, roll: [], overflow: [], error: `blogroll: ${file.error}` }
+    if (!file.ok) return { home, link, roll: [], error: `blogroll: ${file.error}` }
     text = file.text
     base = file.url
   }
-  const { roll, overflow, error, skipped, over, profiles } = readRoll(text, base, new Set([bareHost(page.url)]), opts.domain)
-  return { home, link, key, roll, overflow, error: error && `blogroll: ${error}`, skipped, over, profiles }
+  const { roll, error, skipped, over, profiles } = readRoll(text, base, new Set([bareHost(page.url)]), opts.domain)
+  return { home, link, roll, error: error && `blogroll: ${error}`, skipped, over, profiles }
 }
