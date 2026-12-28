@@ -154,7 +154,7 @@ export const peekFeed = async (url, opts = {}) => {
 
 // where a feed says it lives: rss <link>, or atom's alternate link. only what
 // comes before the first post
-export const feedHome = (text, base) => {
+const feedHome = (text, base) => {
   const firstPost = text.search(/<(item|entry)\b/i)
   const head = firstPost > 0 ? text.slice(0, firstPost) : text
   const rss = /<link>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)/i.exec(head)
@@ -168,7 +168,7 @@ export const feedHome = (text, base) => {
 // Hot) puts its top story first, and its newest is just noise. each keeps
 // what the feed links (a lemmy post, comments and all) and the article itself
 // when the item carries one
-export const PUB_STORIES = 20
+const PUB_STORIES = 20
 // cut at a word, with an ellipsis, when it runs long
 const NOTE_TEXT = 1000
 const HEADLINE = 80

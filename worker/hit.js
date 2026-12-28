@@ -64,7 +64,7 @@ export const trackHit = async (req, env, status) => {
 
 // what a browser sends opening a page and a script often doesn't, for chalk
 // to weigh. all of it is already on the request: no extra fetch, no write
-export const hitSignals = (req) => {
+const hitSignals = (req) => {
   const header = name => req.headers.get(name) || undefined
   const cf = req.cf || {}
   return {

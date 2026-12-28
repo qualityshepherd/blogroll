@@ -18,7 +18,7 @@ const SHOWN = 42
 
 const LABEL = '[a-z0-9](?:[a-z0-9-]*[a-z0-9])?'
 const DOMAIN_RE = new RegExp(`^(?:${LABEL}\\.)+${LABEL}(?::\\d{1,5})?$`)
-export const cleanDomain = raw => {
+const cleanDomain = raw => {
   const domain = String(raw || '').toLowerCase().replace(/^www\./, '')
   return domain.length <= 253 && DOMAIN_RE.test(domain) ? domain : null
 }

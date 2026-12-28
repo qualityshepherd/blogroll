@@ -13,7 +13,7 @@ import { colorOf } from './roll.js'
 
 const SHOWN = 42
 // rolls first seen before this started the graph. all of them were real
-export const SEEDS_BEFORE = Date.parse('2026-12-24T00:00:00Z')
+const SEEDS_BEFORE = Date.parse('2026-12-24T00:00:00Z')
 // read this many of a tag's newest, then drop the unconnected and denied
 const READ_LIMIT = 500
 

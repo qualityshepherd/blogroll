@@ -11,7 +11,7 @@ import { webHref } from './html.js'
 import { picture } from './tags.js'
 
 const PAGES = { pub: 'pubs', notes: 'notes' }
-export const pubPath = (url, kind = 'pub') => `/${PAGES[kind]}/${encodeURIComponent(url)}`
+const pubPath = (url, kind = 'pub') => `/${PAGES[kind]}/${encodeURIComponent(url)}`
 
 // a pub's stories, read and kept. a failed read keeps the last ones
 export const readPub = async (db, entry, opts, now) => {

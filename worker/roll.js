@@ -10,7 +10,7 @@ import { readPub, pubsOn, pubEntry, isPub } from './pubs.js'
 import { isDenied } from './denied.js'
 
 // a roll looked at gets a fresh look at its blogs, at most this often
-export const FRESHEN_EVERY = 15 * 60000
+const FRESHEN_EVERY = 15 * 60000
 // and is kept at the edge and in browsers only briefly, so the fresh look shows
 const ROLL_MAX_AGE = 300
 

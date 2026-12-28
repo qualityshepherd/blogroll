@@ -35,7 +35,7 @@ const blocks = (xml, tag) => [...xml.matchAll(new RegExp(`<${tag}\\b[^>]*>([\\s\
 
 // "Small Web", small-web and #smallweb are one tag. wordpress's default
 // category says nothing about the post, in any language either
-export const tagName = raw => raw.toLowerCase().replace(/[^\p{L}\p{N}_]/gu, '')
+const tagName = raw => raw.toLowerCase().replace(/[^\p{L}\p{N}_]/gu, '')
 const NOT_TAGS = new Set(['', 'uncategorized', 'uncategorised', 'allgemein', 'nonclassé', 'sincategoría'])
 
 // a typed list of tags, comma separated, as one canonical string: sorted, no
