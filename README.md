@@ -27,10 +27,11 @@ The idea is written up on brine.dev: [What If Blogrolls Were Infrastructure?](ht
    - [Manu](https://manuelmoreale.com)
    - [Small Sustainable Notes](https://smallsustainablenotes.bearblog.dev) - she writes well
    ```
-2. **Point to it** from the `<head>` of your homepage: `<link rel="blogroll" href="/blogroll.opml">`. Can't host a file? The list can go right inside the tag, and the [check page](https://blogroll.brine.dev) builds that tag for you.
-3. **Subscribe to your mentions feed** (`/mentions/yourdomain.xml`), or drop the zero-tracking script onto your posts. New mentions show up within a few hours. Then keep blogging.
+2. **Point to it** from the `<head>` of your homepage: `<link rel="blogroll" href="/blogroll">`. Can't host a file? The list can go right inside the tag, and the [check page](https://blogroll.brine.dev) builds that tag for you.
+3. **Check it** on the [check page](https://blogroll.brine.dev). You'll see your roll and which feeds read fine.
+4. **Subscribe to your mentions feed** (`/mentions/yourdomain.xml`), or drop the zero-tracking script onto your posts. New mentions show up within a few hours. Then keep blogging.
 
-That tag is the whole opt-in. Some blogs already have one and don't need to do anything. Remove it and you're out.
+That tag is the whole opt-in. Some blogs already have one and don't need to do anything. Remove it, and Blogroll stops reading it.
 
 Under the hood: your roll and your friends' rolls get re-read once a day, and every feed in your circle gets read every 6 hours. When a post links one of your pages, the link has to be on the real post page before it counts.
 
