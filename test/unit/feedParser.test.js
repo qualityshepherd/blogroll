@@ -167,3 +167,14 @@ const item = (categories, html) => `<rss><channel><item><link>https://a.com/p</l
 test('parseFeed: a post\'s first six tags count, no more', t => {
   t.deepEqual(parseFeed(item(['a1', 'b2', 'c3', 'd4', 'e5', 'f6', 'g7', 'h8'], '<p>hi</p>'))[0].tags, ['a1', 'b2', 'c3', 'd4', 'e5', 'f6'])
 })
+
+// a link post (lemmy, a link blog) carries the article as an html enclosure.
+// audio is a podcast's episode, not an article
+test('parseFeed: an html enclosure is the article the post links to; audio is not', t => {
+  const xml = '<rss><channel><title>News</title>' +
+    '<item><title>Linked</title><link>https://lemmy.example/post/1</link><enclosure url="https://paper.example/story" length="0" type="text/html; charset=utf-8"/></item>' +
+    '<item><title>Episode</title><link>https://pod.example/1</link><enclosure url="https://pod.example/1.mp3" length="9" type="audio/mpeg"/></item>' +
+    '<item><title>Plain</title><link>https://blog.example/post</link></item>' +
+    '</channel></rss>'
+  t.deepEqual(parseFeed(xml).map(post => post.article || null), ['https://paper.example/story', null, null])
+})

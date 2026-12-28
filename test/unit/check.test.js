@@ -360,3 +360,19 @@ test('check: guests on the roll are never fetched, and say what they are', async
     t.is(new Set(report.roll.map(entry => entry.color)).size, 3)
   } finally { await web.close() }
 })
+
+// a pub is read right there, like any feed: its top story is what the live
+// roll will show
+test('check: a pub on the roll shows its top story', async t => {
+  const web = await makeWeb({
+    alice: {},
+    news: { posts: [{ slug: 'top', title: 'Top story', date: 'Wed, 09 Dec 2026 08:00:00 GMT' }, { slug: 'new', title: 'Newest', date: 'Thu, 10 Dec 2026 11:00:00 GMT' }] }
+  })
+  const db = makeDb()
+  try {
+    web.blogs.alice.rollLink = `data:,${encodeURIComponent(`${web.feed('news')}#pub`)}`
+    const [pub] = (await check(db, web, 'alice', { domain: 'blogroll.example', site: 'https://blogroll.example' })).roll
+    t.deepEqual([pub.guest, pub.status, pub.title, pub.home], ['pub', 'ok', 'news', `https://blogroll.example/pubs/${encodeURIComponent(web.feed('news'))}`])
+    t.deepEqual([pub.post.title, pub.post.url], ['Top story', web.post('news', 'top')])
+  } finally { await web.close() }
+})

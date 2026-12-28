@@ -68,6 +68,12 @@ const postTags = (categories, html) => {
   return [...new Set([...trailing, ...categories, ...inline].map(tagName))].filter(tag => !NOT_TAGS.has(tag)).slice(0, MAX_TAGS)
 }
 
+// a link post's article: an enclosure that's a web page. audio isn't one
+const articleOf = itemXml => {
+  const enclosure = (itemXml.match(/<enclosure\b[^>]*>/gi) || []).find(tag => /^text\/html\b/i.test(linkAttr(tag, 'type') || ''))
+  return enclosure ? decodeEntities(linkAttr(enclosure, 'url') || '') || null : null
+}
+
 const parseRssItem = itemXml => {
   const content = postHtml(extractTag(itemXml, 'content:encoded') || extractTag(itemXml, 'description'))
   const categories = blocks(itemXml, 'category').map(category => decodeEntities(extractCdata(category)))
@@ -76,7 +82,8 @@ const parseRssItem = itemXml => {
     url: decodeEntities(extractCdata(extractTag(itemXml, 'link')).replace(/<[^>]+>/g, '').trim()),
     date: isoDate(extractTag(itemXml, 'pubDate') || extractTag(itemXml, 'dc:date')) || '',
     content,
-    tags: postTags(categories, content)
+    tags: postTags(categories, content),
+    article: articleOf(itemXml)
   }
 }
 

@@ -708,3 +708,70 @@ test('42: the feed, page and json each show the newest 42 mentions', async t => 
     t.is((await (await get(`/mentions/${web.domain('alice')}.json`)).json()).length, 42)
   } finally { await web.close() }
 })
+
+// a pub's line is its first item: a ranked feed (lemmy's Active, Hot) puts its
+// top story there, and the newest post is just noise. never in the circle
+test('roll json: a pub shows its top story, read on a look, and never mentions anyone', async t => {
+  const web = await makeWeb({
+    alice: {},
+    bob: { posts: [{ slug: 'hi', title: 'Hi' }] },
+    news: {
+      image: 'https://news.example/logo.png',
+      posts: [
+        { slug: 'top', title: 'Top story', date: 'Wed, 09 Dec 2026 08:00:00 GMT', links: ['alice'] },
+        { slug: 'new', title: 'Newest', date: 'Thu, 10 Dec 2026 11:00:00 GMT', links: ['alice'] }
+      ]
+    }
+  })
+  try {
+    const lines = [web.home('bob'), `[The News](${web.feed('news')}#pub)`]
+    web.blogs.alice = { rollLink: `data:text/plain,${encodeURIComponent(lines.join('\n'))}` }
+    const db = makeDb()
+    await register(db, web.home('alice'), NOW)
+    await drain(db)
+    const env = { DB: db, DOMAIN_NAME: 'blogroll.example' }
+    const view = async () => (await worker.fetch(new Request(`https://blogroll.example/roll/${web.domain('alice')}.json`), env)).json()
+    await view()
+    const pub = (await view()).find(entry => entry.guest === 'pub')
+    t.deepEqual([pub.title, pub.home, pub.image, pub.mentions], ['The News', `https://blogroll.example/pubs/${encodeURIComponent(web.feed('news'))}`, 'https://news.example/logo.png', false])
+    t.deepEqual([pub.post.title, pub.post.url, pub.updated], ['Top story', web.post('news', 'top'), '2026-12-09T08:00:00.000Z'])
+    const circle = await (await worker.fetch(new Request(`https://blogroll.example/circle/${web.domain('alice')}.opml`), env)).text()
+    t.ok(!circle.includes(web.domain('news')), 'a pub is not in the circle')
+    t.deepEqual(rows(db, 'SELECT * FROM mentions'), [])
+  } finally { await web.close() }
+})
+
+// a pub's page: its stories in the feed's own order, each straight to the
+// article. from what the last look kept: a visit never fetches anything
+test('pub page: the stories in order, each to its article, and never a fetch', async t => {
+  const web = await makeWeb({
+    alice: {},
+    news: {
+      posts: [
+        { slug: 'top', title: 'Top story', date: 'Wed, 09 Dec 2026 08:00:00 GMT', enclosure: { url: 'https://paper.example/top', type: 'text/html' } },
+        { slug: 'next', title: 'Next <story>', date: 'Thu, 10 Dec 2026 11:00:00 GMT' }
+      ]
+    }
+  })
+  try {
+    web.blogs.alice = { rollLink: `data:text/plain,${encodeURIComponent(`${web.feed('news')}#pub`)}` }
+    const db = makeDb()
+    await register(db, web.home('alice'), NOW)
+    await drain(db)
+    const env = { DB: db, DOMAIN_NAME: 'blogroll.example' }
+    const get = path => worker.fetch(new Request(`https://blogroll.example${path}`), env)
+    await get(`/roll/${web.domain('alice')}.json`)
+    const pub = (await (await get(`/roll/${web.domain('alice')}.json`)).json()).find(entry => entry.guest === 'pub')
+    t.is(pub.post.url, 'https://paper.example/top')
+    const before = web.hits.length
+    const res = await get(new URL(pub.home).pathname)
+    t.is(res.status, 200)
+    const html = await res.text()
+    t.ok(html.indexOf('https://paper.example/top') < html.indexOf(web.post('news', 'next')), 'feed order, article first')
+    t.ok(html.includes('rel="nofollow ugc"'))
+    t.ok(html.includes('Next &lt;story&gt;'))
+    t.is(web.hits.length, before, 'nothing fetched')
+    t.is((await get(`/pubs/${encodeURIComponent('https://elsewhere.example/feed.xml')}`)).status, 404)
+    t.is(web.hits.length, before, 'an unknown pub is never fetched either')
+  } finally { await web.close() }
+})

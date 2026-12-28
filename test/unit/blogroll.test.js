@@ -492,3 +492,43 @@ test('guests: a tag list is one guest, its tags sorted so any spelling of it is 
   t.deepEqual(roll[0].guest, { kind: 'tag', tag: 'indieweb,rss' })
   t.is(roll[0].url, 'https://blogroll.example/tags/indieweb,rss.xml')
 })
+
+// a pub: any feed with #pub on its link. a publication, not a blog: it rides
+// along as a guest, known by its address, never in anyone's circle
+test('pubs: a link ending in #pub is a guest, read from its address without the #pub', t => {
+  const text = '- [Bob](https://bob.example/)\n- [News](https://lemmy.example/feeds/c/news.xml?sort=Active#pub)'
+  const roll = parseBlogroll(text, 'https://me.example/roll.md', new Set(['me.example']), SITE)
+  t.deepEqual(roll.map(entry => entry.guest || null), [null, { kind: 'pub' }])
+  t.deepEqual([roll[1].url, roll[1].title, roll[1].domain], ['https://lemmy.example/feeds/c/news.xml?sort=Active', 'News', 'lemmy.example'])
+})
+
+test('pubs: only #pub itself: any other anchor is just a link', t => {
+  const roll = parseBlogroll('https://bob.example/#main\nhttps://carol.example/#pubs', 'https://me.example/r.txt', new Set(), SITE)
+  t.deepEqual(roll.map(entry => entry.guest || null), [null, null])
+})
+
+test('pubs: two on one site are two entries, and a blog there is a third', t => {
+  const text = ['https://lemmy.example/feeds/c/news.xml#pub', 'https://lemmy.example/feeds/c/tech.xml#pub', 'https://lemmy.example/feeds/c/news.xml#pub', 'https://lemmy.example/'].join('\n')
+  const roll = parseBlogroll(text, 'https://me.example/r.txt', new Set(), SITE)
+  t.deepEqual(roll.map(entry => [entry.url, entry.guest?.kind || null]), [
+    ['https://lemmy.example/feeds/c/news.xml', 'pub'],
+    ['https://lemmy.example/feeds/c/tech.xml', 'pub'],
+    ['https://lemmy.example/', null]
+  ])
+})
+
+test('pubs: they count toward the 42', t => {
+  const blogs = Array.from({ length: 41 }, (unused, i) => `https://b${i}.example/`)
+  const roll = parseBlogroll([...blogs, 'https://news.example/feed.xml#pub', 'https://b99.example/'].join('\n'), 'https://me.example/r.txt', new Set(), SITE)
+  t.is(roll.length, 42)
+  t.deepEqual(roll.at(-1).guest, { kind: 'pub' })
+})
+
+test('pubs: opml and pages say it the same way', t => {
+  const opml = '<opml><body><outline text="News" xmlUrl="https://news.example/feed.xml#pub" htmlUrl="https://news.example/"/></body></opml>'
+  const page = '<!doctype html><html><body><ul><li><a href="https://news.example/feed.xml#pub">News</a></li></ul></body></html>'
+  for (const raw of [opml, page]) {
+    const [entry] = parseBlogroll(raw, 'https://me.example/', new Set(['me.example']), SITE)
+    t.deepEqual([entry.url, entry.guest], ['https://news.example/feed.xml', { kind: 'pub' }])
+  }
+})

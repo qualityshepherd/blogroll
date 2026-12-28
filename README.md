@@ -60,6 +60,10 @@ The check page shows a dot by every blog on your roll: working, moved, dormant, 
 
 A line on your roll can be a blog's homepage or its feed. Give it a homepage and the first feed that page advertises gets read. Blogs with several feeds (everything, just the blog, a micro-blog) are where listing the feed itself pays off: you get the one you actually want. Listing the feed also fixes the two dots a homepage can earn: amber when the advertised feed has moved (list where it moved to), red when the homepage advertises no feed at all (list the feed if the blog has one). A feed hosted on another domain, like feedburner, needs OPML, where the feed and the blog each get their own address.
 
+## Pubs
+
+A news site, a magazine or a forum isn't a blog, but you might want one on your roll anyway. Add `#pub` to the end of its feed's address, like `https://lemmy.world/feeds/c/news.xml?sort=Active#pub`, and it rides along as a guest: it shows its top story, it's never in your circle, so it can't mention anyone, and it counts toward your 42 like everything else. Top story means the first item in its feed, in the feed's own order, so a feed that ranks its posts shows what's on top, not just what's newest. Its name opens its page here: its top 20 stories in the feed's own order, each going straight to the article when the feed carries one (a Lemmy post links its article), so a slow or flaky site stays out of the way. Pubs are read when someone looks at your roll, and a visit to a pub's page never fetches anything. The `#pub` never leaves your roll: the site never sees it.
+
 ## The rules
 
 - **Hop 0:** every blog on your roll can mention you. They don't need to be on blogroll themselves.
@@ -99,6 +103,7 @@ One exception: some blogs are JavaScript apps, and their post pages are an empty
 - `/mentions/{domain}.json` every mention of a blog (the latest 42), as JSON, for a /mentions page
 - `/tags/{tag}.xml` the newest 42 posts tagged {tag}, from any connected blog. Commas for several: `/tags/rss,indieweb.xml`
 - `/tags/{tag}` the same, as a page you can read
+- `/pubs/{feed address}` a pub's top 20 stories, for any pub a roll lists (the address URL-encoded)
 - `/roll/{domain}.opml` your roll alone, as OPML, for a feed reader
 - `/roll/{domain}.json` your roll with each blog's newest post, avatar and color, freshest first, for a /blogroll page
 - `/circle/{domain}.opml` everyone who can mention you (your roll plus your friends' rolls), for your feed reader
@@ -132,7 +137,7 @@ Want a /blogroll page that isn't a badge? Add `data-roll`, and it lists your rol
 <script src="https://blogroll.brine.dev/embed.js" data-roll defer></script>
 ```
 
-Each blog gets its avatar or logo, the image its own feed carries, or else its first letter in a circle of its own color. An avatar that won't load turns into the letter. Avatars load straight from the blog's own server, the same as in any feed reader, with no referrer, so they don't learn which page they're on. The hooks are `.blogroll-roll`, `.blogroll-roll-blog`, `.blogroll-roll-post`, and `.blogroll-roll-image` or `.blogroll-roll-mark` for the picture. A guest (a tag or your mentions) is an `li.blogroll-roll-guest`, plus `.blogroll-roll-tag` or `.blogroll-roll-mentions`, and its post line says whose post it is.
+Each blog gets its avatar or logo, the image its own feed carries, or else its first letter in a circle of its own color. An avatar that won't load turns into the letter. Avatars load straight from the blog's own server, the same as in any feed reader, with no referrer, so they don't learn which page they're on. The hooks are `.blogroll-roll`, `.blogroll-roll-blog`, `.blogroll-roll-post`, and `.blogroll-roll-image` or `.blogroll-roll-mark` for the picture. A guest (a tag, your mentions or a pub) is an `li.blogroll-roll-guest`, plus `.blogroll-roll-tag`, `.blogroll-roll-mentions` or `.blogroll-roll-pub`, and a tag's or mentions' post line says whose post it is.
 
 It comes with just enough style to look like a roll on any theme: no bullets, the picture beside the words, a 2em circle. Any rule your css writes for those hooks wins, and `data-bare` on the script tag turns the built-in style off. Want the name and time on one line with the newest post under them? Add this to your css:
 

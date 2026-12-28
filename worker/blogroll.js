@@ -111,7 +111,12 @@ const guestOf = (url, site) => {
     return tag ? { kind: 'tag', tag } : null
   } catch { return null }
 }
+// a pub: any feed whose link ends in #pub. a publication, not a blog: a guest
+// read from its own address, never in a circle. the #pub never reaches the site
+const PUB = '#pub'
+const asPub = blog => ({ ...blog, url: blog.url.slice(0, -PUB.length), guest: { kind: 'pub' } })
 const asGuest = (blog, site) => {
+  if (blog?.url.endsWith(PUB)) return asPub(blog)
   const guest = blog && guestOf(blog.url, site)
   if (!guest) return blog
   const page = `https://${site}/${guest.kind === 'tag' ? 'tags' : 'mentions'}/${guest.tag || guest.of}`

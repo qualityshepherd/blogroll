@@ -2,7 +2,7 @@
 // or a homepage that links to it.
 import { parseFeed, parseFeedTitle, decodeEntities } from './feedParser.js'
 import { fetchText } from './fetch.js'
-import { linkTags, hasRel, webHref } from './html.js'
+import { linkTags, hasRel, webHref, attrs } from './html.js'
 import { isoDate } from './utils.js'
 
 // a feed bigger than this costs more cpu to scan for links than a run can
@@ -150,4 +150,37 @@ export const peekFeed = async (url, opts = {}) => {
   const { text, ...feed } = await fetchFeed(url, opts)
   const newest = text ? newestPost(parseFeed(newestItems(text, 20)), feed.url) : { date: null, post: null }
   return { error: feed.error, lastPost: newest.date, newestPost: newest.post }
+}
+
+// where a feed says it lives: rss <link>, or atom's alternate link. only what
+// comes before the first post
+export const feedHome = (text, base) => {
+  const firstPost = text.search(/<(item|entry)\b/i)
+  const head = firstPost > 0 ? text.slice(0, firstPost) : text
+  const rss = /<link>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)/i.exec(head)
+  const atom = (head.match(/<link\b[^>]*>/gi) || [])
+    .map(tag => attrs(tag)).find(link => link.href && (!link.rel || link.rel === 'alternate'))
+  const href = rss ? decodeEntities(rss[1]) : atom?.href
+  return (href && webHref(href, base)) || null
+}
+
+// a pub's stories, in the feed's own order: a ranked feed (lemmy's Active or
+// Hot) puts its top story first, and its newest is just noise. each goes
+// straight to the article when the item carries one
+export const PUB_STORIES = 20
+export const peekPub = async (url, opts = {}) => {
+  const { text, ...feed } = await fetchFeed(url, opts)
+  if (!text) return { error: feed.error || 'no feed', title: null, home: null, image: null, post: null, stories: [] }
+  const starts = [...text.matchAll(/<(item|entry)\b/gi)].map(match => match.index)
+  const stories = parseFeed(starts.length > PUB_STORIES ? text.slice(0, starts[PUB_STORIES]) : text)
+    .map(post => ({ title: post.title || '', url: webHref(post.article || post.url, feed.url), date: isoDate(post.date) }))
+    .filter(story => story.url)
+  return {
+    error: null,
+    title: parseFeedTitle(text) || null,
+    home: feedHome(text, feed.url),
+    image: feedImage(text, feed.url),
+    post: stories[0] || null,
+    stories
+  }
 }
