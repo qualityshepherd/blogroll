@@ -1,7 +1,8 @@
-// Pubs: feeds a roll marks #pub. A publication, not a blog: it rides along on
-// the roll showing its top story, it's never in anyone's circle, and it gets a
-// page here listing its stories, each going straight to the article. Read only
-// when someone looks at a roll; a visit to the page never fetches anything.
+// Pubs and notes: feeds a roll marks #pub or #notes. Not blogs: each rides
+// along on the roll showing its first item, it's never in anyone's circle, and
+// it gets a page here. A pub's lists its stories, each going straight to the
+// article; notes show someone's short posts whole. Read only when someone
+// looks at a roll; a visit to the page never fetches anything.
 import { peekPub } from './feeds.js'
 import { isDenied } from './denied.js'
 import { headers, notFound } from './read.js'
@@ -9,7 +10,8 @@ import { bareHost, xmlAttr } from './utils.js'
 import { webHref } from './html.js'
 import { picture } from './tags.js'
 
-export const pubPath = url => `/pubs/${encodeURIComponent(url)}`
+const PAGES = { pub: 'pubs', notes: 'notes' }
+export const pubPath = (url, kind = 'pub') => `/${PAGES[kind]}/${encodeURIComponent(url)}`
 
 // a pub's stories, read and kept. a failed read keeps the last ones
 export const readPub = async (db, entry, opts, now) => {
@@ -23,22 +25,23 @@ export const readPub = async (db, entry, opts, now) => {
   return peek
 }
 
-export const pubsOn = (roll, denied) => roll.filter(entry => entry.guest?.kind === 'pub' && !isDenied(entry.domain, denied))
+export const isPub = entry => Boolean(PAGES[entry.guest?.kind])
+export const pubsOn = (roll, denied) => roll.filter(entry => isPub(entry) && !isDenied(entry.domain, denied))
 
-// a pub's line on a roll: its top story, as the last look found it. its name
-// opens its page here
+// a pub's line on a roll: its top story, as the last look found it; notes',
+// the newest post's first line. its name opens its page here
 export const pubEntry = async (db, entry, site) => {
   const row = await db.prepare('SELECT * FROM pubs WHERE url = ?').bind(entry.url).first() || {}
   const post = row.post_url && row.post_title ? { title: row.post_title, url: row.post_url, date: row.post_date } : null
   return {
     domain: entry.domain,
-    home: `${site}${pubPath(entry.url)}`,
+    home: `${site}${pubPath(entry.url, entry.guest.kind)}`,
     title: entry.title || row.title || entry.domain,
     post,
     updated: post?.date || null,
     image: row.image || null,
     mentions: false,
-    guest: 'pub'
+    guest: entry.guest.kind
   }
 }
 
@@ -55,14 +58,52 @@ const story = item => {
     ` · <a class="pub-outlet" href="${xmlAttr(outlet)}" rel="nofollow ugc">${xmlAttr(bareHost(outlet))}</a>` + (item.date ? ` · <time>${xmlAttr(item.date.slice(0, 10))}</time>` : '') + '</div></li>'
 }
 
-// only pubs a roll has listed: they're the only ones ever read
-export const pubPage = async (db, url, { denied }) => {
+// whose a post is, from its address (mastodon's /@name), when that isn't the
+// feed's own person: a hashtag's feed is many people and names none of them
+const handle = url => {
+  try {
+    const parsed = new URL(url)
+    const name = parsed.pathname.match(/^\/(@[^/]+)/)?.[1]
+    return name ? `${name}@${parsed.host}` : null
+  } catch { return null }
+}
+export const authorOf = (url, home) => {
+  const who = handle(url)
+  return who && who !== handle(home) ? who : null
+}
+
+// a short post's words, whole: plain text with its addresses made links
+const URL_IN_TEXT = /https?:\/\/[^\s<>"]+[^\s<>".,;:!?)'\]]/g
+const linked = text => {
+  let html = ''
+  let last = 0
+  for (const match of text.matchAll(URL_IN_TEXT)) {
+    const href = webHref(match[0])
+    html += xmlAttr(text.slice(last, match.index)) + (href ? `<a href="${xmlAttr(href)}" rel="nofollow ugc">${xmlAttr(match[0].replace(/^https?:\/\/(www\.)?/, ''))}</a>` : xmlAttr(match[0]))
+    last = match.index + match[0].length
+  }
+  return html + xmlAttr(text.slice(last))
+}
+
+// a note: their picture, the words, and the date going to the original. on a
+// hashtag's page, whose it is, with that person's letter
+const note = row => item => {
+  const url = webHref(item.url)
+  if (!url) return ''
+  const who = authorOf(url, row.home)
+  const pic = who ? picture({ domain: who.slice(1) }) : picture({ image: webHref(row.image), domain: bareHost(url) })
+  const when = `<a href="${xmlAttr(url)}" rel="nofollow ugc">${item.date ? `<time>${xmlAttr(item.date.slice(0, 10))}</time>` : xmlAttr(bareHost(url))}</a>`
+  return `<li>${pic}<div><p class="note">${linked(item.text || item.title || '')}</p>${who ? `${xmlAttr(who)} · ` : ''}${when}</div></li>`
+}
+
+// only feeds a roll has listed: they're the only ones ever read
+const page = kind => async (db, url, { denied }) => {
   const row = await db.prepare('SELECT * FROM pubs WHERE url = ?').bind(url).first()
   if (!row || isDenied(bareHost(url), denied)) return notFound()
   const stories = JSON.parse(row.stories || '[]')
   const title = row.title || bareHost(url)
   const home = webHref(row.home)
-  const body = stories.length ? `<ul class="mentions tagged">${stories.map(story).join('')}</ul>` : '<p>Nothing read yet.</p>'
+  const body = stories.length ? `<ul class="mentions tagged">${stories.map(kind === 'notes' ? note(row) : story).join('')}</ul>` : '<p>Nothing read yet.</p>'
   return new Response('<!doctype html><html lang="en"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
     `<title>${xmlAttr(title)}</title>` +
@@ -72,3 +113,6 @@ export const pubPage = async (db, url, { denied }) => {
     `<p class="try">In your reader: <a href="${xmlAttr(url)}">${xmlAttr(url)}</a></p>` +
     '</main></body></html>', { headers: headers('text/html; charset=utf-8', 300) })
 }
+
+export const pubPage = page('pub')
+export const notesPage = page('notes')

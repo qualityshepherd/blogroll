@@ -1,6 +1,6 @@
 // Getting a blog's posts from whatever its roll entry points at: the feed,
 // or a homepage that links to it.
-import { parseFeed, parseFeedTitle, decodeEntities } from './feedParser.js'
+import { parseFeed, parseFeedTitle, decodeEntities, textOf } from './feedParser.js'
 import { fetchText } from './fetch.js'
 import { linkTags, hasRel, webHref, attrs } from './html.js'
 import { isoDate } from './utils.js'
@@ -169,6 +169,15 @@ export const feedHome = (text, base) => {
 // what the feed links (a lemmy post, comments and all) and the article itself
 // when the item carries one
 export const PUB_STORIES = 20
+// cut at a word, with an ellipsis, when it runs long
+const NOTE_TEXT = 1000
+const HEADLINE = 80
+const clip = (text, most) => {
+  if (text.length <= most) return text
+  const cut = text.slice(0, most)
+  return `${cut.slice(0, cut.lastIndexOf(' ') > most / 2 ? cut.lastIndexOf(' ') : most).trimEnd()}…`
+}
+
 export const peekPub = async (url, opts = {}) => {
   const { text, ...feed } = await fetchFeed(url, opts)
   if (!text) return { error: feed.error || 'no feed', title: null, home: null, image: null, post: null, stories: [] }
@@ -176,6 +185,7 @@ export const peekPub = async (url, opts = {}) => {
   const stories = parseFeed(starts.length > PUB_STORIES ? text.slice(0, starts[PUB_STORIES]) : text)
     .map(post => ({
       title: post.title || '',
+      text: clip(textOf(post.content), NOTE_TEXT),
       url: webHref(post.url, feed.url),
       article: post.article ? webHref(post.article, feed.url) : null,
       date: isoDate(post.date),
@@ -187,7 +197,8 @@ export const peekPub = async (url, opts = {}) => {
     title: parseFeedTitle(text) || null,
     home: feedHome(text, feed.url),
     image: feedImage(text, feed.url),
-    post: stories[0] || null,
+    // an untitled post (a toot) is headlined by its first line
+    post: stories[0] ? { ...stories[0], title: stories[0].title || clip(stories[0].text.split('\n')[0], HEADLINE) } : null,
     stories
   }
 }

@@ -5,6 +5,7 @@ import { LAZY_PER_DAY } from '../../worker/read.js'
 import { parseFeed } from '../../worker/feedParser.js'
 import { feedImage } from '../../worker/feeds.js'
 import { parseBlogroll } from '../../worker/blogroll.js'
+import { authorOf } from '../../worker/pubs.js'
 import { makeWeb } from '../helpers/web.js'
 import { makeDb, rows } from '../helpers/db.js'
 import { assetsBinding } from '../helpers/app.js'
@@ -783,6 +784,79 @@ test('pub page: the stories in order, each with its outlet, and never a fetch', 
     t.is((await get(`/pubs/${encodeURIComponent('https://elsewhere.example/feed.xml')}`)).status, 404)
     t.is(web.hits.length, before, 'an unknown pub is never fetched either')
   } finally { await web.close() }
+})
+
+// notes: someone's short posts. untitled, so the headline is the newest
+// post's first line, and the page shows the words themselves, links kept,
+// each going to the original. their picture beside each, as a roll shows them
+test('notes: the first line on the roll, the words on the page, and never a fetch', async t => {
+  const long = 'word '.repeat(40).trim()
+  const web = await makeWeb({
+    alice: {},
+    wight: {
+      image: 'https://cdn.example/wight.png',
+      posts: [
+        { slug: 'new', title: '', date: 'Thu, 10 Dec 2026 11:00:00 GMT', text: `<p>${long}</p><p>see <a href="https://paper.example/a?b=1&amp;c=2">paper.example/a</a> &lt;3</p>` },
+        { slug: 'old', title: '', date: 'Wed, 09 Dec 2026 08:00:00 GMT', text: '<p>Older.</p>' }
+      ]
+    }
+  })
+  try {
+    web.blogs.alice = { rollLink: `data:text/plain,${encodeURIComponent(`${web.feed('wight')}#notes`)}` }
+    const db = makeDb()
+    await register(db, web.home('alice'), NOW)
+    await drain(db)
+    const env = { DB: db, DOMAIN_NAME: 'blogroll.example' }
+    const get = path => worker.fetch(new Request(`https://blogroll.example${path}`), env)
+    await get(`/roll/${web.domain('alice')}.json`)
+    const notes = (await (await get(`/roll/${web.domain('alice')}.json`)).json()).find(entry => entry.guest === 'notes')
+    t.deepEqual([notes.home, notes.image, notes.mentions, notes.updated], [`https://blogroll.example/notes/${encodeURIComponent(web.feed('wight'))}`, 'https://cdn.example/wight.png', false, '2026-12-10T11:00:00.000Z'])
+    // a headline is a line: cut at a word, well short of the whole post
+    t.ok(notes.post.title.length <= 81 && notes.post.title.startsWith('word word') && notes.post.title.endsWith('…'), notes.post.title)
+    t.is(notes.post.url, web.post('wight', 'new'))
+    const before = web.hits.length
+    const res = await get(new URL(notes.home).pathname)
+    t.is(res.status, 200)
+    const html = await res.text()
+    t.ok(html.includes(long), 'the whole words')
+    t.ok(html.includes('<a href="https://paper.example/a?b=1&amp;c=2" rel="nofollow ugc">paper.example/a?b=1&amp;c=2</a> &lt;3'), 'a link stays a link, the rest stays text')
+    t.ok(html.includes(`<a href="${web.post('wight', 'new')}" rel="nofollow ugc"><time>2026-12-10</time></a>`), 'each to the original')
+    t.ok(html.indexOf('word word') < html.indexOf('Older.'), 'newest first')
+    t.ok(html.includes('<img class="post-pic" src="https://cdn.example/wight.png"'), 'their picture')
+    t.is(web.hits.length, before, 'nothing fetched')
+    t.is((await get(`/notes/${encodeURIComponent('https://elsewhere.example/feed.xml')}`)).status, 404)
+  } finally { await web.close() }
+})
+
+// a hashtag's feed is many people, and mastodon names none of them: whose
+// each post is comes from its address. a person's own feed doesn't repeat it
+test('notes: a hashtag feed says whose each post is, from its address', async t => {
+  const web = await makeWeb({
+    alice: {},
+    osr: {
+      posts: [
+        { slug: 'a', title: '', text: '<p>One.</p>', url: 'https://ludo.example/@Whidou/1' },
+        { slug: 'b', title: '', text: '<p>Two.</p>', url: 'https://dice.example/@Wightbred/2' }
+      ]
+    }
+  })
+  try {
+    web.blogs.alice = { rollLink: `data:text/plain,${encodeURIComponent(`${web.feed('osr')}#notes`)}` }
+    const db = makeDb()
+    await register(db, web.home('alice'), NOW)
+    await drain(db)
+    const env = { DB: db, DOMAIN_NAME: 'blogroll.example' }
+    const get = path => worker.fetch(new Request(`https://blogroll.example${path}`), env)
+    await get(`/roll/${web.domain('alice')}.json`)
+    const html = await (await get(`/notes/${encodeURIComponent(web.feed('osr'))}`)).text()
+    t.ok(html.includes('@Whidou@ludo.example') && html.includes('@Wightbred@dice.example'))
+  } finally { await web.close() }
+})
+
+test('notes: whose a post is, only when it isn\'t the feed\'s own person', t => {
+  t.is(authorOf('https://dice.example/@Wightbred/2', 'https://dice.example/@Wightbred'), null)
+  t.is(authorOf('https://dice.example/@Wightbred/2', 'https://dice.example/tags/osr'), '@Wightbred@dice.example')
+  t.is(authorOf('https://blog.example/posts/2', 'https://blog.example/'), null)
 })
 
 // your roll in a reader: everything on it, in its order, each at its own

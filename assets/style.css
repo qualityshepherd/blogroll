@@ -88,6 +88,8 @@ body {
 /* a pub's outlet: somewhere else to go, in blogroll's tan, like a tag */
 .mentions .pub-outlet { color: var(--color-accent); }
 .mentions .pub-outlet:hover { text-decoration: underline; }
+/* a note is shown whole, a line a paragraph; a long address wraps */
+.note { margin: 0 0 0.25em; white-space: pre-line; overflow-wrap: anywhere; }
 /* a tag page's rows look like the roll: the blog's picture beside its post */
 .tagged { list-style: none; padding-left: 0; }
 .tagged li { display: flex; gap: var(--space-3); align-items: flex-start; margin-bottom: var(--space-3); }

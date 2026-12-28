@@ -10,7 +10,7 @@ import { trackHit } from './hit.js'
 import { loadDenied, isDenied } from './denied.js'
 import { cached } from './edge.js'
 import { tagFeed, tagPage } from './tags.js'
-import { pubPage } from './pubs.js'
+import { pubPage, notesPage } from './pubs.js'
 
 // cron gets 15 min of wall clock; stop starting work well before that
 const RUN_FOR_MS = 10 * 60000
@@ -42,6 +42,7 @@ const READS = [
   [/^\/tags\/(.+)\.xml$/, tagFeed],
   [/^\/tags\/([^/]+)$/, tagPage],
   [/^\/pubs\/(.+)$/, pubPage],
+  [/^\/notes\/(.+)$/, notesPage],
   [/^\/circle\/(.+)\.opml$/, circleOpml],
   [/^\/roll\/(.+)\.opml$/, rollOpml],
   [/^\/roll\/(.+)\.json$/, rollJson]

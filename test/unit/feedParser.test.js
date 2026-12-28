@@ -1,5 +1,5 @@
 import { unit as test } from '../testpup.js'
-import { parseFeedTitle, parseFeed, decodeEntities } from '../../worker/feedParser.js'
+import { parseFeedTitle, parseFeed, decodeEntities, textOf } from '../../worker/feedParser.js'
 
 // fixtures
 
@@ -195,4 +195,25 @@ test('parseFeed: a post\'s picture, from media or an image enclosure', t => {
 test('decodeEntities: a code point past unicode is the replacement character, not a crash', t => {
   t.is(decodeEntities('a &#99999999; b &#x110000; c'), 'a � b � c')
   t.deepEqual(parseFeed('<rss><channel><item><title>Bad &#99999999; title</title><link>https://a.example/1</link></item></channel></rss>').map(post => post.title), ['Bad � title'])
+})
+
+// a short post's words for a notes page: mastodon's html, escaped in the
+// description, to plain lines. a link keeps its whole address, hidden parts too
+test('textOf: a mastodon post to plain text, a line a paragraph, links whole', t => {
+  const xml = '<rss version="2.0"><channel><item><link>https://dice.example/@w/1</link><description>' +
+    '&lt;p&gt;Fish &amp;amp; chips, ‘really’.&lt;/p&gt;&lt;p&gt;&lt;a href="https://www.academia.edu/36719998/x" rel="nofollow"&gt;&lt;span class="invisible"&gt;https://www.&lt;/span&gt;&lt;span class="ellipsis"&gt;academia.edu/3671&lt;/span&gt;&lt;span class="invisible"&gt;9998/x&lt;/span&gt;&lt;/a&gt;&lt;/p&gt;&lt;p&gt;2/2&lt;/p&gt;' +
+    '</description></item></channel></rss>'
+  const [post] = parseFeed(xml)
+  t.is(textOf(post.content), 'Fish & chips, ‘really’.\nhttps://www.academia.edu/36719998/x\n2/2')
+})
+
+test('textOf: a line break is a line, and blank runs collapse', t => {
+  t.is(textOf('<p>one<br>two</p>\n\n<p>  three   four </p>'), 'one\ntwo\nthree four')
+})
+
+// a link's words may hide where it goes: the address takes their place. a
+// #tag or an @person stays the words
+test('textOf: a link becomes its address, unless it\'s a #tag or an @person', t => {
+  t.is(textOf('<p>see <a href="https://x.example/a?b=1&amp;c=2">this</a>, <a href="https://dice.example/tags/osr">#<span>osr</span></a> <a href="https://dice.example/@w">@<span>w</span></a></p>'),
+    'see https://x.example/a?b=1&c=2, #osr @w')
 })

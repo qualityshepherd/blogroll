@@ -543,3 +543,16 @@ test('pubs: a profile can be a pub; without #pub it still isn\'t a blog', t => {
     ['https://github.com/some/project/releases.atom', 'pub']
   ])
 })
+
+// notes: a person's short posts, or a hashtag's, marked #notes. a guest like
+// a pub, and a profile can be one: a mastodon feed is somebody's blog
+test('notes: a link ending in #notes is a guest, profile or not, and counts toward the 42', t => {
+  const blogs = Array.from({ length: 40 }, (unused, i) => `https://b${i}.example/`)
+  const text = [...blogs, 'https://dice.example/@Wightbred.rss#notes', 'https://dice.example/tags/osr.rss#notes', 'https://b99.example/'].join('\n')
+  const roll = parseBlogroll(text, 'https://me.example/r.txt', new Set(), SITE)
+  t.is(roll.length, 42)
+  t.deepEqual(roll.slice(-2).map(entry => [entry.url, entry.guest]), [
+    ['https://dice.example/@Wightbred.rss', { kind: 'notes' }],
+    ['https://dice.example/tags/osr.rss', { kind: 'notes' }]
+  ])
+})

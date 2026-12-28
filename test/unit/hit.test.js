@@ -167,3 +167,7 @@ test('trackHit: sends what the browser sent', async t => {
 test('tracked: a pub\'s page, like a tag page', t => {
   t.deepEqual(tracked('/pubs/https%3A%2F%2Flemmy.example%2Ffeeds%2Fc%2Fnews.xml'), { rssFeed: null })
 })
+
+test('tracked: a notes page, like a pub\'s', t => {
+  t.deepEqual(tracked('/notes/https%3A%2F%2Fdice.example%2F%40w.rss'), { rssFeed: null })
+})

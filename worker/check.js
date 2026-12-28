@@ -6,13 +6,13 @@ import { probeFeed } from './feeds.js'
 import { feedStatus } from './feed-status.js'
 import { register } from './queue.js'
 import { colorPicker, mentionsPage, guestEntry } from './roll.js'
-import { readPub } from './pubs.js'
+import { readPub, isPub } from './pubs.js'
 import { mapPool, bareHost } from './utils.js'
 import { getState, setState, bump, blogsIn, today } from './db.js'
 
 export const CHECK_EVERY = 5 * 60000
 // bump when a report's shape changes, so a deploy never serves an old one
-const REPORT_VERSION = 16
+const REPORT_VERSION = 17
 
 const checkStatus = (feed, now) => feed.error === 'over budget' ? { status: 'unchecked', error: null, code: null, lastPost: null } : feedStatus(feed, now)
 
@@ -47,8 +47,8 @@ export const checkDomain = async (db, home, { now = Date.now(), budget = 45, che
     const keyOf = blog => blog.guest ? blog.url : blog.domain
     const colors = new Map(loaded.roll.map(blog => [keyOf(blog), colorFor(keyOf(blog))]))
     const roll = await mapPool(loaded.roll, 6, async blog => {
-      // a pub is read right here, like any feed, and kept for the live roll
-      if (blog.guest?.kind === 'pub') {
+      // a pub or notes is read right here, like any feed, and kept for the live roll
+      if (isPub(blog)) {
         const peek = await readPub(db, blog, opts, now)
         return { ...await guestEntry(db, blog, { now, site }), url: blog.url, status: peek.error ? 'error' : 'ok', error: peek.error, code: null, lastPost: null, color: colors.get(keyOf(blog)), hasRoll: false }
       }

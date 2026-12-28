@@ -376,3 +376,15 @@ test('check: a pub on the roll shows its top story', async t => {
     t.deepEqual([pub.post.title, pub.post.url], ['Top story', web.post('news', 'top')])
   } finally { await web.close() }
 })
+
+// notes are read right there too: the newest post's first line is the headline
+test('check: notes on the roll show the first line of the newest post', async t => {
+  const web = await makeWeb({ alice: {}, wight: { posts: [{ slug: 'a', title: '', text: '<p>Played a game tonight.</p><p>More later.</p>' }] } })
+  const db = makeDb()
+  try {
+    web.blogs.alice.rollLink = `data:,${encodeURIComponent(`${web.feed('wight')}#notes`)}`
+    const [notes] = (await check(db, web, 'alice', { domain: 'blogroll.example', site: 'https://blogroll.example' })).roll
+    t.deepEqual([notes.guest, notes.status, notes.home], ['notes', 'ok', `https://blogroll.example/notes/${encodeURIComponent(web.feed('wight'))}`])
+    t.deepEqual([notes.post.title, notes.post.url], ['Played a game tonight.', web.post('wight', 'a')])
+  } finally { await web.close() }
+})

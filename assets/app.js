@@ -144,11 +144,11 @@
   const door = blog => blog.hasRoll
     ? el('a', { class: 'roll-door', href: `/?domain=${encodeURIComponent(blog.domain)}`, title: 'see their roll' }, picture(blog))
     : blog.guest || blog.mentions
-      // your mentions, a tag or a pub is a guest, not a blog: a dashed ring
+      // your mentions, a tag, a pub or notes is a guest, not a blog: a dashed ring
       ? el('span', { class: 'roll-guest', title: GUEST_TITLES[blog.guest] || GUEST_TITLES.mentions }, picture(blog))
       : picture(blog)
-  const GUEST_TITLES = { tag: 'a tag: the newest post tagged it', mentions: 'a mentions feed: whoever linked them last', pub: 'a pub: its top story' }
-  const nameOf = blog => blog.guest === 'tag' ? blog.tag.split(',').map(tag => `#${tag}`).join(' ') : blog.mentions ? 'mentions' : blog.guest === 'pub' ? blog.title || blog.domain : blog.domain
+  const GUEST_TITLES = { tag: 'a tag: the newest post tagged it', mentions: 'a mentions feed: whoever linked them last', pub: 'a pub: its top story', notes: 'notes: the newest post' }
+  const nameOf = blog => blog.guest === 'tag' ? blog.tag.split(',').map(tag => `#${tag}`).join(' ') : blog.mentions ? 'mentions' : blog.guest === 'pub' || blog.guest === 'notes' ? blog.title || blog.domain : blog.domain
 
   const rollItem = blog => el('li', {},
     door(blog),
@@ -174,7 +174,8 @@
     ...(roll.some(blog => blog.hasRoll) ? [el('span', {}, el('span', { class: 'roll-door-key' }), 'has a roll, click to see it')] : []),
     ...(roll.some(blog => blog.mentions) ? [el('span', {}, el('span', { class: 'roll-guest-key' }), 'mentions, whoever linked you last')] : []),
     ...(roll.some(blog => blog.guest === 'tag') ? [el('span', {}, el('span', { class: 'roll-guest-key' }), 'tags, the newest post tagged it')] : []),
-    ...(roll.some(blog => blog.guest === 'pub') ? [el('span', {}, el('span', { class: 'roll-guest-key' }), 'pubs, the top story')] : []))
+    ...(roll.some(blog => blog.guest === 'pub') ? [el('span', {}, el('span', { class: 'roll-guest-key' }), 'pubs, the top story')] : []),
+    ...(roll.some(blog => blog.guest === 'notes') ? [el('span', {}, el('span', { class: 'roll-guest-key' }), 'notes, the newest post')] : []))
 
   // the list above, on their own blog
   const liveRoll = () => el('section', { class: 'live-roll' },

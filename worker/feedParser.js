@@ -118,6 +118,22 @@ const parseAtomEntry = entryXml => {
   }
 }
 
+// a post's words as plain lines, for a short post shown whole: a paragraph or
+// a break is a line, tags go. a link becomes its address, its words could
+// hide where it goes; a #tag or an @person stays words
+const ANCHOR = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi
+const unlinked = (whole, tagAttrs, inner) => {
+  const href = tagAttrs.match(/\shref=["']([^"']*)["']/i)?.[1] || ''
+  const words = inner.replace(/<[^>]+>/g, '').trim()
+  return /^https?:/i.test(href) && !/^[#@]/.test(words) ? href : inner
+}
+export const textOf = html => decodeEntities(String(html || '')
+  .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+  .replace(ANCHOR, unlinked)
+  .replace(new RegExp(BLOCK_END.source, 'gi'), '\n')
+  .replace(/<[^>]+>/g, ''))
+  .split('\n').map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n')
+
 export const parseFeed = xml => isAtom(xml)
   ? blocks(xml, 'entry').map(parseAtomEntry)
   : blocks(xml, 'item').map(parseRssItem)

@@ -1,12 +1,12 @@
 // Forwards raw hit signal to chalk, which does all the classifying. An
 // allowlist, not a skip list: the homepage, its checks, the mention feeds,
-// tags (pages and feeds) and pub pages, this site's own. The
+// tags (pages and feeds), pub and notes pages, this site's own. The
 // embed and its data run on other people's blogs, for their readers, and
 // promise no tracking, so they never leave here.
 const MENTION_FEED = /^\/mentions\/([^/]+)\.xml$/
 const TAG_FEED = /^\/tags\/([^/]+)\.xml$/
 const TAG_PAGE = /^\/tags\/[^/]+$/
-const PUB_PAGE = /^\/pubs\/[^/]+$/
+const PUB_PAGE = /^\/(pubs|notes)\/[^/]+$/
 
 export const tracked = path => {
   const pathname = path.split('?')[0]
