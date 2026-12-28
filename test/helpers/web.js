@@ -6,10 +6,10 @@
 //
 // roll: friend names. absent = not on blogroll. rollFormat: 'opml' | 'text'
 // rollLink: put any href in the tag (a data: url, another host)
-// posts: { slug, title, date, url, text, links, feedLinks, categories, enclosure }. a link is a blog
+// posts: { slug, title, date, url, text, links, feedLinks, categories, enclosure, picture }. a link is a blog
 //   name, { to, path }, or any http url. feedLinks, if set, replaces links in
 //   the feed only. url, if set, is what the feed claims the post's url is.
-//   page, if set, is the post page's whole html. enclosure: { url, type }
+//   page, if set, is the post page's whole html. enclosure: { url, type }. picture: a media:content image url
 // truncated: feed carries no post bodies. status: { path: code }
 // image: the feed's own <image> url
 // redirect: { path: [to, code] }
@@ -60,7 +60,7 @@ export const makeWeb = async (blogs) => {
     blog.roll.map(friend => `<outline text="${friend}" type="rss" xmlUrl="${feed(friend)}" htmlUrl="${home(friend)}"/>`).join('') +
     '</body></opml>'
 
-  const rss = (name, blog) => '<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>' +
+  const rss = (name, blog) => '<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:media="http://search.yahoo.com/mrss/"><channel>' +
     `<title>${name}</title><link>${home(name)}</link>` +
     (blog.image ? `<image><url>${esc(blog.image)}</url><title>${name}</title></image>` : '') +
     postsOf(blog).map(post => '<item>' +
@@ -70,6 +70,7 @@ export const makeWeb = async (blogs) => {
         : `<content:encoded><![CDATA[${body(post.feedLinks || post.links, post.text)}]]></content:encoded>`) +
       (post.categories || []).map(category => `<category>${esc(category)}</category>`).join('') +
       (post.enclosure ? `<enclosure url="${esc(post.enclosure.url)}" length="0" type="${esc(post.enclosure.type)}"/>` : '') +
+      (post.picture ? `<media:content medium="image" url="${esc(post.picture)}"></media:content>` : '') +
       '</item>').join('') +
     '</channel></rss>'
 

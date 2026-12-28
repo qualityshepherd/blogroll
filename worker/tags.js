@@ -83,7 +83,7 @@ const withPictures = async (db, posts) => {
 }
 
 // the blog's picture, no referrer, or its first letter in its color: the roll's look
-const picture = row => {
+export const picture = row => {
   if (row.image) return `<img class="post-pic" src="${xmlAttr(row.image)}" alt="" width="48" height="48" loading="lazy" referrerpolicy="no-referrer">`
   const color = colorOf(row.domain)
   const letter = (row.domain.match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase()

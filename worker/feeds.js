@@ -173,7 +173,7 @@ export const peekPub = async (url, opts = {}) => {
   if (!text) return { error: feed.error || 'no feed', title: null, home: null, image: null, post: null, stories: [] }
   const starts = [...text.matchAll(/<(item|entry)\b/gi)].map(match => match.index)
   const stories = parseFeed(starts.length > PUB_STORIES ? text.slice(0, starts[PUB_STORIES]) : text)
-    .map(post => ({ title: post.title || '', url: webHref(post.article || post.url, feed.url), date: isoDate(post.date) }))
+    .map(post => ({ title: post.title || '', url: webHref(post.article || post.url, feed.url), date: isoDate(post.date), image: post.picture ? webHref(post.picture, feed.url) : null }))
     .filter(story => story.url)
   return {
     error: null,

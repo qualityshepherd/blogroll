@@ -178,3 +178,14 @@ test('parseFeed: an html enclosure is the article the post links to; audio is no
     '</channel></rss>'
   t.deepEqual(parseFeed(xml).map(post => post.article || null), ['https://paper.example/story', null, null])
 })
+
+// a post's own picture: media:content or media:thumbnail, or an image enclosure
+test('parseFeed: a post\'s picture, from media or an image enclosure', t => {
+  const xml = '<rss xmlns:media="http://search.yahoo.com/mrss/"><channel><title>News</title>' +
+    '<item><title>A</title><link>https://a.example/</link><media:content medium="image" url="https://img.example/a.jpg"></media:content></item>' +
+    '<item><title>B</title><link>https://b.example/</link><media:thumbnail url="https://img.example/b.jpg"/></item>' +
+    '<item><title>C</title><link>https://c.example/</link><enclosure url="https://img.example/c.png" length="1" type="image/png"/></item>' +
+    '<item><title>D</title><link>https://d.example/</link><enclosure url="https://pod.example/d.mp3" length="1" type="audio/mpeg"/></item>' +
+    '</channel></rss>'
+  t.deepEqual(parseFeed(xml).map(post => post.picture || null), ['https://img.example/a.jpg', 'https://img.example/b.jpg', 'https://img.example/c.png', null])
+})

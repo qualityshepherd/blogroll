@@ -748,7 +748,7 @@ test('pub page: the stories in order, each to its article, and never a fetch', a
     alice: {},
     news: {
       posts: [
-        { slug: 'top', title: 'Top story', date: 'Wed, 09 Dec 2026 08:00:00 GMT', enclosure: { url: 'https://paper.example/top', type: 'text/html' } },
+        { slug: 'top', title: 'Top story', date: 'Wed, 09 Dec 2026 08:00:00 GMT', enclosure: { url: 'https://paper.example/top', type: 'text/html' }, picture: 'https://img.example/top.jpg' },
         { slug: 'next', title: 'Next <story>', date: 'Thu, 10 Dec 2026 11:00:00 GMT' }
       ]
     }
@@ -770,6 +770,10 @@ test('pub page: the stories in order, each to its article, and never a fetch', a
     t.ok(html.indexOf('https://paper.example/top') < html.indexOf(web.post('news', 'next')), 'feed order, article first')
     t.ok(html.includes('rel="nofollow ugc"'))
     t.ok(html.includes('Next &lt;story&gt;'))
+    // its own picture, or its source's letter, as tag pages show a blog
+    t.ok(html.includes('<img class="post-pic" src="https://img.example/top.jpg"'), 'the story\'s picture')
+    t.ok(html.includes('<a href="https://paper.example/" rel="nofollow ugc">paper.example</a>'), 'the outlet, linked')
+    t.ok(/<svg class="post-pic"[^]*?>N<\/text>/.test(html), 'no picture: the source\'s letter')
     t.is(web.hits.length, before, 'nothing fetched')
     t.is((await get(`/pubs/${encodeURIComponent('https://elsewhere.example/feed.xml')}`)).status, 404)
     t.is(web.hits.length, before, 'an unknown pub is never fetched either')
