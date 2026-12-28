@@ -33,8 +33,38 @@ export const readLimitedText = async (res, maxBytes, { head = false } = {}) => {
   const merged = new Uint8Array(total)
   let offset = 0
   for (const chunk of chunks) { merged.set(chunk, offset); offset += chunk.length }
-  const text = new TextDecoder().decode(merged)
+  const text = decode(merged, res.headers.get('content-type'))
   return head ? { text, cut } : text
+}
+
+// each byte is the character with its number: exact for latin-1, and close
+// for windows-1252 if the runtime can't decode that (workers documents utf-8 only)
+const SLICE = 8192
+export const latin1 = bytes => {
+  let text = ''
+  for (let i = 0; i < bytes.length; i += SLICE) text += String.fromCharCode(...bytes.subarray(i, i + SLICE))
+  return text
+}
+const LATIN1 = new Set(['iso-8859-1', 'latin1', 'l1', 'windows-1252', 'cp1252', 'us-ascii', 'ascii'])
+
+// what the server says, else what the document says in its first bytes. none: utf-8
+const DECLARED = /<\?xml[^>]*encoding=["']([\w.:-]+)|<meta[^>]*charset=["']?([\w.:-]+)/i
+const charsetOf = (bytes, contentType) => {
+  const header = /charset=["']?([\w.:-]+)/i.exec(contentType || '')
+  if (header) return header[1].toLowerCase()
+  const said = DECLARED.exec(latin1(bytes.subarray(0, 1024)))
+  return (said?.[1] || said?.[2] || '').toLowerCase() || null
+}
+
+// latin-1 by hand always: the runtime might ignore the label and decode utf-8
+// without a word. anything else gets a try, then latin-1's guess or utf-8
+const EXACT = new Set(['iso-8859-1', 'latin1', 'l1', 'us-ascii', 'ascii'])
+const decode = (bytes, contentType) => {
+  const charset = charsetOf(bytes, contentType)
+  if (!charset || /^utf-?8$/.test(charset)) return new TextDecoder().decode(bytes)
+  if (EXACT.has(charset)) return latin1(bytes)
+  try { return new TextDecoder(charset).decode(bytes) } catch {}
+  return LATIN1.has(charset) ? latin1(bytes) : new TextDecoder().decode(bytes)
 }
 
 const fail = (url, status, error) => ({ ok: false, status, url, text: null, error })

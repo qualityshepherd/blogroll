@@ -57,7 +57,11 @@ const route = (req, env, ctx) => {
   if (url.pathname === '/check') return check(env, url.searchParams.get('domain'), site)
   for (const [path, serve] of READS) {
     const match = url.pathname.match(path)
-    if (match) return cached(req, ctx, () => loadDenied(env).then(denied => serve(env.DB, decodeURIComponent(match[1]), { site, denied, ctx, budget: limitsFor(env).fetches, self: env.DOMAIN_NAME })))
+    if (!match) continue
+    // junk percent-encoding is a page that isn't there
+    let wanted
+    try { wanted = decodeURIComponent(match[1]) } catch { return new Response('not found', { status: 404 }) }
+    return cached(req, ctx, () => loadDenied(env).then(denied => serve(env.DB, wanted, { site, denied, ctx, budget: limitsFor(env).fetches, self: env.DOMAIN_NAME })))
   }
   // the homepage runs the worker first (run_worker_first) only to be counted
   if (env.ASSETS) return env.ASSETS.fetch(req)

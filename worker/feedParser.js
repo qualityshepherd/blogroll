@@ -15,7 +15,9 @@ const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 export const decodeEntities = (str) => str.replace(/&(amp|lt|gt|quot|apos|#x[0-9a-f]+|#\d+);/gi, (whole, entity) => {
   if (entity[0] !== '#') return NAMED[entity.toLowerCase()]
   const hex = entity[1].toLowerCase() === 'x'
-  return String.fromCodePoint(hex ? parseInt(entity.slice(2), 16) : parseInt(entity.slice(1), 10))
+  const code = hex ? parseInt(entity.slice(2), 16) : parseInt(entity.slice(1), 10)
+  // past unicode is a typo: the replacement character, as browsers show it
+  return code <= 0x10ffff ? String.fromCodePoint(code) : '\uFFFD'
 })
 
 // a post's html: cdata as is, else xml text, escaped

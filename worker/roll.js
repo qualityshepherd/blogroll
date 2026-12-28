@@ -109,7 +109,11 @@ const freshen = async (db, domain, { now = Date.now(), budget = 45, self, denied
     await db.prepare('UPDATE blogs SET roll_link = ?, roll = ?, roll_checked = ? WHERE domain = ?')
       .bind(loaded.link, JSON.stringify(loaded.roll), now, domain).run()
   }
-  const roll = blogsOn(read ? loaded.roll : JSON.parse(owner.roll || '[]')).filter(entry => !isDenied(entry.domain, denied))
+  const rolled = read ? loaded.roll : JSON.parse(owner.roll || '[]')
+  // pubs first: they're read only here, and blogs get the cron too. last,
+  // a full roll would spend the budget and leave them stale
+  await mapPool(pubsOn(rolled, denied), 6, entry => readPub(db, entry, opts, now))
+  const roll = blogsOn(rolled).filter(entry => !isDenied(entry.domain, denied))
   const known = new Map((await blogsIn(db, 'domain, feed_url, feed_from, post_date', roll.map(entry => entry.domain))).map(row => [row.domain, row]))
   const peeks = await mapPool(roll, 6, async entry => {
     const row = known.get(entry.domain)
@@ -128,9 +132,6 @@ const freshen = async (db, domain, { now = Date.now(), budget = 45, self, denied
     }
   }
   if (writes.length) await db.batch(writes)
-  // pubs are read only here: someone's looking. the cron never reads them
-  const rolled = read ? loaded.roll : JSON.parse(owner.roll || '[]')
-  await mapPool(pubsOn(rolled, denied), 6, entry => readPub(db, entry, opts, now))
 }
 
 // your roll with each blog's newest post, freshest first. hop 0 only: who

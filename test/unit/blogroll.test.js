@@ -532,3 +532,14 @@ test('pubs: opml and pages say it the same way', t => {
     t.deepEqual([entry.url, entry.guest], ['https://news.example/feed.xml', { kind: 'pub' }])
   }
 })
+
+// a pub is never a blog, so the profile rule doesn't stop it: a micro.blog
+// or mastodon feed rides along as one headline and never mentions anyone
+test('pubs: a profile can be a pub; without #pub it still isn\'t a blog', t => {
+  const text = ['https://mastodon.example/@someone.rss#pub', 'https://github.com/some/project/releases.atom#pub', 'https://github.com/some/project'].join('\n')
+  const roll = parseBlogroll(text, 'https://me.example/r.txt', new Set(), SITE)
+  t.deepEqual(roll.map(entry => [entry.url, entry.guest?.kind || null]), [
+    ['https://mastodon.example/@someone.rss', 'pub'],
+    ['https://github.com/some/project/releases.atom', 'pub']
+  ])
+})

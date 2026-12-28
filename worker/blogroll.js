@@ -140,10 +140,11 @@ const allEntries = (text = '', base, self = new Set(), site) => {
   return entries.map(blog => asGuest(blog, site)).filter(blog => blog && !seen.has(key(blog)) && seen.add(key(blog)))
 }
 
-// listed blogs, profiles split off before the 42 are counted
+// listed blogs, profiles split off before the 42 are counted. a guest is never
+// a blog, so a profile can be a pub: one headline, never a mention
 const splitProfiles = (text, base, self, site) => {
   const all = allEntries(text, base, self, site)
-  const blogs = all.filter(blog => !isProfile(blog))
+  const blogs = all.filter(blog => blog.guest || !isProfile(blog))
   return { blogs, profiles: all.length - blogs.length }
 }
 

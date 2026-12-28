@@ -1,5 +1,5 @@
 import { unit as test } from '../testpup.js'
-import { parseFeedTitle, parseFeed } from '../../worker/feedParser.js'
+import { parseFeedTitle, parseFeed, decodeEntities } from '../../worker/feedParser.js'
 
 // fixtures
 
@@ -188,4 +188,11 @@ test('parseFeed: a post\'s picture, from media or an image enclosure', t => {
     '<item><title>D</title><link>https://d.example/</link><enclosure url="https://pod.example/d.mp3" length="1" type="audio/mpeg"/></item>' +
     '</channel></rss>'
   t.deepEqual(parseFeed(xml).map(post => post.picture || null), ['https://img.example/a.jpg', 'https://img.example/b.jpg', 'https://img.example/c.png', null])
+})
+
+// a number past unicode is a typo, not a reason to lose the feed: browsers
+// show the replacement character, and so does this
+test('decodeEntities: a code point past unicode is the replacement character, not a crash', t => {
+  t.is(decodeEntities('a &#99999999; b &#x110000; c'), 'a � b � c')
+  t.deepEqual(parseFeed('<rss><channel><item><title>Bad &#99999999; title</title><link>https://a.example/1</link></item></channel></rss>').map(post => post.title), ['Bad � title'])
 })

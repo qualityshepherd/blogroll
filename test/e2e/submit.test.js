@@ -27,7 +27,7 @@ test('e2e: submit: no tag yet, here is the tag to add, and the embed and feed', 
     await submit(t, site.web.domain('alice'))
     await t.waitFor('#result .no-tag')
     const text = await t.getText('#result')
-    t.contains(text, '<link rel="blogroll" href="/blogroll.opml">')
+    t.contains(text, '<link rel="blogroll" href="/blogroll">')
     t.contains(text, `<script src="http://blogroll.localhost:${new URL(site.home).port}/embed.js" defer></script>`)
     t.contains(text, `http://blogroll.localhost:${new URL(site.home).port}/mentions/${site.web.domain('alice')}.xml`)
     t.deepEqual(rows(site.db, 'SELECT * FROM blogs'), [])
@@ -72,7 +72,7 @@ test('e2e: submit: tag found, every blog on the roll with a status dot', async t
     t.ok(await t.exists('#result .roll-found .mark-ok'))
     t.falsy(await t.exists('#result .roll-found .mark-bad'))
     // how many it found, what the dots on this roll mean, and the live roll to take home
-    t.contains(await t.getText('#result .roll-found p'), 'with 3 blogs')
+    t.contains(await t.getText('#result .roll-found p'), 'with 3 entries')
     t.deepEqual(await t.eval(() => [...document.querySelectorAll('#result .roll-legend .status-dot')].map(dot => dot.className)),
       ['status-dot status-ok', 'status-dot status-error'])
     t.contains(await t.getText('#result .live-roll code'), `<script src="${site.home}embed.js" data-roll defer></script>`)

@@ -54,3 +54,12 @@ test('scheduled: a crashing run does not throw, and remembers it alerted', async
   await worker.scheduled({ scheduledTime: Date.now() }, { DB: db })
   t.is(rows(db, "SELECT count(*) AS n FROM state WHERE key = 'last_crash_alert'")[0].n, 1)
 })
+
+// junk percent-encoding (bots probe with it) is a page that isn't there, not
+// a crash
+test('reads: a malformed address is a 404, not a server error', async t => {
+  const env = { DB: makeDb(), DOMAIN_NAME: 'blogroll.example' }
+  for (const path of ['/tags/%E0.xml', '/mentions/%E0%A4%A.xml', '/pubs/%ZZ', '/roll/%E0.json']) {
+    t.is((await worker.fetch(new Request(`https://blogroll.example${path}`), env)).status, 404, path)
+  }
+})

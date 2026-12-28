@@ -802,3 +802,22 @@ test('roll opml: guests come along, each at its own feed, in roll order', async 
     t.deepEqual(await feedsIn(`/circle/${web.domain('alice')}.opml`), [web.feed('bob')])
   } finally { await web.close() }
 })
+
+// a look at a roll has one fetch budget. blogs get read by the cron anyway,
+// pubs only here: so pubs go first, or a full roll would leave them stale
+test('roll json: a pub is read even when the blogs use up the look\'s budget', async t => {
+  const web = await makeWeb({ alice: {}, bob: { posts: [{}] }, carol: { posts: [{}] }, dave: { posts: [{}] }, news: { posts: [{ slug: 'top', title: 'Top story' }] } })
+  try {
+    const lines = [web.home('bob'), web.home('carol'), web.home('dave'), `${web.feed('news')}#pub`]
+    web.blogs.alice = { rollLink: `data:text/plain,${encodeURIComponent(lines.join('\n'))}` }
+    const db = makeDb()
+    await register(db, web.home('alice'), NOW)
+    await drain(db)
+    // the homepage, then room for two more
+    const env = { DB: db, DOMAIN_NAME: 'blogroll.example', FETCH_BUDGET: '3' }
+    const view = async () => (await worker.fetch(new Request(`https://blogroll.example/roll/${web.domain('alice')}.json`), env)).json()
+    await view()
+    const pub = (await view()).find(entry => entry.guest === 'pub')
+    t.is(pub.post?.title, 'Top story')
+  } finally { await web.close() }
+})

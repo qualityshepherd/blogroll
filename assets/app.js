@@ -81,7 +81,7 @@
   const noTag = report => {
     return el('div', { class: 'no-tag' },
       el('p', {}, `No blogroll tag on ${report.domain} yet. Add this to the <head> of your homepage:`),
-      snippet('<link rel="blogroll" href="/blogroll.opml">'),
+      snippet('<link rel="blogroll" href="/blogroll">'),
       el('p', {}, 'Point it at a web page with your links in a list, an OPML file, a markdown list of links, or a plain text file with one url per line. Only the first 42 blogs count, in the order you list them.'),
       el('p', {}, 'No way to host a file? Put the list inside the tag instead. Paste your blogs here, one per line:'),
       ...listInTag(),
@@ -189,7 +189,7 @@
         ? el('span', { class: 'mark mark-bad', 'aria-label': 'can\'t be read' }, '✗')
         : el('span', { class: 'mark mark-ok', 'aria-label': 'readable' }, '✓'),
       ` Found a blogroll for ${report.domain} at ${report.link.startsWith('data:') ? 'a data: url in the tag' : report.link}`,
-      report.roll.length ? ` with ${report.roll.length} blog${report.roll.length === 1 ? '' : 's'}.` : '.'),
+      report.roll.length ? ` with ${report.roll.length} ${report.roll.length === 1 ? 'entry' : 'entries'}.` : '.'),
     ...(report.error
       ? [
           el('p', { class: 'error' }, `But it couldn't be read: ${report.error}`),

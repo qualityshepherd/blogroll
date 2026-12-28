@@ -1,6 +1,6 @@
 import { unit as test } from '../testpup.js'
 import { createServer } from 'node:http'
-import { readLimitedText, fetchText, userAgent } from '../../worker/fetch.js'
+import { readLimitedText, fetchText, userAgent, latin1 } from '../../worker/fetch.js'
 
 // readLimitedText: the size cap counts streamed bytes, not Content-Length
 const streamOf = (chunks) => new Response(new ReadableStream({
@@ -164,4 +164,22 @@ test('fetchText: a permanent redirect on the way is noted, a temporary one is no
     t.is((await fetchText(`${server.base}/for-now`)).moved, null)
     t.is((await fetchText(`${server.base}/new`)).moved, null)
   } finally { await server.close() }
+})
+
+// an old blog's feed in latin-1: café, not cafÃ©. the header says so, or the
+// xml declaration does. no charset at all is utf-8, as always
+test('fetchText: a feed in another charset reads as that charset', async t => {
+  const latin1 = Buffer.from('<?xml version="1.0" encoding="ISO-8859-1"?><rss><channel><title>caf\xe9</title></channel></rss>', 'latin1')
+  const server = await serve({
+    '/header': { headers: { 'content-type': 'application/rss+xml; charset=iso-8859-1' }, body: latin1 },
+    '/prolog': { headers: { 'content-type': 'application/rss+xml' }, body: latin1 },
+    '/utf8': { headers: { 'content-type': 'application/rss+xml' }, body: Buffer.from('<rss><title>café</title></rss>', 'utf8') }
+  })
+  try {
+    for (const path of ['/header', '/prolog', '/utf8']) t.ok((await fetchText(`${server.base}${path}`)).text.includes('café'), path)
+  } finally { await server.close() }
+})
+
+test('latin1: each byte is its own character, for a runtime that only decodes utf-8', t => {
+  t.is(latin1(Uint8Array.from([0x63, 0x61, 0x66, 0xe9, 0xff])), 'caf\xe9\xff')
 })

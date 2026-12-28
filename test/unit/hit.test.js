@@ -162,3 +162,8 @@ test('trackHit: sends what the browser sent', async t => {
     t.is(hit.signals.rtt, 22)
   } finally { await chalkServer.close() }
 })
+
+// a pub's page is this site's own page, like a tag's: counted the same way
+test('tracked: a pub\'s page, like a tag page', t => {
+  t.deepEqual(tracked('/pubs/https%3A%2F%2Flemmy.example%2Ffeeds%2Fc%2Fnews.xml'), { rssFeed: null })
+})
