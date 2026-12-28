@@ -224,6 +224,28 @@ test('e2e: embed: a mentions feed on the roll gets a ring', async t => {
   } finally { await site.close() }
 })
 
+// under the roll: how full it is, and where it comes from. the count is the
+// owner's own picks against the cap; the link opens this roll on blogroll
+test('e2e: embed: the roll says how full it is, linking its own roll on blogroll', async t => {
+  const site = await serve({ '/blogroll': rollPage() })
+  try {
+    const port = new URL(site.at('alice', '/')).port
+    const entry = (name, url) => ({ domain: `${name}.localhost:${port}`, url, home: site.at(name, '/') })
+    site.db.sqlite.prepare('UPDATE blogs SET roll = ? WHERE domain = ?')
+      .run(JSON.stringify([entry('bob', site.at('bob', '/feed.xml')), entry('blogroll', site.at('blogroll', `/mentions/alice.localhost:${port}.xml`))]), `alice.localhost:${port}`)
+    await t.goto(site.at('alice', '/blogroll'))
+    await t.waitFor('.blogroll-roll-count a')
+    const count = await t.eval(() => {
+      const line = document.querySelector('.blogroll-roll-count')
+      return { text: line.textContent, href: line.querySelector('a').href, after: line.previousElementSibling.className }
+    })
+    t.is(count.text, '2 of 42 \u00b7 blogroll')
+    t.is(new URL(count.href).origin, `http://blogroll.localhost:${port}`)
+    t.is(new URL(count.href).searchParams.get('domain'), `alice.localhost:${port}`)
+    t.is(count.after, 'blogroll-roll')
+  } finally { await site.close() }
+})
+
 test('e2e: embed: data-bare leaves the roll to your css', async t => {
   const site = await serve({ '/blogroll': rollPage('', 'data-bare') })
   try {

@@ -169,7 +169,8 @@
     // blogroll's own color, a little darker
     ':where(.blogroll-roll-guest) :where(.blogroll-roll-image,.blogroll-roll-mark){outline:2px dashed #957a65;outline-offset:1px;filter:brightness(.8)}' +
     ':where(.blogroll-roll-blog,.blogroll-roll time){flex:none;white-space:nowrap}' +
-    ':where(.blogroll-roll-post){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
+    ':where(.blogroll-roll-post){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    ':where(.blogroll-roll-count){font-size:.75em;opacity:.7}'
   const styleRoll = () => {
     if (script.hasAttribute('data-bare') || document.querySelector('style[data-blogroll]')) return
     const style = document.createElement('style')
@@ -231,6 +232,21 @@
   // (jsbin, localhost) gets a hint in the console instead
   const hint = why => console.info(`blogroll: ${why}`)
 
+  // under the roll: how full it is (the owner's picks against the cap) and
+  // where it comes from, opening this roll on blogroll. .blogroll-roll-count
+  // is yours to hide
+  const countLine = (count, forDomain) => {
+    const line = document.createElement('p')
+    line.className = 'blogroll-roll-count'
+    const link = document.createElement('a')
+    const page = new URL('/', server)
+    page.searchParams.set('domain', forDomain)
+    link.href = page
+    link.textContent = 'blogroll'
+    line.append(`${count} of 42 \u00b7 `, link)
+    return line
+  }
+
   const showRoll = (forDomain, place) => {
     const at = new URL(`/roll/${forDomain}.json`, server)
     fetch(at)
@@ -242,7 +258,9 @@
         const list = Array.isArray(roll) && buildRoll(roll)
         if (!list) return
         styleRoll()
-        place(list)
+        const shown = document.createDocumentFragment()
+        shown.append(list, countLine(roll.length, forDomain))
+        place(shown)
       })
       .catch(() => hint(`${at} didn't answer with a roll. Check data-api points at a Blogroll server.`))
   }
@@ -289,7 +307,7 @@
   // data-roll: your roll, live, for a /blogroll page
   if (script.hasAttribute('data-roll')) {
     showRoll(domain, list => {
-      if (!document.querySelector('.blogroll-roll')) script.insertAdjacentElement('afterend', list)
+      if (!document.querySelector('.blogroll-roll')) script.after(list)
     })
     return
   }
