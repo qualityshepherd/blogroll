@@ -135,17 +135,27 @@ export const mentionFeed = async (db, raw, { site, now = Date.now(), denied }) =
   return rss(domain, site, shown.map(item), shown[0], webHref(mentioner?.feed_image))
 }
 
-// the feed as a page a person can read. every word escaped, only http(s) links
-const page = (domain, site, body) => new Response('<!doctype html><html lang="en"><head><meta charset="utf-8">' +
+// a page of ours: the logo, a heading (html), the list (html), and the feed
+// it comes from, for a reader. alternate: a reader finding the page finds it
+export const htmlPage = ({ title, card = '', feed, shown = feed, alternate = true, heading, body, maxAge }) => new Response('<!doctype html><html lang="en"><head><meta charset="utf-8">' +
   '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-  `<title>Mentions of ${xmlAttr(domain)}</title>` +
-  cardTags({ title: `Mentions of ${domain}`, description: `Posts from ${domain}'s circle that link to it`, url: `${site}/mentions/${domain}`, image: `${site}/og.png`, wide: true }) +
+  `<title>${xmlAttr(title)}</title>${card}` +
   '<link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="stylesheet" href="/style.css">' +
-  `<link rel="alternate" type="application/rss+xml" href="/mentions/${xmlAttr(domain)}.xml">` +
+  (alternate ? `<link rel="alternate" type="application/rss+xml" href="${xmlAttr(feed)}">` : '') +
   '</head><body><main class="container"><header><h1 class="logo"><a href="/">blogroll</a></h1></header>' +
-  `<h2>Mentions of ${xmlAttr(domain)}</h2>${body}` +
-  `<p class="try">In your reader: <a href="/mentions/${xmlAttr(domain)}.xml">${xmlAttr(`${site}/mentions/${domain}.xml`)}</a></p>` +
-  '</main></body></html>', { headers: headers('text/html; charset=utf-8') })
+  `<h2>${heading}</h2>${body}` +
+  `<p class="try">In your reader: <a href="${xmlAttr(feed)}">${xmlAttr(shown)}</a></p>` +
+  '</main></body></html>', { headers: headers('text/html; charset=utf-8', maxAge) })
+
+// the feed as a page a person can read. every word escaped, only http(s) links
+const page = (domain, site, body) => htmlPage({
+  title: `Mentions of ${domain}`,
+  card: cardTags({ title: `Mentions of ${domain}`, description: `Posts from ${domain}'s circle that link to it`, url: `${site}/mentions/${domain}`, image: `${site}/og.png`, wide: true }),
+  feed: `/mentions/${domain}.xml`,
+  shown: `${site}/mentions/${domain}.xml`,
+  heading: xmlAttr(`Mentions of ${domain}`),
+  body
+})
 
 const shortDate = mention => new Date(mention.from_date || `${mention.found_at.replace(' ', 'T')}Z`).toISOString().slice(0, 10)
 

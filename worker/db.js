@@ -21,4 +21,8 @@ export const blogsIn = async (db, columns, domains) => {
   return rows
 }
 
+// a kept newest post (blogs and pubs both keep one), or null: an untitled
+// post gets no line of its own
+export const keptPost = row => row?.post_url && row.post_title ? { title: row.post_title, url: row.post_url, date: row.post_date } : null
+
 export const today = now => new Date(now).toISOString().slice(0, 10)

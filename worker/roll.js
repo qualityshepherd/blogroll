@@ -1,12 +1,12 @@
 // A blog's roll and circle, served: OPML for a feed reader, and the live roll
 // as json for a /blogroll page.
 import { xmlAttr, mapPool } from './utils.js'
-import { blogsIn, getState, setState } from './db.js'
+import { blogsIn, getState, setState, keptPost } from './db.js'
 import { servable, circleOf, mentionsOf, headers, json, notFound } from './read.js'
 import { postsTagged, hashtags } from './tags.js'
 import { loadRoll, blogsOn } from './blogroll.js'
-import { peekFeed } from './feeds.js'
-import { readPub, pubsOn, pubEntry, isPub } from './pubs.js'
+import { peekFeed, rememberedFeed } from './feeds.js'
+import { readPub, pubsOn, pubEntry, isPub, deniedPub } from './pubs.js'
 import { isDenied } from './denied.js'
 
 // a roll looked at gets a fresh look at its blogs, at most this often
@@ -46,8 +46,8 @@ const opmlOf = async (db, raw, denied, what, pick) => {
   // a roll that listed a home page gets the feed the cron found there
   const feeds = new Map((await blogsIn(db, 'domain, feed_url, feed_from', picked.filter(blog => !blog.guest).map(blog => blog.domain))).map(row => [row.domain, row]))
   return opml(found.domain, picked.map(blog => {
-    const feed = !blog.guest && feeds.get(blog.domain)
-    return feed?.feed_url && feed.feed_from === blog.url ? { ...blog, url: feed.feed_url } : blog
+    const feed = !blog.guest && rememberedFeed(feeds.get(blog.domain), blog.url)
+    return feed ? { ...blog, url: feed } : blog
   }), what)
 }
 
@@ -64,7 +64,7 @@ export const circleOpml = (db, raw, { denied } = {}) => opmlOf(db, raw, denied, 
 export const rollOpml = (db, raw, { denied } = {}) => opmlOf(db, raw, denied, 'roll', (found, denied) => {
   const mine = new Map(found.members.filter(blog => blog.hop === 0).map(blog => [blog.domain, blog]))
   return found.roll.flatMap(entry => entry.guest
-    ? (isPub(entry) && isDenied(entry.domain, denied) ? [] : [{ ...entry, title: guestTitle(entry) }])
+    ? (deniedPub(entry, denied) ? [] : [{ ...entry, title: guestTitle(entry) }])
     : mine.has(entry.domain) ? [mine.get(entry.domain)] : [])
 })
 
@@ -117,7 +117,7 @@ const freshen = async (db, domain, { now = Date.now(), budget = 45, self, denied
   const known = new Map((await blogsIn(db, 'domain, feed_url, feed_from, post_date', roll.map(entry => entry.domain))).map(row => [row.domain, row]))
   const peeks = await mapPool(roll, 6, async entry => {
     const row = known.get(entry.domain)
-    return { entry, row, peek: await peekFeed(row?.feed_url && row.feed_from === entry.url ? row.feed_url : entry.url, opts) }
+    return { entry, row, peek: await peekFeed(rememberedFeed(row, entry.url) || entry.url, opts) }
   })
   const writes = []
   for (const { entry, row, peek } of peeks) {
@@ -151,7 +151,7 @@ export const guestEntry = async (db, entry, { denied, now, site }) => {
   return {
     domain: entry.domain,
     home: entry.home,
-    title: entry.title || (guest.kind === 'tag' ? hashtags(guest.tag) : `Mentions of ${guest.of}`),
+    title: guestTitle(entry),
     post: newest?.title && newest.url ? newest : null,
     updated: newest?.date || null,
     image,
@@ -165,7 +165,7 @@ export const rollJson = async (db, raw, { site, denied, ctx, budget, self, now =
   const found = await membersOf(db, raw, denied)
   if (!found) return notFound()
   const roll = found.members.filter(blog => blog.hop === 0)
-  const guests = found.roll.filter(entry => entry.guest && !(isPub(entry) && isDenied(entry.domain, denied)))
+  const guests = found.roll.filter(entry => entry.guest && !deniedPub(entry, denied))
   const known = new Map((await blogsIn(db, 'domain, feed_title, post_title, post_url, post_date, feed_last_post, feed_image', roll.map(blog => blog.domain))).map(row => [row.domain, row]))
   // colors go in roll order, so each keeps the one the check page gives it
   const colorFor = colorPicker()
@@ -179,8 +179,7 @@ export const rollJson = async (db, raw, { site, denied, ctx, budget, self, now =
       home: page || blog.home,
       // the roll's own name for them first: it's who you say they are
       title: blog.title || row.feed_title || blog.domain,
-      // an untitled post (a micro-post) gets no line of its own
-      post: row.post_url && row.post_title ? { title: row.post_title, url: row.post_url, date: row.post_date } : null,
+      post: keptPost(row),
       // the newest post's date, or the one the cron had before it kept posts
       updated: row.post_date || row.feed_last_post || null,
       image: row.feed_image || null,

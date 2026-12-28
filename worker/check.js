@@ -8,7 +8,7 @@ import { register } from './queue.js'
 import { colorPicker, mentionsPage, guestEntry } from './roll.js'
 import { readPub, isPub } from './pubs.js'
 import { mapPool, bareHost } from './utils.js'
-import { getState, setState, bump, blogsIn, today } from './db.js'
+import { getState, setState, bump, blogsIn, today, keptPost } from './db.js'
 
 export const CHECK_EVERY = 5 * 60000
 // bump when a report's shape changes, so a deploy never serves an old one
@@ -47,19 +47,18 @@ export const checkDomain = async (db, home, { now = Date.now(), budget = 45, che
     const keyOf = blog => blog.guest ? blog.url : blog.domain
     const colors = new Map(loaded.roll.map(blog => [keyOf(blog), colorFor(keyOf(blog))]))
     const roll = await mapPool(loaded.roll, 6, async blog => {
-      // a pub or notes is read right here, like any feed, and kept for the live roll
-      if (isPub(blog)) {
-        const peek = await readPub(db, blog, opts, now)
-        return { ...await guestEntry(db, blog, { now, site }), url: blog.url, status: peek.error ? 'error' : 'ok', error: peek.error, code: null, lastPost: null, color: colors.get(keyOf(blog)), hasRoll: false }
+      // a pub or notes is read right here, like any feed, and kept for the live
+      // roll. ours (a tag, mentions): never fetched, always readable
+      if (blog.guest) {
+        const error = isPub(blog) ? (await readPub(db, blog, opts, now)).error : null
+        return { ...await guestEntry(db, blog, { now, site }), url: blog.url, status: error ? 'error' : 'ok', error, code: null, lastPost: null, color: colors.get(keyOf(blog)), hasRoll: false }
       }
-      // ours: never fetched, always readable
-      if (blog.guest) return { ...await guestEntry(db, blog, { now, site }), url: blog.url, status: 'ok', error: null, code: null, lastPost: null, color: colors.get(keyOf(blog)), hasRoll: false }
       const row = readings.get(blog.domain)
       const seen = fresh(row, blog.url)
         ? { status: row.feed_status, error: row.feed_error, code: row.feed_code || null, lastPost: row.feed_last_post || null }
         : checkStatus(await probeFeed(blog.url, opts), now)
       // what they last wrote, as the cron has it: a preview of the live roll
-      const post = row?.post_url && row.post_title ? { title: row.post_title, url: row.post_url, date: row.post_date } : null
+      const post = keptPost(row)
       const page = mentionsPage(blog.url, site)
       return { domain: blog.domain, home: page || blog.home, url: blog.url, title: blog.title, ...seen, post, image: row?.feed_image || null, color: colors.get(blog.domain), hasRoll: row?.registered === 1, mentions: Boolean(page) }
     })

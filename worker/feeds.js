@@ -169,6 +169,9 @@ const feedHome = (text, base) => {
 // what the feed links (a lemmy post, comments and all) and the article itself
 // when the item carries one
 const PUB_STORIES = 20
+// the feed found from this roll entry before, while the entry says the same
+export const rememberedFeed = (row, url) => row?.feed_url && row.feed_from === url ? row.feed_url : null
+
 // cut at a word, with an ellipsis, when it runs long
 const NOTE_TEXT = 1000
 const HEADLINE = 80

@@ -5,7 +5,7 @@
 // deadline runs out. Whatever it didn't get to is still due next run.
 import { loadRoll, blogsOn } from './blogroll.js'
 import { circleFor } from './circle.js'
-import { loadFeed } from './feeds.js'
+import { loadFeed, rememberedFeed } from './feeds.js'
 import { mentionCandidates, verifyMention, knownMentions, saveMentions } from './mentions.js'
 import { bareHost, isoDate } from './utils.js'
 import { feedStatus } from './feed-status.js'
@@ -158,8 +158,8 @@ const readRoll = async (job, { db, blogs, opts, stats, now, denied, rollEvery })
 // the feed for a roll entry: straight to one found from this entry's page
 // before, and if that stopped working, look for it again. null if out of budget
 const fetchFeedFor = async (blog, target, opts) => {
-  const remembered = blog.feed_url && blog.feed_from === target.url
-  let feed = await loadFeed(remembered ? blog.feed_url : target.url, opts)
+  const remembered = rememberedFeed(blog, target.url)
+  let feed = await loadFeed(remembered || target.url, opts)
   if (opts.meter.refused) return null
   if (remembered && feed.error) {
     feed = await loadFeed(target.url, opts)
