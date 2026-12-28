@@ -43,13 +43,16 @@ export const pubEntry = async (db, entry, site) => {
 }
 
 // nofollow: a spot on a pub's page is worth nothing to a search engine. the
-// story's own picture, or its source's letter, as a tag page shows a blog
+// headline is what the feed links, the pub you chose; the outlet beside it is
+// the article itself, or with none, the outlet's homepage. the story's own
+// picture, or its outlet's letter, as a tag page shows a blog
 const story = item => {
   const url = webHref(item.url)
   if (!url) return ''
-  return `<li>${picture({ image: webHref(item.image), domain: bareHost(url) })}<div><a href="${xmlAttr(url)}" rel="nofollow ugc">${xmlAttr(item.title || url)}</a>` +
-    // the outlet too: a source listed is a source you can visit
-    ` · <a href="${xmlAttr(new URL(url).origin)}/" rel="nofollow ugc">${xmlAttr(bareHost(url))}</a>` + (item.date ? ` · <time>${xmlAttr(item.date.slice(0, 10))}</time>` : '') + '</div></li>'
+  const article = webHref(item.article)
+  const outlet = article || `${new URL(url).origin}/`
+  return `<li>${picture({ image: webHref(item.image), domain: bareHost(outlet) })}<div><a href="${xmlAttr(url)}" rel="nofollow ugc">${xmlAttr(item.title || url)}</a>` +
+    ` · <a class="pub-outlet" href="${xmlAttr(outlet)}" rel="nofollow ugc">${xmlAttr(bareHost(outlet))}</a>` + (item.date ? ` · <time>${xmlAttr(item.date.slice(0, 10))}</time>` : '') + '</div></li>'
 }
 
 // only pubs a roll has listed: they're the only ones ever read

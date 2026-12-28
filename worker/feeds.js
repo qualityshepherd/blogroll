@@ -165,15 +165,22 @@ export const feedHome = (text, base) => {
 }
 
 // a pub's stories, in the feed's own order: a ranked feed (lemmy's Active or
-// Hot) puts its top story first, and its newest is just noise. each goes
-// straight to the article when the item carries one
+// Hot) puts its top story first, and its newest is just noise. each keeps
+// what the feed links (a lemmy post, comments and all) and the article itself
+// when the item carries one
 export const PUB_STORIES = 20
 export const peekPub = async (url, opts = {}) => {
   const { text, ...feed } = await fetchFeed(url, opts)
   if (!text) return { error: feed.error || 'no feed', title: null, home: null, image: null, post: null, stories: [] }
   const starts = [...text.matchAll(/<(item|entry)\b/gi)].map(match => match.index)
   const stories = parseFeed(starts.length > PUB_STORIES ? text.slice(0, starts[PUB_STORIES]) : text)
-    .map(post => ({ title: post.title || '', url: webHref(post.article || post.url, feed.url), date: isoDate(post.date), image: post.picture ? webHref(post.picture, feed.url) : null }))
+    .map(post => ({
+      title: post.title || '',
+      url: webHref(post.url, feed.url),
+      article: post.article ? webHref(post.article, feed.url) : null,
+      date: isoDate(post.date),
+      image: post.picture ? webHref(post.picture, feed.url) : null
+    }))
     .filter(story => story.url)
   return {
     error: null,

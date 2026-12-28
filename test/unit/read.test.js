@@ -741,9 +741,10 @@ test('roll json: a pub shows its top story, read on a look, and never mentions a
   } finally { await web.close() }
 })
 
-// a pub's page: its stories in the feed's own order, each straight to the
-// article. from what the last look kept: a visit never fetches anything
-test('pub page: the stories in order, each to its article, and never a fetch', async t => {
+// a pub's page: its stories in the feed's own order, each to what the feed
+// links, its outlet to the article. from what the last look kept: a visit
+// never fetches anything
+test('pub page: the stories in order, each with its outlet, and never a fetch', async t => {
   const web = await makeWeb({
     alice: {},
     news: {
@@ -762,17 +763,21 @@ test('pub page: the stories in order, each to its article, and never a fetch', a
     const get = path => worker.fetch(new Request(`https://blogroll.example${path}`), env)
     await get(`/roll/${web.domain('alice')}.json`)
     const pub = (await (await get(`/roll/${web.domain('alice')}.json`)).json()).find(entry => entry.guest === 'pub')
-    t.is(pub.post.url, 'https://paper.example/top')
+    // the headline is what the feed links: the pub you chose, comments and all
+    t.is(pub.post.url, web.post('news', 'top'))
     const before = web.hits.length
     const res = await get(new URL(pub.home).pathname)
     t.is(res.status, 200)
     const html = await res.text()
-    t.ok(html.indexOf('https://paper.example/top') < html.indexOf(web.post('news', 'next')), 'feed order, article first')
+    t.ok(html.indexOf(`<a href="${web.post('news', 'top')}" rel="nofollow ugc">Top story</a>`) >= 0, 'the headline, to the feed\'s own link')
+    t.ok(html.indexOf(web.post('news', 'top')) < html.indexOf(web.post('news', 'next')), 'feed order')
     t.ok(html.includes('rel="nofollow ugc"'))
     t.ok(html.includes('Next &lt;story&gt;'))
     // its own picture, or its source's letter, as tag pages show a blog
     t.ok(html.includes('<img class="post-pic" src="https://img.example/top.jpg"'), 'the story\'s picture')
-    t.ok(html.includes('<a href="https://paper.example/" rel="nofollow ugc">paper.example</a>'), 'the outlet, linked')
+    // the outlet: the article itself when the item carries one, else its homepage
+    t.ok(html.includes('<a class="pub-outlet" href="https://paper.example/top" rel="nofollow ugc">paper.example</a>'), 'the outlet, to the article')
+    t.ok(html.includes(`<a class="pub-outlet" href="${web.home('news')}" rel="nofollow ugc">${web.domain('news')}</a>`), 'no article: the outlet\'s homepage')
     t.ok(/<svg class="post-pic"[^]*?>N<\/text>/.test(html), 'no picture: the source\'s letter')
     t.is(web.hits.length, before, 'nothing fetched')
     t.is((await get(`/pubs/${encodeURIComponent('https://elsewhere.example/feed.xml')}`)).status, 404)

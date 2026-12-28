@@ -85,6 +85,9 @@ body {
 .tagged .post-tags { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mentions .post-tags a { color: var(--color-accent); text-decoration: none; }
 .mentions .post-tags a:hover { text-decoration: underline; }
+/* a pub's outlet: somewhere else to go, in blogroll's tan, like a tag */
+.mentions .pub-outlet { color: var(--color-accent); }
+.mentions .pub-outlet:hover { text-decoration: underline; }
 /* a tag page's rows look like the roll: the blog's picture beside its post */
 .tagged { list-style: none; padding-left: 0; }
 .tagged li { display: flex; gap: var(--space-3); align-items: flex-start; margin-bottom: var(--space-3); }
