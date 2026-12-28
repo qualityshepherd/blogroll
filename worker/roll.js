@@ -42,21 +42,31 @@ const opml = (domain, members, what) => {
 const opmlOf = async (db, raw, denied, what, pick) => {
   const found = await membersOf(db, raw, denied)
   if (!found) return notFound()
-  const picked = pick(found.members)
+  const picked = pick(found, denied)
   // a roll that listed a home page gets the feed the cron found there
-  const feeds = new Map((await blogsIn(db, 'domain, feed_url, feed_from', picked.map(blog => blog.domain))).map(row => [row.domain, row]))
+  const feeds = new Map((await blogsIn(db, 'domain, feed_url, feed_from', picked.filter(blog => !blog.guest).map(blog => blog.domain))).map(row => [row.domain, row]))
   return opml(found.domain, picked.map(blog => {
-    const feed = feeds.get(blog.domain)
+    const feed = !blog.guest && feeds.get(blog.domain)
     return feed?.feed_url && feed.feed_from === blog.url ? { ...blog, url: feed.feed_url } : blog
   }), what)
 }
 
-// everyone who can mention you: your roll, then your friends' rolls
-export const circleOpml = (db, raw, { denied } = {}) => opmlOf(db, raw, denied, 'circle', members => members)
+// a guest in a reader: a tag or your mentions as our feed, a pub as its own
+const guestTitle = entry => entry.title ||
+  (entry.guest.kind === 'tag' ? hashtags(entry.guest.tag) : entry.guest.kind === 'mentions' ? `Mentions of ${entry.guest.of}` : entry.domain)
 
-// your roll alone, whatever form you published it in: a reader that keeps
-// opml live reads exactly who you picked
-export const rollOpml = (db, raw, { denied } = {}) => opmlOf(db, raw, denied, 'roll', members => members.filter(blog => blog.hop === 0))
+// everyone who can mention you: your roll, then your friends' rolls
+export const circleOpml = (db, raw, { denied } = {}) => opmlOf(db, raw, denied, 'circle', found => found.members)
+
+// your roll alone, whatever form you published it in, all of it in its own
+// order: a reader that keeps opml live reads exactly what you picked. a pub
+// goes in as its raw feed, and a reader flattens it: that's the reader's lesson
+export const rollOpml = (db, raw, { denied } = {}) => opmlOf(db, raw, denied, 'roll', (found, denied) => {
+  const mine = new Map(found.members.filter(blog => blog.hop === 0).map(blog => [blog.domain, blog]))
+  return found.roll.flatMap(entry => entry.guest
+    ? (entry.guest.kind === 'pub' && isDenied(entry.domain, denied) ? [] : [{ ...entry, title: guestTitle(entry) }])
+    : mine.has(entry.domain) ? [mine.get(entry.domain)] : [])
+})
 
 // a blog's color from its name: one of a set that reads on light and dark
 // pages. no gray: it reads as no color at all. fnv-1a, then scrambled so one

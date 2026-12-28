@@ -224,9 +224,10 @@ test('e2e: embed: a mentions feed on the roll gets a ring', async t => {
   } finally { await site.close() }
 })
 
-// under the roll: how full it is, and where it comes from. the count is the
-// owner's own picks against the cap; the link opens this roll on blogroll
-test('e2e: embed: the roll says how full it is, linking its own roll on blogroll', async t => {
+// under the roll: how full it is, where it comes from, and the roll to take
+// away. the count is the owner's own picks against the cap; the link is
+// blogroll itself
+test('e2e: embed: the roll says how full it is, where it\'s from, and offers its opml', async t => {
   const site = await serve({ '/blogroll': rollPage() })
   try {
     const port = new URL(site.at('alice', '/')).port
@@ -237,11 +238,14 @@ test('e2e: embed: the roll says how full it is, linking its own roll on blogroll
     await t.waitFor('.blogroll-roll-count a')
     const count = await t.eval(() => {
       const line = document.querySelector('.blogroll-roll-count')
-      return { text: line.textContent, href: line.querySelector('a').href, after: line.previousElementSibling.className }
+      const opml = line.querySelector('.blogroll-roll-opml')
+      return { text: line.textContent.replace(/\s+/g, ' '), href: line.querySelector('a').href, after: line.previousElementSibling.className, opml: opml?.href, icon: Boolean(opml?.querySelector('svg')) }
     })
-    t.is(count.text, '2 of 42 \u00b7 blogroll')
-    t.is(new URL(count.href).origin, `http://blogroll.localhost:${port}`)
-    t.is(new URL(count.href).searchParams.get('domain'), `alice.localhost:${port}`)
+    t.is(count.text, '2 of 42 \u00b7 blogroll \u00b7 OPML')
+    // the whole roll, for a reader: the same download the check page has
+    t.is(count.opml, `http://blogroll.localhost:${port}/roll/alice.localhost:${port}.opml`)
+    t.ok(count.icon)
+    t.is(count.href, `http://blogroll.localhost:${port}/`)
     t.is(count.after, 'blogroll-roll')
   } finally { await site.close() }
 })

@@ -104,7 +104,7 @@ One exception: some blogs are JavaScript apps, and their post pages are an empty
 - `/tags/{tag}.xml` the newest 42 posts tagged {tag}, from any connected blog. Commas for several: `/tags/rss,indieweb.xml`
 - `/tags/{tag}` the same, as a page you can read
 - `/pubs/{feed address}` a pub's top 20 stories, for any pub a roll lists (the address URL-encoded)
-- `/roll/{domain}.opml` your roll alone, as OPML, for a feed reader
+- `/roll/{domain}.opml` your roll alone, as OPML, for a feed reader: every entry in order, tags, mentions and pubs included (a pub as its own raw feed)
 - `/roll/{domain}.json` your roll with each blog's newest post, avatar and color, freshest first, for a /blogroll page
 - `/circle/{domain}.opml` everyone who can mention you (your roll plus your friends' rolls), for your feed reader
 - `/embed.js` the embed
@@ -137,7 +137,7 @@ Want a /blogroll page that isn't a badge? Add `data-roll`, and it lists your rol
 <script src="https://blogroll.brine.dev/embed.js" data-roll defer></script>
 ```
 
-Each blog gets its avatar or logo, the image its own feed carries, or else its first letter in a circle of its own color. An avatar that won't load turns into the letter. Avatars load straight from the blog's own server, the same as in any feed reader, with no referrer, so they don't learn which page they're on. The hooks are `.blogroll-roll`, `.blogroll-roll-blog`, `.blogroll-roll-post`, and `.blogroll-roll-image` or `.blogroll-roll-mark` for the picture. A guest (a tag, your mentions or a pub) is an `li.blogroll-roll-guest`, plus `.blogroll-roll-tag`, `.blogroll-roll-mentions` or `.blogroll-roll-pub`, and a tag's or mentions' post line says whose post it is. Under the roll, `.blogroll-roll-count` says how full it is ("37 of 42") and links that roll on Blogroll; hide it with one line of css if you'd rather not.
+Each blog gets its avatar or logo, the image its own feed carries, or else its first letter in a circle of its own color. An avatar that won't load turns into the letter. Avatars load straight from the blog's own server, the same as in any feed reader, with no referrer, so they don't learn which page they're on. The hooks are `.blogroll-roll`, `.blogroll-roll-blog`, `.blogroll-roll-post`, and `.blogroll-roll-image` or `.blogroll-roll-mark` for the picture. A guest (a tag, your mentions or a pub) is an `li.blogroll-roll-guest`, plus `.blogroll-roll-tag`, `.blogroll-roll-mentions` or `.blogroll-roll-pub`, and a tag's or mentions' post line says whose post it is. Under the roll, `.blogroll-roll-count` says how full it is ("37 of 42"), links Blogroll and offers the roll's OPML; hide it with one line of css if you'd rather not.
 
 It comes with just enough style to look like a roll on any theme: no bullets, the picture beside the words, a 2em circle. Any rule your css writes for those hooks wins, and `data-bare` on the script tag turns the built-in style off. Want the name and time on one line with the newest post under them? Add this to your css:
 

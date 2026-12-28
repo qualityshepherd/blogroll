@@ -232,18 +232,23 @@
   // (jsbin, localhost) gets a hint in the console instead
   const hint = why => console.info(`blogroll: ${why}`)
 
-  // under the roll: how full it is (the owner's picks against the cap) and
-  // where it comes from, opening this roll on blogroll. .blogroll-roll-count
-  // is yours to hide
+  // under the roll: how full it is (the owner's picks against the cap), where
+  // it comes from (blogroll), and the roll as opml for a reader.
+  // .blogroll-roll-count is yours to hide
   const countLine = (count, forDomain) => {
     const line = document.createElement('p')
     line.className = 'blogroll-roll-count'
     const link = document.createElement('a')
-    const page = new URL('/', server)
-    page.searchParams.set('domain', forDomain)
-    link.href = page
+    link.href = new URL('/', server)
     link.textContent = 'blogroll'
-    line.append(`${count} of 42 \u00b7 `, link)
+    // the whole roll for a reader, with the check page's arrow-into-a-tray
+    const opml = document.createElement('a')
+    opml.className = 'blogroll-roll-opml'
+    opml.href = new URL(`/roll/${forDomain}.opml`, server)
+    const icon = svg('svg', { viewBox: '0 0 24 24', width: '12', height: '12', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })
+    icon.appendChild(svg('path', { d: 'M12 4v11M7 10l5 5 5-5M5 20h14' }))
+    opml.append(icon, ' OPML')
+    line.append(`${count} of 42 \u00b7 `, link, ' \u00b7 ', opml)
     return line
   }
 

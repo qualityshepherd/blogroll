@@ -784,3 +784,21 @@ test('pub page: the stories in order, each with its outlet, and never a fetch', 
     t.is(web.hits.length, before, 'an unknown pub is never fetched either')
   } finally { await web.close() }
 })
+
+// your roll in a reader: everything on it, in its order, each at its own
+// feed. a pub is its raw feed: a reader flattens it, and that's the reader's
+// lesson to teach. the circle stays blogs: it's who can mention you
+test('roll opml: guests come along, each at its own feed, in roll order', async t => {
+  const web = await makeWeb({ alice: {}, bob: { posts: [{ slug: 'hi' }] }, news: { posts: [{ slug: 'top' }] } })
+  try {
+    const lines = [web.home('bob'), 'https://blogroll.example/tags/rss.xml', `${web.feed('news')}#pub`, `https://blogroll.example/mentions/${web.domain('alice')}.xml`]
+    web.blogs.alice = { rollLink: `data:text/plain,${encodeURIComponent(lines.join('\n'))}` }
+    const db = makeDb()
+    await register(db, web.home('alice'), NOW)
+    for (let i = 0; i < 100; i++) if ((await runQueue(db, { now: NOW, budget: 1000, queries: 1000, domain: 'blogroll.example' })).idle) break
+    const env = { DB: db, DOMAIN_NAME: 'blogroll.example' }
+    const feedsIn = async path => [...(await (await worker.fetch(new Request(`https://blogroll.example${path}`), env)).text()).matchAll(/xmlUrl="([^"]*)"/g)].map(([, url]) => url)
+    t.deepEqual(await feedsIn(`/roll/${web.domain('alice')}.opml`), [web.feed('bob'), 'https://blogroll.example/tags/rss.xml', web.feed('news'), `https://blogroll.example/mentions/${web.domain('alice')}.xml`])
+    t.deepEqual(await feedsIn(`/circle/${web.domain('alice')}.opml`), [web.feed('bob')])
+  } finally { await web.close() }
+})
