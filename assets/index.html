@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>blogroll</title>
-  <meta name="description" content="Blogrolls as infrastructure. The people you read; the people you trust. A web of circles, not a platform.">
+  <meta name="description" content="Your blogroll, put to work: each blog's newest post, mentions from your circle, topics to follow, and your roll in any feed reader.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="blogroll">
   <meta property="og:title" content="blogroll">
-  <meta property="og:description" content="What if blogrolls were infrastructure? A web of circles, not a platform.">
+  <meta property="og:description" content="Your blogroll, put to work: each blog's newest post, mentions from your circle, topics to follow, and your roll in any feed reader.">
   <meta property="og:url" content="https://blogroll.brine.dev/">
   <meta property="og:image" content="https://blogroll.brine.dev/og.png">
   <meta name="twitter:card" content="summary_large_image">
@@ -22,9 +22,15 @@
     </header>
 
     <section class="intro">
-      <p class="lede">What if blogrolls were infrastructure?</p>
-      <blockquote>A blogroll is a list of the blogs you read, published on your own site.</blockquote>
-      <p>Blogroll shows who you read, and surfaces mentions from them and the blogs <em>they</em> read. A <strong>web of circles</strong>, not a platform. When someone in your circle links one of your posts, it shows up in your mentions feed, under that post, or both.</p>
+      <p class="lede">Your blogroll, put to work.</p>
+      <p>List the blogs you read on your own site. Blogroll turns that list into:</p>
+      <ul>
+        <li><strong>A roll that stays fresh.</strong> Each blog with its newest post, freshest first, on your own page.</li>
+        <li><strong>Mentions.</strong> When a blog in your circle links one of your posts, you hear about it.</li>
+        <li><strong>Topics.</strong> Follow a tag, like #rss, across every blog on anyone's roll.</li>
+        <li><strong>Your reading list.</strong> Your roll in any feed reader, and it updates when your roll does.</li>
+      </ul>
+      <p>Your <strong>circle</strong> is the blogs you read, plus the blogs they read. One step out, never two. Only your circle can mention you.</p>
     </section>
 
     <form id="check" autocomplete="off">
@@ -39,11 +45,6 @@
     <div id="result" aria-live="polite"></div>
 
     <section class="about">
-      <p>Blogroll connects circles without merging them. The blogs <em>they</em> read count too. One hop tho, never two. You can't push your way into someone's attention; you have to give them something worth reading.</p>
-
-      <h2>Why not let everyone mention?</h2>
-      <p>Because that's <a href="https://en.wikipedia.org/wiki/Pingback">pingbacks</a>, but with spam at <em>AI speed</em>. Someone gets on your nerves? Take them off your blogroll and their mentions are gone. People outside your circle can still introduce themselves the old way: email you a thoughtful reply.</p>
-
       <h2>How it works</h2>
       <ol>
         <li><strong>Make a page of the blogs you read.</strong> Your existing blogroll page works: a list of links, a markdown list, or OPML. The first 42 count, so keep it tight.</li>
@@ -51,19 +52,19 @@
         <li><strong>Check it</strong> above. You'll see your roll and which feeds read fine.</li>
         <li><strong>Then just blog.</strong> Subscribe to your mentions feed or add the zero-tracking script to your posts, and links from your circle show up within a few hours.</li>
       </ol>
-      <h2>Your roll is your algorithm</h2>
-      <p>Read your roll. Hear from your circle. <code>/roll/yourdomain.opml</code> is who you read; <code>/circle/yourdomain.opml</code> is everyone who can mention you.</p>
-      <p>Subscribe to your roll in a feed reader that keeps OPML live (Inoreader calls them OPML subscriptions) and your reading follows your roll. Add a blog, it shows up. Drop one, it's gone.</p>
-      <p><a href="https://brine.dev/about">Show it off</a>, too. Put <code>&lt;div data-blogroll-roll&gt;&lt;/div&gt;</code> on any page with <code>embed.js</code> and your roll lists itself, freshest first. Blogs gone quiet sink to the bottom, so it can't pretend to be a badge. The check page puts a dot by each one: broken, moved, or quiet a year. Prune as you like.</p>
 
-      <h2>Follow a topic</h2>
-      <p>A tag goes on your roll like any blog. List <code>https://blogroll.brine.dev/tags/rss.xml</code> and your roll shows the newest posts tagged #rss, from any blog on anyone's roll. Tags come from a feed's categories and the #hashtags in its posts. <a href="/tags/rss">See one</a>.</p>
-      <p>Your mentions feed can go on your roll the same way. Tags and mentions each count toward your 42.</p>
-      <h2>Add a pub</h2>
-      <p>A news site or forum isn't a blog, but it can ride along. Add <code>#pub</code> to the end of its feed's address: <code>https://lemmy.world/feeds/c/news.xml?sort=Active#pub</code>. Your roll shows its top story, and its name opens a page of the rest. A pub counts toward your 42 and never mentions anyone.</p>
-      <p>A friend who blogs on Mastodon? Add <code>#notes</code> to their feed instead: <code>https://mastodon.social/@someone.rss#notes</code>. Your roll shows the first line of their newest post, and their name opens a page of their posts, shown whole. A hashtag works too: <code>https://mastodon.social/tags/rss.rss#notes</code>.</p>
+      <h2>Go further</h2>
+      <p><strong>Show your roll on your site.</strong> Put <code>&lt;div data-blogroll-roll&gt;&lt;/div&gt;</code> on any page with <code>embed.js</code> and your roll lists itself, freshest first. Blogs gone quiet sink to the bottom. <a href="https://brine.dev/about">See one</a>.</p>
+      <p><strong>Read it in a feed reader.</strong> <code>/roll/yourdomain.opml</code> is your roll. In a reader that keeps OPML live (Inoreader calls them OPML subscriptions), add a blog to your roll and it shows up in your reader. Drop one, it's gone.</p>
+      <p><strong>Follow a topic.</strong> Add <code>https://blogroll.brine.dev/tags/rss.xml</code> to your roll like any blog, and it shows the newest post tagged #rss. Tags come from a feed's categories and the #hashtags in its posts. <a href="/tags/rss">See one</a>.</p>
+      <p><strong>Add a news site.</strong> Put <code>#pub</code> on the end of its feed's address: <code>https://lemmy.world/feeds/c/news.xml?sort=Active#pub</code>. Your roll shows its top story, and its name opens a page of the rest.</p>
+      <p><strong>Add a friend who posts on Mastodon.</strong> Put <code>#notes</code> on the end of their feed: <code>https://mastodon.social/@someone.rss#notes</code>. Your roll shows the first line of their newest post. A hashtag's feed works too.</p>
+      <p>Tags, news sites and notes each count toward your 42, and never mention anyone.</p>
 
-      <p class="muted">Every mention is validated against its original post, and only what a feed carries counts: a summary-only feed's links stay hidden. No accounts, no cookies, no tracking. This is communication at <em>blog speed</em>.</p>
+      <h2>Why only your circle?</h2>
+      <p>Because letting anyone mention you is <a href="https://en.wikipedia.org/wiki/Pingback">pingbacks</a>, and pingbacks drowned in spam. Someone gets on your nerves? Take them off your roll and their mentions are gone. Anyone else can still reach you the old way: email you a thoughtful reply.</p>
+
+      <p class="muted">Every mention is checked against the real post. No accounts, no cookies, no tracking.</p>
     </section>
   </main>
   <footer>

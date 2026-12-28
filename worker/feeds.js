@@ -85,12 +85,26 @@ const asFeed = (url, response, movedBefore) => {
   return { url: response.url, text, error: null, code: response.status, moved }
 }
 
+// cut at a word, with an ellipsis, when it runs long
+const NOTE_TEXT = 1000
+const HEADLINE = 80
+const clip = (text, most) => {
+  if (text.length <= most) return text
+  const cut = text.slice(0, most)
+  return `${cut.slice(0, cut.lastIndexOf(' ') > most / 2 ? cut.lastIndexOf(' ') : most).trimEnd()}…`
+}
+
+// a post's headline: its title, or for an untitled one (a micro-post, a
+// toot) its first line. no words either (a photo): none
+const firstLine = text => clip(text.split('\n')[0] || '', HEADLINE)
+const headlineOf = post => post.title || firstLine(textOf(post.content))
+
 // the newest post by date, its link made absolute. no dates, no newest
 const newestPost = (posts, base) => {
   const top = posts.map(post => ({ post, date: isoDate(post.date) })).filter(dated => dated.date)
     .sort((a, b) => b.date.localeCompare(a.date))[0]
   const url = top && webHref(top.post.url, base)
-  return { date: top?.date || null, post: url ? { title: top.post.title || '', url, date: top.date } : null }
+  return { date: top?.date || null, post: url ? { title: headlineOf(top.post), url, date: top.date } : null }
 }
 
 // the feed's own picture: rss <image><url>, atom <logo> or <icon>. only
@@ -172,15 +186,6 @@ const PUB_STORIES = 20
 // the feed found from this roll entry before, while the entry says the same
 export const rememberedFeed = (row, url) => row?.feed_url && row.feed_from === url ? row.feed_url : null
 
-// cut at a word, with an ellipsis, when it runs long
-const NOTE_TEXT = 1000
-const HEADLINE = 80
-const clip = (text, most) => {
-  if (text.length <= most) return text
-  const cut = text.slice(0, most)
-  return `${cut.slice(0, cut.lastIndexOf(' ') > most / 2 ? cut.lastIndexOf(' ') : most).trimEnd()}…`
-}
-
 export const peekPub = async (url, opts = {}) => {
   const { text, ...feed } = await fetchFeed(url, opts)
   if (!text) return { error: feed.error || 'no feed', title: null, home: null, image: null, post: null, stories: [] }
@@ -200,8 +205,7 @@ export const peekPub = async (url, opts = {}) => {
     title: parseFeedTitle(text) || null,
     home: feedHome(text, feed.url),
     image: feedImage(text, feed.url),
-    // an untitled post (a toot) is headlined by its first line
-    post: stories[0] ? { ...stories[0], title: stories[0].title || clip(stories[0].text.split('\n')[0], HEADLINE) } : null,
+    post: stories[0] ? { ...stories[0], title: stories[0].title || firstLine(stories[0].text) } : null,
     stories
   }
 }

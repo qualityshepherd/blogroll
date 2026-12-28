@@ -439,13 +439,20 @@ test('roll json: your roll, freshest post first, each with its newest post', asy
   } finally { await web.close() }
 })
 
-test('roll json: an untitled newest post shows no post line, just when', async t => {
+// an untitled post (a micro-post) is headlined by its first line, as notes
+// are. no words at all (a photo), and it's just when
+test('roll json: an untitled newest post shows its first line', async t => {
   const blogs = living()
-  blogs.carol.posts[0].title = ''
+  Object.assign(blogs.carol.posts[0], { title: '', text: '<p>Short thought, <a href="https://x.example/">linked</a>.</p><p>More.</p>' })
+  Object.assign(blogs.bob.posts[1], { title: '', text: '<p><img src="/a.jpg"></p>' })
   const { web, get } = await setup(blogs)
   try {
-    const carol = (await (await get(`/roll/${web.domain('alice')}.json`)).json()).find(blog => blog.domain === web.domain('carol'))
-    t.deepEqual([carol.post, carol.updated], [null, new Date(NOW - DAY).toISOString()])
+    const roll = await (await get(`/roll/${web.domain('alice')}.json`)).json()
+    const carol = roll.find(blog => blog.domain === web.domain('carol'))
+    t.deepEqual([carol.post.title, carol.post.url], ['Short thought, https://x.example/.', web.post('carol', 'fresh')])
+    const bob = roll.find(blog => blog.domain === web.domain('bob'))
+    t.is(bob.post, null)
+    t.ok(bob.updated)
   } finally { await web.close() }
 })
 
