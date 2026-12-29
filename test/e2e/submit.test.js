@@ -159,6 +159,20 @@ test('e2e: docs: the home page links them, and the self-host script downloads', 
   } finally { await site.close() }
 })
 
+// every section of the docs can be linked, and every link to one lands
+test('e2e: docs: each heading links itself, and the home page links land', async t => {
+  const site = await setup({})
+  try {
+    await t.goto(site.home)
+    const wanted = await t.eval(() => [...document.querySelectorAll('a[href^="/docs#"]')].map(link => link.getAttribute('href').split('#')[1]))
+    t.ok(wanted.length)
+    await t.goto(`${site.home}docs`)
+    const headings = await t.eval(() => [...document.querySelectorAll('h2')].map(heading => [heading.id, heading.querySelector('a')?.getAttribute('href')]))
+    t.ok(headings.every(([id, href]) => id && href === `#${id}`))
+    t.deepEqual(await t.eval(ids => ids.filter(id => !document.getElementById(id)), wanted), [])
+  } finally { await site.close() }
+})
+
 // a ringed picture is a door: their roll is your hop 1, one click away
 test('e2e: submit: a blog with its own roll is ringed and opens its roll', async t => {
   const site = await setup({ alice: { roll: ['bob', 'carol'] }, bob: { roll: ['dave'] }, carol: { posts: [{ text: full }] }, dave: { posts: [{ text: full }] } })
