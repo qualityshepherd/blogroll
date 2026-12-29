@@ -118,9 +118,8 @@ const parseAtomEntry = entryXml => {
   }
 }
 
-// a post's words as plain lines, for a short post shown whole: a paragraph or
-// a break is a line, tags go. a link becomes its address, its words could
-// hide where it goes; a #tag or an @person stays words
+// a post's words as plain lines. a link becomes its address, unless it's a
+// #tag or an @person
 const ANCHOR = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi
 const unlinked = (whole, tagAttrs, inner) => {
   const href = tagAttrs.match(/\shref=["']([^"']*)["']/i)?.[1] || ''

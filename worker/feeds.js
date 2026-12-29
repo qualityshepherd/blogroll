@@ -4,6 +4,7 @@ import { parseFeed, parseFeedTitle, decodeEntities, textOf } from './feedParser.
 import { fetchText } from './fetch.js'
 import { linkTags, hasRel, webHref, attrs } from './html.js'
 import { isoDate } from './utils.js'
+import { urlMatchKey } from './url-normalize.js'
 
 // a feed bigger than this costs more cpu to scan for links than a run can
 // spare: ~2MB scans in tens of ms, 5MB in over 100. a whole archive in one
@@ -86,7 +87,6 @@ const asFeed = (url, response, movedBefore) => {
 }
 
 // cut at a word, with an ellipsis, when it runs long
-const NOTE_TEXT = 1000
 const HEADLINE = 80
 const clip = (text, most) => {
   if (text.length <= most) return text
@@ -94,8 +94,7 @@ const clip = (text, most) => {
   return `${cut.slice(0, cut.lastIndexOf(' ') > most / 2 ? cut.lastIndexOf(' ') : most).trimEnd()}…`
 }
 
-// a post's headline: its title, or for an untitled one (a micro-post, a
-// toot) its first line. no words either (a photo): none
+// a post's headline: its title, else its first line. a photo gets none
 const firstLine = text => clip(text.split('\n')[0] || '', HEADLINE)
 const headlineOf = post => post.title || firstLine(textOf(post.content))
 
@@ -178,22 +177,21 @@ const feedHome = (text, base) => {
   return (href && webHref(href, base)) || null
 }
 
-// a pub's stories, in the feed's own order: a ranked feed (lemmy's Active or
-// Hot) puts its top story first, and its newest is just noise. each keeps
-// what the feed links (a lemmy post, comments and all) and the article itself
-// when the item carries one
-const MARKED_STORIES = 20
-// the feed found from this roll entry before, while the entry says the same
-export const rememberedFeed = (row, url) => row?.feed_url && row.feed_from === url ? row.feed_url : null
+// the feed found from this roll entry before, while the entry is the same
+// address (a lost slash, www or https doesn't make it another)
+export const rememberedFeed = (row, url) => row?.feed_url && row.feed_from && urlMatchKey(row.feed_from) === urlMatchKey(url) ? row.feed_url : null
 
+// a marked feed's first 20, in its own order: a ranked feed (lemmy's Active)
+// puts its top story first. each keeps the feed's link, the article when the
+// item carries one, and its headline. never its words: those are theirs
+const MARKED_STORIES = 20
 export const peekMarked = async (url, opts = {}) => {
   const { text, ...feed } = await fetchFeed(url, opts)
   if (!text) return { error: feed.error || 'no feed', title: null, home: null, image: null, post: null, stories: [] }
   const starts = [...text.matchAll(/<(item|entry)\b/gi)].map(match => match.index)
   const stories = parseFeed(starts.length > MARKED_STORIES ? text.slice(0, starts[MARKED_STORIES]) : text)
     .map(post => ({
-      title: post.title || '',
-      text: clip(textOf(post.content), NOTE_TEXT),
+      title: headlineOf(post),
       url: webHref(post.url, feed.url),
       article: post.article ? webHref(post.article, feed.url) : null,
       date: isoDate(post.date),
@@ -205,7 +203,7 @@ export const peekMarked = async (url, opts = {}) => {
     title: parseFeedTitle(text) || null,
     home: feedHome(text, feed.url),
     image: feedImage(text, feed.url),
-    post: stories[0] ? { ...stories[0], title: stories[0].title || firstLine(stories[0].text) } : null,
+    post: stories[0] || null,
     stories
   }
 }

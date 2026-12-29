@@ -67,7 +67,7 @@ A news site, a magazine or a forum isn't a blog, but you might want one on your 
 
 ## Notes
 
-Some people blog in short posts: a Mastodon account, a micro.blog. Add `#notes` to the end of the feed's address, like `https://mastodon.social/@someone.rss#notes`, and it rides along the same way a pub does: a guest, never in your circle, counted toward your 42. Short posts have no titles, so your roll shows the first line of the newest one. Its name opens its page here, its last 20 posts shown whole, links kept, each dated and linked to the original. A hashtag's feed works too (`https://mastodon.social/tags/rss.rss#notes`), and since that's many people, each post says whose it is. Like pubs, notes are read when someone looks at your roll, and the `#notes` never leaves it.
+Some people blog in short posts: a Mastodon account, a micro.blog. Add `#notes` to the end of the feed's address, like `https://mastodon.social/@someone.rss#notes`, and it rides along the same way a pub does: a guest, never in your circle, counted toward your 42. Short posts have no titles, so your roll shows the first line of the newest one. Its name opens its page here: the first line of each of its last 20 posts, each dated and linked to the original. Only those lines are kept, never the posts themselves. A hashtag's feed works too (`https://mastodon.social/tags/rss.rss#notes`), and since that's many people, each post says whose it is. Like pubs, notes are read when someone looks at your roll, and the `#notes` never leaves it.
 
 ## The rules
 
@@ -109,7 +109,7 @@ One exception: some blogs are JavaScript apps, and their post pages are an empty
 - `/tags/{tag}.xml` the newest 42 posts tagged {tag}, from any connected blog. Commas for several: `/tags/rss,indieweb.xml`
 - `/tags/{tag}` the same, as a page you can read
 - `/pubs/{feed address}` a pub's top 20 stories, for any pub a roll lists (the address URL-encoded)
-- `/notes/{feed address}` the last 20 posts of any notes feed a roll lists, shown whole
+- `/notes/{feed address}` the first lines of the last 20 posts of any notes feed a roll lists
 - `/roll/{domain}.opml` your roll alone, as OPML, for a feed reader: every entry in order, tags, mentions, pubs and notes included (a pub or notes as its own raw feed)
 - `/roll/{domain}.json` your roll with each blog's newest post, avatar and color, freshest first, for a /blogroll page
 - `/circle/{domain}.opml` everyone who can mention you (your roll plus your friends' rolls), for your feed reader

@@ -134,9 +134,6 @@ const freshen = async (db, domain, { now = Date.now(), budget = 45, self, denied
   if (writes.length) await db.batch(writes)
 }
 
-// your roll with each blog's newest post, freshest first. hop 0 only: who
-// you read, not who can mention you. a view kicks off a fresh look, which
-// the next view gets
 // a guest's line, from our own tables: your newest mention, the tag's newest
 // post, or a pub's top story (notes: the newest). post.domain says whose it is
 export const guestEntry = async (db, entry, { denied, now, site }) => {
@@ -161,6 +158,9 @@ export const guestEntry = async (db, entry, { denied, now, site }) => {
   }
 }
 
+// your roll with each blog's newest post, freshest first. hop 0 only: who
+// you read, not who can mention you. a view kicks off a fresh look, which
+// the next view gets
 export const rollJson = async (db, raw, { site, denied, ctx, budget, self, now = Date.now() } = {}) => {
   const found = await membersOf(db, raw, denied)
   if (!found) return notFound()

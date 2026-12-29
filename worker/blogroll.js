@@ -111,9 +111,8 @@ const guestOf = (url, site) => {
     return tag ? { kind: 'tag', tag } : null
   } catch { return null }
 }
-// a feed marked by how its link ends: #pub, a publication, or #notes,
-// someone's short posts (or a hashtag's). not blogs: guests read from their
-// own address, never in a circle. the mark never reaches the site
+// a feed marked #pub (a publication) or #notes (short posts): a guest, read
+// from its own address. the mark never reaches the site
 const MARKS = { '#pub': 'pub', '#notes': 'notes' }
 const markOf = url => Object.keys(MARKS).find(mark => url.endsWith(mark))
 const asGuest = (blog, site) => {

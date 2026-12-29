@@ -793,10 +793,10 @@ test('pub page: the stories in order, each with its outlet, and never a fetch', 
   } finally { await web.close() }
 })
 
-// notes: someone's short posts. untitled, so the headline is the newest
-// post's first line, and the page shows the words themselves, links kept,
-// each going to the original. their picture beside each, as a roll shows them
-test('notes: the first line on the roll, the words on the page, and never a fetch', async t => {
+// notes: someone's short posts. untitled, so each is headlined by its first
+// line, on the roll and the page, each going to the original. their words
+// are theirs: only the line is kept. their picture beside each
+test('notes: first lines on the roll and the page, never the words, and never a fetch', async t => {
   const long = 'word '.repeat(40).trim()
   const web = await makeWeb({
     alice: {},
@@ -825,9 +825,10 @@ test('notes: the first line on the roll, the words on the page, and never a fetc
     const res = await get(new URL(notes.home).pathname)
     t.is(res.status, 200)
     const html = await res.text()
-    t.ok(html.includes(long), 'the whole words')
-    t.ok(html.includes('<a href="https://paper.example/a?b=1&amp;c=2" rel="nofollow ugc">paper.example/a?b=1&amp;c=2</a> &lt;3'), 'a link stays a link, the rest stays text')
-    t.ok(html.includes(`<a href="${web.post('wight', 'new')}" rel="nofollow ugc"><time>2026-12-10</time></a>`), 'each to the original')
+    t.ok(html.includes(`<a href="${web.post('wight', 'new')}" rel="nofollow ugc">${notes.post.title}</a>`), 'the first line, to the original')
+    t.ok(html.includes(`<a href="${web.post('wight', 'old')}" rel="nofollow ugc">Older.</a> · <time>2026-12-09</time>`), 'a short one whole, and its date')
+    t.ok(!html.includes(long) && !html.includes('paper.example'), 'never the rest of the words')
+    t.ok(!rows(db, 'SELECT stories FROM pubs')[0].stories.includes('paper.example'), 'nor kept')
     t.ok(html.indexOf('word word') < html.indexOf('Older.'), 'newest first')
     t.ok(html.includes('<img class="post-pic" src="https://cdn.example/wight.png"'), 'their picture')
     t.is(web.hits.length, before, 'nothing fetched')

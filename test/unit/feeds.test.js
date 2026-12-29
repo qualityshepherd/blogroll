@@ -1,5 +1,5 @@
 import { unit as test } from '../testpup.js'
-import { findFeedLink, looksLikeFeed, loadFeed, probeFeed, peekFeed, feedImage, MAX_FEED_BYTES } from '../../worker/feeds.js'
+import { findFeedLink, looksLikeFeed, loadFeed, probeFeed, peekFeed, feedImage, rememberedFeed, MAX_FEED_BYTES } from '../../worker/feeds.js'
 import { makeWeb } from '../helpers/web.js'
 
 test('findFeedLink: rss or atom alternate, resolved', t => {
@@ -166,4 +166,15 @@ test('peekFeed: the newest post, whichever end of the feed it\'s at', async t =>
     t.is((await peekFeed(web.feed('up'))).newestPost.url, web.post('up', 'p29'))
     t.is((await peekFeed(web.feed('down'))).newestPost.url, web.post('down', 'p29'))
   } finally { await web.close() }
+})
+
+// a roll line that lost its slash (or gained www, or https) is still the same
+// line: the feed found from it before still counts. a different page doesn't
+test('rememberedFeed: the same address written differently keeps its feed', t => {
+  const row = { feed_url: 'https://herman.bearblog.dev/feed/', feed_from: 'https://herman.bearblog.dev/' }
+  for (const url of ['https://herman.bearblog.dev', 'http://www.herman.bearblog.dev/', 'https://herman.bearblog.dev/']) {
+    t.is(rememberedFeed(row, url), 'https://herman.bearblog.dev/feed/', url)
+  }
+  t.is(rememberedFeed(row, 'https://herman.bearblog.dev/blog/'), null)
+  t.is(rememberedFeed(null, 'https://herman.bearblog.dev/'), null)
 })

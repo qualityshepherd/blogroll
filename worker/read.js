@@ -135,8 +135,7 @@ export const mentionFeed = async (db, raw, { site, now = Date.now(), denied }) =
   return rss(domain, site, shown.map(item), shown[0], webHref(mentioner?.feed_image))
 }
 
-// a page of ours: the logo, a heading (html), the list (html), and the feed
-// it comes from, for a reader. alternate: a reader finding the page finds it
+// a page of ours: logo, heading and body (both html), and its feed
 export const htmlPage = ({ title, card = '', feed, shown = feed, alternate = true, heading, body, maxAge }) => new Response('<!doctype html><html lang="en"><head><meta charset="utf-8">' +
   '<meta name="viewport" content="width=device-width, initial-scale=1">' +
   `<title>${xmlAttr(title)}</title>${card}` +
