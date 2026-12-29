@@ -253,5 +253,3 @@ footer em {
 .btn:disabled { opacity: 0.5; cursor: default; }
 
 
-.opml { text-align: right; margin: 0; font-size: 0.9rem; }
-.circle-opml svg { vertical-align: -2px; }

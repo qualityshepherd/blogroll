@@ -11,8 +11,10 @@ import { bareHost, isoDate } from './utils.js'
 import { feedStatus } from './feed-status.js'
 import { isDenied } from './denied.js'
 import { tagRows, saveTags } from './tags.js'
+import { PLANS } from './plan.js'
 
 const HOUR = 3600000
+const DAY = 24 * HOUR
 export const ROLL_EVERY = 24 * HOUR
 // the free plan's pace; the plan sets it (plan.js)
 export const FEED_EVERY = 6 * HOUR
@@ -99,9 +101,15 @@ export const queueState = (blogs, now, denied = new Set()) => {
     const waits = rows.filter(blog => blog[dueKey] <= now).map(blog => now - blog[dueKey])
     return { total: rows.length, due: waits.length, oldest: Math.max(0, ...waits) }
   }
+  const feeds = feedTargets(blogs, denied)
   const rollTally = tally(rollDomains, 'roll_due')
-  const feedTally = tally(feedTargets(blogs, denied).keys(), 'feed_due')
-  return { rollsDue: rollTally.due, rolls: rollTally.total, feedsDue: feedTally.due, feeds: feedTally.total, oldestRollMs: rollTally.oldest, oldestFeedMs: feedTally.oldest }
+  const feedTally = tally(feeds.keys(), 'feed_due')
+  // a day at free's pace: own picks every feedEvery, friends of friends half as
+  // often, every roll once a rollEvery. paid runs faster, so its usage can't say
+  const { feedEvery, rollEvery } = PLANS.free
+  const freePerDay = Math.round([...feeds.values()].reduce((sum, feed) => sum + DAY / (feed.hop === 0 ? feedEvery : 2 * feedEvery), 0) +
+    rollTally.total * DAY / rollEvery)
+  return { rollsDue: rollTally.due, rolls: rollTally.total, feedsDue: feedTally.due, feeds: feedTally.total, oldestRollMs: rollTally.oldest, oldestFeedMs: feedTally.oldest, freePerDay }
 }
 
 // counts D1 queries the way D1 does: a batch is one

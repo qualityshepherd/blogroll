@@ -53,15 +53,10 @@
     el('p', { class: 'try' }, 'Or just ', el('a', { href: `/mentions/${domain}` }, 'read them here'), '.'),
     el('p', { class: 'try' }, 'Put it on your roll, too: whoever linked you last shows up there.'))
 
-  const howToShow = domain => el('section', { class: 'use' },
-    el('h2', {}, 'Show them on your posts'),
-    el('p', {}, 'The list appears right where the script sits, so put it in your post template after the post itself, just before </article> on most blogs:'),
-    snippet(`<script src="${origin}/embed.js" defer></script>`),
-    el('p', {}, 'Rather host the script yourself? ',
-      el('a', { href: '/embed.js', download: 'embed.js' }, 'Download embed.js'),
-      ', put it on your site, and point it back here for the data:'),
-    snippet(`<script src="/embed.js" data-api="${origin}" defer></script>`)
-  )
+  // everything past the basics
+  const docsLink = () => el('p', { class: 'more' },
+    'Mentions on your posts, your circle in a feed reader, topics, news sites and notes: ',
+    el('a', { href: '/docs' }, 'read the docs'), '.')
 
   const dataTag = lines => {
     const urls = lines.split('\n').map(line => line.trim()).filter(Boolean)
@@ -87,7 +82,7 @@
       ...listInTag(),
       el('p', {}, 'Then check again.'),
       mentionsFeed(report.domain),
-      howToShow(report.domain)
+      docsLink()
     )
   }
 
@@ -158,14 +153,6 @@
     ' ',
     el('span', { class: `status-dot status-${blog.status}`, title: hover(blog) }))
 
-  // an arrow into a tray, outline like the copy icon
-  const DOWNLOAD_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>'
-  const circleLink = report => {
-    const link = el('a', { class: 'circle-opml', href: `/circle/${report.domain}.opml`, title: 'everyone who can mention you, for your feed reader' })
-    link.innerHTML = `${DOWNLOAD_ICON} OPML`
-    return el('p', { class: 'opml' }, link)
-  }
-
   // what the dots on this roll mean, only the ones it has: phones can't hover
   const DOTS = [['ok', 'reads fine'], ['moved', 'moved'], ['error', 'error'], ['empty', 'empty'], ['dormant', 'quiet a year'], ['unchecked', 'not checked yet']]
   const legend = roll => el('p', { class: 'roll-legend' },
@@ -216,8 +203,7 @@
       : []),
     mentionsFeed(report.domain),
     ...(report.roll.length ? [liveRoll()] : []),
-    circleLink(report),
-    howToShow(report.domain)
+    docsLink()
   )
 
   const show = (...nodes) => result.replaceChildren(...nodes)

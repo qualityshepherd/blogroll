@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>blogroll docs</title>
+  <meta name="description" content="How blogroll works: your roll, mentions from your circle, topics, news sites, notes, and your roll in any feed reader.">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="container">
+    <header>
+      <h1 class="logo"><a href="/">blogroll</a></h1>
+    </header>
+
+    <section class="about">
+      <h2>What it does</h2>
+      <p>List the blogs you read on your own site. Blogroll turns that list into:</p>
+      <ul>
+        <li><strong>A roll that stays fresh.</strong> Each blog with its newest post, freshest first, on your own page.</li>
+        <li><strong>Mentions.</strong> When a blog in your circle links one of your posts, you hear about it.</li>
+        <li><strong>Topics.</strong> Follow a tag, like #rss, across every blog on anyone's roll.</li>
+        <li><strong>Your reading list.</strong> Your roll in any feed reader, and it updates when your roll does.</li>
+      </ul>
+      <p>Your <strong>circle</strong> is the blogs you read, plus the blogs they read. One step out, never two. Only your circle can mention you.</p>
+
+      <h2>Set it up</h2>
+      <ol>
+        <li><strong>Make a page of the blogs you read.</strong> Your existing blogroll page works: a list of links, a markdown list, OPML, or a plain text file with one url per line. The first 42 count, in the order you list them, so keep it tight.</li>
+        <li><strong>Point to it</strong> from your homepage's <code>&lt;head&gt;</code>: <code>&lt;link rel="blogroll" href="/blogroll"&gt;</code></li>
+        <li><strong>Check it</strong> on the <a href="/">front page</a>. You'll see your roll and which feeds read fine. No way to host a file? The check gives you a tag with the list inside it.</li>
+        <li><strong>Then just blog.</strong> Links from your circle show up within a few hours.</li>
+      </ol>
+
+      <h2>Get your mentions</h2>
+      <p>When a blog in your circle links one of your posts, nothing pings you. Subscribe to your mentions feed and your reader tells you: <code>https://blogroll.brine.dev/mentions/yourdomain.xml</code>. Put it on your roll, too: whoever linked you last shows up there.</p>
+      <p><strong>Show them on your posts.</strong> The list appears right where the script sits, so put it in your post template after the post itself, just before <code>&lt;/article&gt;</code> on most blogs:</p>
+      <pre><code>&lt;script src="https://blogroll.brine.dev/embed.js" defer&gt;&lt;/script&gt;</code></pre>
+      <p>Rather host the script yourself? <a href="/embed.js" download="embed.js">Download embed.js</a>, put it on your site, and point it back here for the data:</p>
+      <pre><code>&lt;script src="/embed.js" data-api="https://blogroll.brine.dev" defer&gt;&lt;/script&gt;</code></pre>
+
+      <h2>Show your roll on your site</h2>
+      <p>Put this on any page of your blog for a live copy, freshest post first. Blogs gone quiet sink to the bottom. <a href="https://brine.dev/about">See one</a>.</p>
+      <pre><code>&lt;script src="https://blogroll.brine.dev/embed.js" data-roll defer&gt;&lt;/script&gt;</code></pre>
+      <p>A markdown page? Load the script once in your theme, then put <code>&lt;div data-blogroll-roll&gt;&lt;/div&gt;</code> where the list goes.</p>
+
+      <h2>Read it in a feed reader</h2>
+      <p><code>https://blogroll.brine.dev/roll/yourdomain.opml</code> is your roll, and <code>https://blogroll.brine.dev/circle/yourdomain.opml</code> is your circle: everyone who can mention you.</p>
+      <p class="muted">These are OPML, the file feed readers import and export. In a reader that keeps OPML live (Inoreader calls them OPML subscriptions), add a blog to your roll and it shows up in your reader. Drop one, it's gone.</p>
+
+      <h2>Topics, news sites and notes</h2>
+      <p><strong>Follow a topic.</strong> Add <code>https://blogroll.brine.dev/tags/rss.xml</code> to your roll like any blog, and it shows the newest post tagged #rss. Tags come from a feed's categories and the #hashtags in its posts. <a href="/tags/rss">See one</a>.</p>
+      <p><strong>Add a news site.</strong> Put <code>#pub</code> on the end of its feed's address: <code>https://lemmy.world/feeds/c/news.xml?sort=Active#pub</code>. Your roll shows its top story, and its name opens a page of the rest.</p>
+      <p><strong>Add a friend who posts on Mastodon.</strong> Put <code>#notes</code> on the end of their feed: <code>https://mastodon.social/@someone.rss#notes</code>. Your roll shows the first line of their newest post. A hashtag's feed works too.</p>
+      <p>Tags, news sites and notes each count toward your 42, and never mention anyone.</p>
+
+      <h2>Why only your circle?</h2>
+      <p>Because letting anyone mention you is <a href="https://en.wikipedia.org/wiki/Pingback">pingbacks</a>, and pingbacks drowned in spam. Someone gets on your nerves? Take them off your roll and their mentions are gone. Anyone else can still reach you the old way: email you a thoughtful reply.</p>
+
+      <p class="muted">Every mention is checked against the real post. No accounts, no cookies, no tracking.</p>
+    </section>
+  </main>
+  <footer>
+    <em>by <a href="https://brine.dev">brine</a> • <a href="mailto:ping@brine.dev">ping@brine.dev</a> • <a href="https://github.com/qualityshepherd/blogroll">source</a></em>
+  </footer>
+</body>
+</html>

@@ -1,4 +1,5 @@
-// This app the way it runs on cloudflare: files in assets/ served as is,
+// This app the way it runs on cloudflare: files in assets/ served as is (a
+// page without its .html, like /docs for docs.html),
 // except / which runs the worker first (run_worker_first = ["/"]), and
 // everything else through the real worker, on blogroll.localhost. Other
 // hosts get pages[path](port), for a blog with the embed on it.
@@ -9,7 +10,7 @@ import worker from '../../worker/index.js'
 const TYPES = { js: 'text/javascript', css: 'text/css', html: 'text/html', woff2: 'font/woff2', svg: 'image/svg+xml' }
 
 const asset = path => {
-  const file = path === '/' ? '/index.html' : path
+  const file = path === '/' ? '/index.html' : path.includes('.') ? path : `${path}.html`
   if (file.includes('..')) return null
   try { return { body: readFileSync(`assets${file}`), type: TYPES[file.split('.').pop()] || 'application/octet-stream' } } catch { return null }
 }

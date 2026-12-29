@@ -1,17 +1,25 @@
 import { unit as test } from '../testpup.js'
-import { formatUsage, formatRolls, tagsQuery, QUERIES } from '../../scripts/report.js'
+import { formatUsage, formatQueue, formatRolls, tagsQuery, QUERIES } from '../../scripts/report.js'
 import { makeDb } from '../helpers/db.js'
 
-test('formatUsage: each day against what free could do', t => {
+// what each day used, as it ran. no verdict: a day on paid runs at paid's
+// pace, so its fetches say nothing about free. npm run queue says that
+test('formatUsage: each day as it ran', t => {
   const out = formatUsage([
     { day: '2026-12-12', value: JSON.stringify({ runs: 96, fetches: 1210, queries: 900, maxLagMs: 0 }) },
-    { day: '2026-12-11', value: JSON.stringify({ runs: 96, fetches: 6000, queries: 5000, maxLagMs: 3 * 3600000 }) }
+    { day: '2026-12-11', value: JSON.stringify({ runs: 1, fetches: 6000, queries: 5000, maxLagMs: 3 * 3600000 }) }
   ])
   t.is(out, [
-    '2026-12-12  1,210 fetches of 4,320 on free  96 runs  worst lag 0h  free would hold',
-    '2026-12-11  6,000 fetches of 4,320 on free  96 runs  worst lag 3h  free falls behind'
+    '2026-12-12  1,210 fetches  96 runs  worst lag 0h',
+    '2026-12-11  6,000 fetches   1 run   worst lag 3h'
   ].join('\n'))
   t.is(formatUsage([]), 'none yet')
+})
+
+test('formatQueue: what free\'s pace would take, against what free allows', t => {
+  const state = { rollsDue: 0, rolls: 768, feedsDue: 2, feeds: 1113, oldestRollMs: 0, oldestFeedMs: 3600000 }
+  t.match(formatQueue({ ...state, freePerDay: 4546 }), /\non free {2}4,546 fetches a day of 4,320: falls behind$/)
+  t.match(formatQueue({ ...state, freePerDay: 4000 }), /\non free {2}4,000 fetches a day of 4,320: holds$/)
 })
 
 test('tagsQuery: only a real domain goes into the sql', t => {
@@ -19,12 +27,6 @@ test('tagsQuery: only a real domain goes into the sql', t => {
   t.match(tagsQuery('https://www.EthanMarcotte.com/x'), /WHERE o\.domain = 'ethanmarcotte\.com'/)
   t.is(tagsQuery("x.com'; DROP TABLE blogs; --"), null)
   t.is(tagsQuery(''), null)
-})
-
-// on free a day can't go past 4,320 fetches: there, falling behind shows as lag
-test('formatUsage: a day that ran late is falling behind, whatever the fetches', t => {
-  t.match(formatUsage([{ day: '2026-12-12', value: JSON.stringify({ runs: 96, fetches: 4320, queries: 3000, maxLagMs: 9 * 3600000 }) }]), /worst lag 9h {2}free falls behind$/)
-  t.match(formatUsage([{ day: '2026-12-12', value: JSON.stringify({ runs: 96, fetches: 4320, queries: 3000, maxLagMs: 2 * 3600000 }) }]), /free would hold$/)
 })
 
 // the real query on the real schema: a row a week, newest first, then the totals

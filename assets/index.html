@@ -23,14 +23,7 @@
 
     <section class="intro">
       <p class="lede">Your blogroll, put to work.</p>
-      <p>List the blogs you read on your own site. Blogroll turns that list into:</p>
-      <ul>
-        <li><strong>A roll that stays fresh.</strong> Each blog with its newest post, freshest first, on your own page.</li>
-        <li><strong>Mentions.</strong> When a blog in your circle links one of your posts, you hear about it.</li>
-        <li><strong>Topics.</strong> Follow a tag, like #rss, across every blog on anyone's roll.</li>
-        <li><strong>Your reading list.</strong> Your roll in any feed reader, and it updates when your roll does.</li>
-      </ul>
-      <p>Your <strong>circle</strong> is the blogs you read, plus the blogs they read. One step out, never two. Only your circle can mention you.</p>
+      <p>List the blogs you read on your own site. Blogroll keeps that list fresh and tells you when your circle links you.</p>
     </section>
 
     <form id="check" autocomplete="off">
@@ -39,33 +32,11 @@
         <input id="domain" name="domain" placeholder="example.com" spellcheck="false" autocapitalize="off">
         <button class="btn" type="submit">check</button>
       </div>
-      <p class="try">or try <a href="/?domain=brine.dev">brine.dev</a>.</p>
+      <p class="try">or try <a href="/?domain=brine.dev">brine.dev</a>. New here? <a href="/docs">Read the docs</a>.</p>
     </form>
 
     <div id="result" aria-live="polite"></div>
 
-    <section class="about">
-      <h2>How it works</h2>
-      <ol>
-        <li><strong>Make a page of the blogs you read.</strong> Your existing blogroll page works: a list of links, a markdown list, or OPML. The first 42 count, so keep it tight.</li>
-        <li><strong>Point to it</strong> from your homepage's <code>&lt;head&gt;</code>: <code>&lt;link rel="blogroll" href="/blogroll"&gt;</code></li>
-        <li><strong>Check it</strong> above. You'll see your roll and which feeds read fine.</li>
-        <li><strong>Then just blog.</strong> Subscribe to your mentions feed or add the zero-tracking script to your posts, and links from your circle show up within a few hours.</li>
-      </ol>
-
-      <h2>Go further</h2>
-      <p><strong>Show your roll on your site.</strong> Put <code>&lt;div data-blogroll-roll&gt;&lt;/div&gt;</code> on any page with <code>embed.js</code> and your roll lists itself, freshest first. Blogs gone quiet sink to the bottom. <a href="https://brine.dev/about">See one</a>.</p>
-      <p><strong>Read it in a feed reader.</strong> <code>/roll/yourdomain.opml</code> is your roll. In a reader that keeps OPML live (Inoreader calls them OPML subscriptions), add a blog to your roll and it shows up in your reader. Drop one, it's gone.</p>
-      <p><strong>Follow a topic.</strong> Add <code>https://blogroll.brine.dev/tags/rss.xml</code> to your roll like any blog, and it shows the newest post tagged #rss. Tags come from a feed's categories and the #hashtags in its posts. <a href="/tags/rss">See one</a>.</p>
-      <p><strong>Add a news site.</strong> Put <code>#pub</code> on the end of its feed's address: <code>https://lemmy.world/feeds/c/news.xml?sort=Active#pub</code>. Your roll shows its top story, and its name opens a page of the rest.</p>
-      <p><strong>Add a friend who posts on Mastodon.</strong> Put <code>#notes</code> on the end of their feed: <code>https://mastodon.social/@someone.rss#notes</code>. Your roll shows the first line of their newest post. A hashtag's feed works too.</p>
-      <p>Tags, news sites and notes each count toward your 42, and never mention anyone.</p>
-
-      <h2>Why only your circle?</h2>
-      <p>Because letting anyone mention you is <a href="https://en.wikipedia.org/wiki/Pingback">pingbacks</a>, and pingbacks drowned in spam. Someone gets on your nerves? Take them off your roll and their mentions are gone. Anyone else can still reach you the old way: email you a thoughtful reply.</p>
-
-      <p class="muted">Every mention is checked against the real post. No accounts, no cookies, no tracking.</p>
-    </section>
   </main>
   <footer>
     <em>by <a href="https://brine.dev">brine</a> • <a href="mailto:ping@brine.dev">ping@brine.dev</a> • <a href="https://github.com/qualityshepherd/blogroll">source</a></em>

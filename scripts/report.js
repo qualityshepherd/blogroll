@@ -3,7 +3,7 @@
 import { spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { FREE_FETCHES_PER_DAY } from '../worker/usage.js'
-import { FEED_EVERY, queueState, toBlogs } from '../worker/queue.js'
+import { queueState, toBlogs } from '../worker/queue.js'
 import { typedDomain } from '../worker/read.js'
 
 export const QUERIES = {
@@ -38,17 +38,14 @@ export const formatChecks = rows => {
 
 const count = num => num.toLocaleString('en-US')
 
-// each day's cron fetches against what free can do in a day, and the worst lag
+// each day's cron fetches, runs and worst lag, as it ran. whether free would
+// hold is npm run queue's: a day on paid ran at paid's pace
 export const formatUsage = rows => {
   if (!rows.length) return 'none yet'
-  return rows.map(row => {
-    const usage = JSON.parse(row.value)
-    // over free's daily fetches (on paid), or a feed more than a cycle late
-    // (on free, where fetches can't go over): either way free can't keep up
-    const behind = usage.fetches > FREE_FETCHES_PER_DAY || usage.maxLagMs > FEED_EVERY
-    const verdict = behind ? 'free falls behind' : 'free would hold'
-    return `${row.day}  ${count(usage.fetches)} fetches of ${count(FREE_FETCHES_PER_DAY)} on free  ${usage.runs} run${usage.runs === 1 ? '' : 's'}  worst lag ${Math.floor(usage.maxLagMs / 3600000)}h  ${verdict}`
-  }).join('\n')
+  const days = rows.map(row => ({ day: row.day, ...JSON.parse(row.value) }))
+  const fetchWidth = Math.max(...days.map(day => count(day.fetches).length))
+  const runWidth = Math.max(...days.map(day => String(day.runs).length))
+  return days.map(day => `${day.day}  ${count(day.fetches).padStart(fetchWidth)} fetches  ${String(day.runs).padStart(runWidth)} ${day.runs === 1 ? 'run ' : 'runs'}  worst lag ${Math.floor(day.maxLagMs / 3600000)}h`).join('\n')
 }
 
 // one blog's roll, in order, with the blogs the cron has seen a tag on. the
@@ -76,7 +73,8 @@ export const formatQueue = state => {
   const dueWidth = Math.max(...rows.map(([, due]) => String(due).length))
   const totalWidth = Math.max(...rows.map(([, , total]) => `${total} due`.length))
   return rows.map(([label, due, total, oldest]) =>
-    `${label}  ${String(due).padStart(dueWidth)} of ${`${total} due`.padEnd(totalWidth)}  oldest waiting ${Math.floor(oldest / 3600000)}h`).join('\n')
+    `${label}  ${String(due).padStart(dueWidth)} of ${`${total} due`.padEnd(totalWidth)}  oldest waiting ${Math.floor(oldest / 3600000)}h`)
+    .concat(`on free  ${count(state.freePerDay)} fetches a day of ${count(FREE_FETCHES_PER_DAY)}: ${state.freePerDay > FREE_FETCHES_PER_DAY ? 'falls behind' : 'holds'}`).join('\n')
 }
 
 // a week a line, newest first, then all time

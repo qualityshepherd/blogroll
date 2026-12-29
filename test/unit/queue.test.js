@@ -541,9 +541,19 @@ const stateOf = async (db, now) => queueState(toBlogs(rows(db, 'SELECT * FROM bl
 test('queueState: a fresh owner has everything due, a drained queue nothing', async t => {
   const { web, db } = await setup(pals())
   try {
-    t.deepEqual(await stateOf(db, NOW), { rollsDue: 1, rolls: 1, feedsDue: 0, feeds: 0, oldestRollMs: 0, oldestFeedMs: 0 })
+    t.deepEqual(await stateOf(db, NOW), { rollsDue: 1, rolls: 1, feedsDue: 0, feeds: 0, oldestRollMs: 0, oldestFeedMs: 0, freePerDay: 1 })
     await drain(db)
-    t.deepEqual(await stateOf(db, NOW), { rollsDue: 0, rolls: 2, feedsDue: 0, feeds: 2, oldestRollMs: 0, oldestFeedMs: 0 })
+    t.deepEqual(await stateOf(db, NOW), { rollsDue: 0, rolls: 2, feedsDue: 0, feeds: 2, oldestRollMs: 0, oldestFeedMs: 0, freePerDay: 8 })
+  } finally { await web.close() }
+})
+
+// on paid the cron runs fast, so its fetches say nothing about free: this is
+// what free's pace would take. bob 4 a day, carol 2, a roll each a day
+test('queueState: what a day would take at free\'s pace', async t => {
+  const { web, db } = await setup(pals())
+  try {
+    await drain(db)
+    t.is((await stateOf(db, NOW)).freePerDay, 4 + 2 + 2)
   } finally { await web.close() }
 })
 

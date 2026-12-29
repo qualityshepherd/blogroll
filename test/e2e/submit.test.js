@@ -20,7 +20,7 @@ const submit = async (t, domain) => {
   await t.page.keyboard.press('Enter')
 }
 
-test('e2e: submit: no tag yet, here is the tag to add, and the embed and feed', async t => {
+test('e2e: submit: no tag yet, here is the tag to add, and the feed', async t => {
   const site = await setup({ alice: {} })
   try {
     await t.goto(site.home)
@@ -28,7 +28,6 @@ test('e2e: submit: no tag yet, here is the tag to add, and the embed and feed', 
     await t.waitFor('#result .no-tag')
     const text = await t.getText('#result')
     t.contains(text, '<link rel="blogroll" href="/blogroll">')
-    t.contains(text, `<script src="http://blogroll.localhost:${new URL(site.home).port}/embed.js" defer></script>`)
     t.contains(text, `http://blogroll.localhost:${new URL(site.home).port}/mentions/${site.web.domain('alice')}.xml`)
     t.deepEqual(rows(site.db, 'SELECT * FROM blogs'), [])
   } finally { await site.close() }
@@ -77,7 +76,9 @@ test('e2e: submit: tag found, every blog on the roll with a status dot', async t
       ['status-dot status-ok', 'status-dot status-error'])
     t.contains(await t.getText('#result .live-roll code'), `<script src="${site.home}embed.js" data-roll defer></script>`)
     // the mentions feed comes first: mentions land under posts without a word to the blogger
-    t.deepEqual(await t.eval(() => [...document.querySelectorAll('#result section')].map(section => section.className)), ['mentions-feed', 'live-roll', 'use'])
+    t.deepEqual(await t.eval(() => [...document.querySelectorAll('#result section')].map(section => section.className)), ['mentions-feed', 'live-roll'])
+    // the rest is in the docs
+    t.ok(await t.exists('#result a[href="/docs"]'))
     t.is(await t.getText('#result .mentions-feed code'), `${site.home}mentions/${site.web.domain('alice')}.xml`)
     t.is(rows(site.db, 'SELECT registered FROM blogs WHERE domain = ?', site.web.domain('alice'))[0].registered, 1)
   } finally { await site.close() }
@@ -147,15 +148,14 @@ test('e2e: submit: every snippet has a copy button that copies exactly the snipp
   } finally { await site.close() }
 })
 
-test('e2e: submit: the self-host tag points back at this site', async t => {
-  const site = await setup({ alice: {} })
-  const origin = `http://blogroll.localhost:${new URL(site.home).port}`
+// the rest of setup lives on its own page: /docs, as cloudflare serves docs.html
+test('e2e: docs: the home page links them, and the self-host script downloads', async t => {
+  const site = await setup({})
   try {
     await t.goto(site.home)
-    await submit(t, site.web.domain('alice'))
-    await t.waitFor('#result .use')
-    t.contains(await t.getText('#result .use'), `<script src="/embed.js" data-api="${origin}" defer></script>`)
-    t.ok(await t.exists('#result .use a[href="/embed.js"][download]'))
+    await t.page.click('a[href="/docs"]')
+    await t.waitFor('a[href="/embed.js"][download]')
+    t.is(new URL(t.page.url()).pathname, '/docs')
   } finally { await site.close() }
 })
 
