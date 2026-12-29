@@ -182,15 +182,15 @@ const feedHome = (text, base) => {
 // Hot) puts its top story first, and its newest is just noise. each keeps
 // what the feed links (a lemmy post, comments and all) and the article itself
 // when the item carries one
-const PUB_STORIES = 20
+const MARKED_STORIES = 20
 // the feed found from this roll entry before, while the entry says the same
 export const rememberedFeed = (row, url) => row?.feed_url && row.feed_from === url ? row.feed_url : null
 
-export const peekPub = async (url, opts = {}) => {
+export const peekMarked = async (url, opts = {}) => {
   const { text, ...feed } = await fetchFeed(url, opts)
   if (!text) return { error: feed.error || 'no feed', title: null, home: null, image: null, post: null, stories: [] }
   const starts = [...text.matchAll(/<(item|entry)\b/gi)].map(match => match.index)
-  const stories = parseFeed(starts.length > PUB_STORIES ? text.slice(0, starts[PUB_STORIES]) : text)
+  const stories = parseFeed(starts.length > MARKED_STORIES ? text.slice(0, starts[MARKED_STORIES]) : text)
     .map(post => ({
       title: post.title || '',
       text: clip(textOf(post.content), NOTE_TEXT),

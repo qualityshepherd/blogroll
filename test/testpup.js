@@ -7,14 +7,14 @@ import path from 'node:path'
 // https://github.com/qualityshepherd/testpup
 
 function assertDsl (t) {
-  t.is = (a, b, msg) => assert.strictEqual(a, b, msg)
-  t.not = (a, b, msg) => assert.notStrictEqual(a, b, msg)
-  t.deepEqual = (a, b, msg) => assert.deepStrictEqual(a, b, msg)
+  t.is = (actual, expected, msg) => assert.strictEqual(actual, expected, msg)
+  t.not = (actual, expected, msg) => assert.notStrictEqual(actual, expected, msg)
+  t.deepEqual = (actual, expected, msg) => assert.deepStrictEqual(actual, expected, msg)
   t.ok = (val, msg) => assert.ok(val, msg)
   t.falsy = (val, msg) => assert.ok(!val, msg)
-  t.match = (s, re, msg) => assert.match(s, re, msg)
+  t.match = (text, re, msg) => assert.match(text, re, msg)
   t.throws = (fn, msg) => assert.throws(fn, msg)
-  t.throwsAsync = (p, msg) => assert.rejects(p, msg)
+  t.throwsAsync = (promise, msg) => assert.rejects(promise, msg)
   t.pass = () => {}
   t.fail = (msg) => assert.fail(msg)
   t.contains = (hay, needle, msg) => {

@@ -6,7 +6,7 @@ import { probeFeed } from './feeds.js'
 import { feedStatus } from './feed-status.js'
 import { register } from './queue.js'
 import { colorPicker, mentionsPage, guestEntry } from './roll.js'
-import { readPub, isPub } from './pubs.js'
+import { readMarked, isMarked } from './marked.js'
 import { mapPool, bareHost } from './utils.js'
 import { getState, setState, bump, blogsIn, today, keptPost } from './db.js'
 
@@ -50,7 +50,7 @@ export const checkDomain = async (db, home, { now = Date.now(), budget = 45, che
       // a pub or notes is read right here, like any feed, and kept for the live
       // roll. ours (a tag, mentions): never fetched, always readable
       if (blog.guest) {
-        const error = isPub(blog) ? (await readPub(db, blog, opts, now)).error : null
+        const error = isMarked(blog) ? (await readMarked(db, blog, opts, now)).error : null
         return { ...await guestEntry(db, blog, { now, site }), url: blog.url, status: error ? 'error' : 'ok', error, code: null, lastPost: null, color: colors.get(keyOf(blog)), hasRoll: false }
       }
       const row = readings.get(blog.domain)

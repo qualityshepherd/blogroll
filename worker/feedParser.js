@@ -8,11 +8,11 @@ const extractTag = (xml, tag) => {
 }
 
 const CDATA = /<!\[CDATA\[([\s\S]*?)\]\]>/
-const extractCdata = str => CDATA.exec(str)?.[1].trim() ?? str.trim()
+const extractCdata = text => CDATA.exec(text)?.[1].trim() ?? text.trim()
 
 // one pass, so an escaped &amp;lt; stays &lt;
 const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
-export const decodeEntities = (str) => str.replace(/&(amp|lt|gt|quot|apos|#x[0-9a-f]+|#\d+);/gi, (whole, entity) => {
+export const decodeEntities = text => text.replace(/&(amp|lt|gt|quot|apos|#x[0-9a-f]+|#\d+);/gi, (whole, entity) => {
   if (entity[0] !== '#') return NAMED[entity.toLowerCase()]
   const hex = entity[1].toLowerCase() === 'x'
   const code = hex ? parseInt(entity.slice(2), 16) : parseInt(entity.slice(1), 10)
@@ -21,7 +21,7 @@ export const decodeEntities = (str) => str.replace(/&(amp|lt|gt|quot|apos|#x[0-9
 })
 
 // a post's html: cdata as is, else xml text, escaped
-const postHtml = str => CDATA.exec(str)?.[1].trim() ?? decodeEntities(str.trim())
+const postHtml = text => CDATA.exec(text)?.[1].trim() ?? decodeEntities(text.trim())
 
 // either quote style: blogger writes xmlns='...'
 const isAtom = (xml) =>

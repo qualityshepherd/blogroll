@@ -162,7 +162,7 @@ test('parseFeed: the french and spanish "uncategorized" aren\'t tags either', t 
 // the writer's own tag line says the most, then the blog's categories, then
 // a #word in a sentence, which is as often an accident ("the #hashtags in
 // your posts") as a tag. only the first six count
-const item = (categories, html) => `<rss><channel><item><link>https://a.com/p</link>${categories.map(c => `<category>${c}</category>`).join('')}<description><![CDATA[${html}]]></description></item></channel></rss>`
+const item = (categories, html) => `<rss><channel><item><link>https://a.com/p</link>${categories.map(category => `<category>${category}</category>`).join('')}<description><![CDATA[${html}]]></description></item></channel></rss>`
 
 test('parseFeed: a post\'s first six tags count, no more', t => {
   t.deepEqual(parseFeed(item(['a1', 'b2', 'c3', 'd4', 'e5', 'f6', 'g7', 'h8'], '<p>hi</p>'))[0].tags, ['a1', 'b2', 'c3', 'd4', 'e5', 'f6'])
