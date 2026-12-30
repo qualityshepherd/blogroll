@@ -1,39 +1,21 @@
-// Blogroll Mentions
-//
-// For static blogs, drop this at the bottom of a post template. Posts someone
-// in your circle has linked get a "Mentioned by" list right where the tag sits.
-// Nothing at all shows when there are none:
+// Blogroll Mentions: put it at the bottom of a post template, and a post your
+// circle has linked gets a "Mentioned by" list. None, nothing shows.
 //
 //   <script src="https://blogroll.example.com/embed.js" defer></script>
 //
-// SPAs, add data-manual (a script injected via innerHTML never
-// runs) and call window.blogrollMentions(el) after rendering a post, with
-// the post's url as a second arg when location isn't it.
-//
-// Rather not load a script from someone else's server? Copy this file to
-// your own site and point it back for the data:
-//
-//   <script src="/embed.js" data-api="https://blogroll.example.com" defer></script>
-//
-// A /mentions page? Add data-all to list every mention of your site, each with
-// the page it linked.
-//
-// A /blogroll page? Add data-roll to list who you read, freshest post first,
-// each with its newest post and when it went up. Or put
-// <div data-blogroll-roll></div> anywhere, markdown included: it fills
-// itself, even when a single page app draws it later. It brings a little
-// style your css always beats; data-bare and it brings none.
+// data-manual: for SPAs (injected scripts never run), call
+//   window.blogrollMentions(el, url) after drawing a post; url if not location
+// data-api: a copy on your own site, pointed back here for the data
+// data-all: every mention of your site, for a /mentions page
+// data-roll, or <div data-blogroll-roll> anywhere: your roll, freshest first
+// data-bare: none of its style
 //
 // WHAT IT WILL AND WON'T DO
-// - talks to one server: the one it was loaded from, or data-api. the only
-//   other requests are avatars, from each blog's own server, no referrer
-// - reads two things from your page: its address (or its canonical link)
-//   and any <div data-blogroll-roll> to fill. nothing else
+// - talks to its own server (or data-api), and each blog's avatar, no referrer
+// - reads only your page's address (or canonical) and data-blogroll-roll divs
 // - no cookies, no storage, nothing about your readers sent anywhere
-// - never puts html from the server on your page: every word is
-//   textContent, so a post title can't inject anything
-// - only http(s) links make it onto your page
-// - anything fails, nothing shows. it never breaks your page
+// - never puts the server's html on your page: every word is textContent
+// - only http(s) links, and if anything fails, nothing shows
 //
 (() => {
   const script = document.currentScript

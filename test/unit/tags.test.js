@@ -267,3 +267,22 @@ test('tags: crawlers are asked to stay off tag pages, not the homepage', t => {
   t.assert.match(robots, /^Disallow: \/tags\/$/m)
   t.assert.doesNotMatch(robots, /^Disallow: \/$/m)
 })
+
+// every feed read clears each post's dropped tags. without an index by post,
+// each clear reads the whole table: 23k rows, 200k times a day, a $19 bill
+test('saveTags: clearing a post\'s tags looks it up, never reads every tag', async t => {
+  const db = makeDb()
+  const sent = []
+  const prepare = db.prepare
+  db.prepare = sql => { sent.push(sql); return prepare(sql) }
+  await saveTags(db, [
+    { domain: 'a.example', post: 'https://a.example/1', title: 'one', date: '2026-12-30', tags: ['rss'] },
+    { domain: 'a.example', post: 'https://a.example/2', title: 'two', date: '2026-12-30', tags: [] }
+  ])
+  const clears = sent.filter(sql => sql.startsWith('DELETE FROM tags'))
+  t.is(clears.length, 2)
+  for (const sql of clears) {
+    const plan = db.sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...sql.match(/\?/g).map(() => 'x')).map(step => step.detail)
+    t.falsy(plan.some(step => /^SCAN tags\b/.test(step)), `${sql}: ${plan.join('; ')}`)
+  }
+})

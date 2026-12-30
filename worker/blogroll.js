@@ -125,10 +125,9 @@ const asGuest = (blog, site) => {
 }
 export const blogsOn = roll => roll.filter(entry => !entry.guest)
 
-// every blog listed, in document order, one per domain (a guest, one per address). base resolves a
-// page's relative links; self is the blog's own hosts, never its own roll,
-// whatever the format (reader exports often list your own feed first). a
-// page's own host is self too: its links home are the site, not friends
+// every blog listed, in order, one per domain (a guest, one per address).
+// base resolves relative links. self, the blog's own hosts and the page's,
+// is never on its own roll (reader exports often list your own feed first)
 const allEntries = (text = '', base, self = new Set(), site) => {
   const raw = String(text ?? '')
   const entries = isOpml(raw)

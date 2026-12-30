@@ -1,9 +1,7 @@
-// npm run cq <url or domain>...: calling any station. every site the pages,
-// feeds, opml files or blogs' rolls (a bare domain) link to, and which of them
-// publish a roll they built: micro.blog's recommendations are a setting, so
-// they're skipped unless --all. prints just the domains, deduped, so the list
-// pastes back in for the next ring. read off the live web; nothing touches the
-// database
+// npm run cq <url or domain>...: calling any station. which sites the pages,
+// feeds, opml or rolls (a bare domain) link to have a roll they built
+// (micro.blog's recommendations unless --all). domains only, so the list
+// pastes back in for the next ring. the live web only, never the database
 import { pathToFileURL } from 'node:url'
 import { fetchText } from '../worker/fetch.js'
 import { findBlogrollLink, loadRoll } from '../worker/blogroll.js'
