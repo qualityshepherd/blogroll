@@ -93,12 +93,13 @@ export const picture = row => {
 
 // the shown posts, each with every tag it carries, for wandering off to them
 // only tags another blog shares: one only this blog uses leads nowhere but
-// back to it. the tags being looked at always show, so you see why it's here
+// back to it. the tags being looked at always show, so you see why it's here.
+// exists, never a count: the first other blog settles it, a count read them all
 const withTheirTags = async (db, posts, tag) => {
   if (!posts.length) return posts
   const looking = tag.split(',')
   const { results } = await db.prepare(`SELECT post, tag FROM tags t WHERE post IN (${posts.map(() => '?').join(',')}) ` +
-    `AND (tag IN (${looking.map(() => '?').join(',')}) OR (SELECT count(DISTINCT domain) FROM tags shared WHERE shared.tag = t.tag) > 1) ORDER BY pos, tag`)
+    `AND (tag IN (${looking.map(() => '?').join(',')}) OR EXISTS (SELECT 1 FROM tags shared WHERE shared.tag = t.tag AND shared.domain != t.domain)) ORDER BY pos, tag`)
     .bind(...posts.map(row => row.post), ...looking).all()
   const tagsOf = new Map()
   for (const row of results) tagsOf.set(row.post, [...(tagsOf.get(row.post) || []), row.tag])
