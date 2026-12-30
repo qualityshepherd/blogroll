@@ -6,6 +6,9 @@ const TAG_FEED = /^\/tags\/([^/]+)\.xml$/
 const TAG_PAGE = /^\/tags\/[^/]+$/
 const PUB_PAGE = /^\/(pubs|notes)\/[^/]+$/
 
+// the check's header: only our page's script sends it, so a browser ran it
+export const fromOurPage = req => new URL(req.url).pathname === '/check' && req.headers.get('x-toilet-paper') === 'over'
+
 export const tracked = path => {
   const pathname = path.split('?')[0]
   const feed = pathname.match(MENTION_FEED)
@@ -55,7 +58,8 @@ export const trackHit = async (req, env, status) => {
       rss_feed: what.rssFeed,
       status,
       ts: Date.now(),
-      signals: hitSignals(req)
+      signals: hitSignals(req),
+      ...(fromOurPage(req) ? { page_script: true } : {})
     })
   }).catch(() => {})
 }

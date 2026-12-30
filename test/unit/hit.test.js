@@ -171,3 +171,16 @@ test('tracked: a pub\'s page, like a tag page', t => {
 test('tracked: a notes page, like a pub\'s', t => {
   t.deepEqual(tracked('/notes/https%3A%2F%2Fdice.example%2F%40w.rss'), { rssFeed: null })
 })
+
+// only our page's script sends the check its header: chalk can trust that a
+// browser ran the page, even from a datacenter. anything else says nothing
+test('trackHit: a check from our page says so, nothing else does', async t => {
+  const chalkServer = await chalk()
+  try {
+    const env = { CHALK_URL: chalkServer.url, CHALK_HIT_SECRET: 's', DOMAIN_NAME: 'blogroll.example' }
+    await trackHit(visit('/check?domain=brine.dev', { 'x-toilet-paper': 'over' }), env, 200)
+    await trackHit(visit('/check?domain=brine.dev'), env, 418)
+    await trackHit(visit('/', { 'x-toilet-paper': 'over' }), env, 200)
+    t.deepEqual(chalkServer.hits.map(hit => hit.page_script), [true, undefined, undefined])
+  } finally { await chalkServer.close() }
+})

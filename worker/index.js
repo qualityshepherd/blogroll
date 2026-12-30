@@ -6,7 +6,7 @@ import { recordUsage } from './usage.js'
 import { mentionFeed, mentionPage, pageMentions, allMentions, typedDomain } from './read.js'
 import { circleOpml, rollOpml, rollJson } from './roll.js'
 import { checkDomain } from './check.js'
-import { trackHit } from './hit.js'
+import { trackHit, fromOurPage } from './hit.js'
 import { loadDenied, isDenied } from './denied.js'
 import { cached } from './edge.js'
 import { tagFeed, tagPage } from './tags.js'
@@ -54,7 +54,7 @@ const route = (req, env, ctx) => {
   if (req.method !== 'GET') return new Response('not found', { status: 404 })
   if (url.pathname === '/mentions/for') return cached(req, ctx, () => loadDenied(env).then(denied => pageMentions(env.DB, url.searchParams.get('url'), { denied })))
   // the page sends this header; a bot pegging /check directly doesn't know to
-  if (url.pathname === '/check' && req.headers.get('x-toilet-paper') !== 'over') return new Response('the roll goes over', { status: 418 })
+  if (url.pathname === '/check' && !fromOurPage(req)) return new Response('the roll goes over', { status: 418 })
   if (url.pathname === '/check') return check(env, url.searchParams.get('domain'), site)
   for (const [path, serve] of READS) {
     const match = url.pathname.match(path)
