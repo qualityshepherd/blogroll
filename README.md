@@ -2,7 +2,9 @@
 
 **What if blogrolls were infrastructure?**
 
-Blogroll shows who you read, and surfaces mentions from them and the blogs *they* read. A **web of circles**, not a platform. When someone in your circle links one of your posts, it shows up in your mentions feed, under that post, or both.
+Blogroll turns the list of blogs you read into a live roll, freshest post first, and gets you mentions from the circle you read. No platform, no accounts. The small web, talking over RSS.
+
+When someone in your circle links one of your posts, it shows up in your mentions feed, under that post, or both.
 
 The blogs *they* read count too. One hop tho, never two. You can't push your way into someone's attention; you have to give them something worth reading.
 

@@ -2,7 +2,7 @@
   "name": "blogroll",
   "author": "brine",
   "license": "MIT",
-  "description": "Blogrolls as consent for mentions between blogs.",
+  "description": "What if blogrolls were infrastructure? Blogroll turns the list of blogs you read into a live roll, freshest post first. Get mentions from the circle you read. No platform, no accounts. The small web, talking over RSS.",
   "version": "0.1.0",
   "type": "module",
   "main": "worker/index.js",
