@@ -31,6 +31,6 @@
     "cq": "node scripts/cq.js"
   },
   "devDependencies": {
-    "puppeteer": "^25.8.0"
+    "puppeteer": "^26.3.0"
   }
 }
