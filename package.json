@@ -28,7 +28,8 @@
     "queue": "node scripts/report.js queue",
     "mentions": "node scripts/report.js mentions",
     "probe": "node scripts/probe.js",
-    "cq": "node scripts/cq.js"
+    "cq": "node scripts/cq.js",
+    "backup": "node scripts/backup.js"
   },
   "devDependencies": {
     "puppeteer": "^26.3.0"
