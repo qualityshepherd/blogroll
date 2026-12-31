@@ -11,7 +11,7 @@ export const QUERIES = {
     '(SELECT count(*) FROM blogs WHERE roll_checked IS NOT NULL) AS checked FROM blogs WHERE roll_link IS NOT NULL ORDER BY added DESC',
   checks: "SELECT substr(key, 7) AS domain, datetime(json_extract(value, '$.at') / 1000, 'unixepoch') AS last_checked FROM state WHERE key LIKE 'check:%' AND json_extract(value, '$.at') > (unixepoch() - 7 * 86400) * 1000 ORDER BY last_checked DESC",
   usage: "SELECT substr(key, 7) AS day, value FROM state WHERE key LIKE 'usage:%' ORDER BY key DESC LIMIT 30",
-  queue: 'SELECT domain, registered, roll_link, roll, roll_due, feed_due FROM blogs',
+  queue: 'SELECT domain, registered, roll_link, roll, roll_due, feed_due, feed_last_post FROM blogs',
   // weeks start monday. linking: blogs that linked; mentioned: blogs they linked
   mentions: "SELECT week, mentions, linking, mentioned FROM (SELECT date(found_at, '-6 days', 'weekday 1') AS week, count(*) AS mentions, " +
     'count(DISTINCT from_domain) AS linking, count(DISTINCT to_domain) AS mentioned, 0 AS last FROM mentions GROUP BY week ' +

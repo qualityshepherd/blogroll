@@ -1,5 +1,5 @@
 import { unit as test } from '../testpup.js'
-import { register, runQueue, queueState, toBlogs, ROLL_EVERY, FEED_EVERY } from '../../worker/queue.js'
+import { register, runQueue, queueState, toBlogs, feedPace, ROLL_EVERY, FEED_EVERY } from '../../worker/queue.js'
 import { makeWeb } from '../helpers/web.js'
 import { makeDb, rows } from '../helpers/db.js'
 import { parseDenied } from '../../worker/denied.js'
@@ -319,6 +319,56 @@ test('queue: a feed that failed forgets what to ask, so the next read is whole',
   } finally { await web.close() }
 })
 
+// a feed is read as often as it posts: a busy one at the plan's pace, a quiet
+// one less, a dead one weekly. friends of friends are never faster than half pace
+const daysAgo = days => new Date(NOW - days * 24 * HOUR).toISOString()
+
+test('feedPace: a blog that posted this week keeps the plan\'s pace', t => {
+  t.is(feedPace({ hop: 0, lastPost: daysAgo(2), feedEvery: HOUR, now: NOW }), HOUR)
+  t.is(feedPace({ hop: 1, lastPost: daysAgo(2), feedEvery: HOUR, now: NOW }), 2 * HOUR)
+})
+
+test('feedPace: the quieter a blog, the less often it\'s read', t => {
+  t.is(feedPace({ hop: 0, lastPost: daysAgo(10), feedEvery: HOUR, now: NOW }), 6 * HOUR)
+  t.is(feedPace({ hop: 0, lastPost: daysAgo(100), feedEvery: HOUR, now: NOW }), 24 * HOUR)
+  t.is(feedPace({ hop: 0, lastPost: daysAgo(800), feedEvery: HOUR, now: NOW }), 7 * 24 * HOUR)
+})
+
+test('feedPace: quiet never reads faster than the plan allows', t => {
+  t.is(feedPace({ hop: 0, lastPost: daysAgo(10), feedEvery: 6 * HOUR, now: NOW }), 6 * HOUR)
+  t.is(feedPace({ hop: 1, lastPost: daysAgo(10), feedEvery: 6 * HOUR, now: NOW }), 12 * HOUR)
+})
+
+test('feedPace: a feed with no dates isn\'t quiet, it just doesn\'t say', t => {
+  t.is(feedPace({ hop: 0, lastPost: null, feedEvery: HOUR, now: NOW }), HOUR)
+})
+
+test('queue: a blog quiet for months is read daily, and stays so while it says nothing new', async t => {
+  const blogs = { alice: { roll: ['bob'] }, bob: { etag: true, posts: [{ slug: 'old', date: new Date(NOW - 100 * 24 * HOUR).toUTCString(), text: FULL }] } }
+  const { web, db } = await setup(blogs)
+  try {
+    await drain(db, { feedEvery: HOUR })
+    t.is(feedRow(db, web, 'bob').feed_due, NOW + 24 * HOUR)
+    await drain(db, { now: NOW + 24 * HOUR, feedEvery: HOUR })
+    t.deepEqual(web.unchangedHits, [`${web.domain('bob')}/feed.xml`])
+    t.is(feedRow(db, web, 'bob').feed_due, NOW + 48 * HOUR)
+    // every other daily read is whole, so a failed mention check still gets another go
+    await drain(db, { now: NOW + 48 * HOUR, feedEvery: HOUR })
+    t.is(web.unchangedHits.length, 1)
+  } finally { await web.close() }
+})
+
+test('queue: a quiet blog that posts again is back at full pace on its next read', async t => {
+  const blogs = { alice: { roll: ['bob'] }, bob: { posts: [{ slug: 'old', date: new Date(NOW - 100 * 24 * HOUR).toUTCString(), text: FULL }] } }
+  const { web, db } = await setup(blogs)
+  try {
+    await drain(db, { feedEvery: HOUR })
+    web.blogs.bob.posts = [{ slug: 'new', date: new Date(NOW + 23 * HOUR).toUTCString(), text: FULL }, ...web.blogs.bob.posts]
+    await drain(db, { now: NOW + 24 * HOUR, feedEvery: HOUR })
+    t.is(feedRow(db, web, 'bob').feed_due, NOW + 25 * HOUR)
+  } finally { await web.close() }
+})
+
 // scheduling
 
 test('queue: nothing due, nothing fetched', async t => {
@@ -617,6 +667,17 @@ test('queueState: what a day would take at free\'s pace', async t => {
   try {
     await drain(db)
     t.is((await stateOf(db, NOW)).freePerDay, 4 + 2 + 2)
+  } finally { await web.close() }
+})
+
+test('queueState: a quiet blog counts at its own pace', async t => {
+  const blogs = pals()
+  blogs.carol.posts = [{ slug: 'old', date: new Date(NOW - 100 * 24 * HOUR).toUTCString(), links: ['alice'] }]
+  const { web, db } = await setup(blogs)
+  try {
+    await drain(db)
+    // bob 4 a day, carol once (quiet for months), a roll each a day
+    t.is((await stateOf(db, NOW)).freePerDay, 4 + 1 + 2)
   } finally { await web.close() }
 })
 

@@ -22,6 +22,17 @@ export const FEED_EVERY = 6 * HOUR
 // page, or someone asking for its mentions). the latest date js can hold
 const NEVER = 8.64e15
 
+// a feed is read as often as it posts. a week quiet: every 6 hours, a month:
+// daily, a year: weekly. busy ones keep the plan's pace, friends of friends
+// half that. a feed with no dates doesn't say, so it isn't slowed
+const QUIET = [[365 * DAY, 7 * DAY], [30 * DAY, DAY], [7 * DAY, 6 * HOUR]]
+export const feedPace = ({ hop, lastPost, feedEvery, now }) => {
+  const plan = hop === 0 ? feedEvery : 2 * feedEvery
+  const silent = lastPost ? now - Date.parse(lastPost) : 0
+  const quiet = QUIET.find(([after]) => silent >= after)?.[1] || 0
+  return Math.max(plan, quiet)
+}
+
 export const register = (db, home, now = Date.now()) => db.prepare(
   `INSERT INTO blogs (domain, home, registered, roll_due, feed_due, added) VALUES (?, ?, 1, ?, ?, ?)
    ON CONFLICT(domain) DO UPDATE SET registered = 1, home = excluded.home, roll_due = excluded.roll_due`
@@ -107,7 +118,8 @@ export const queueState = (blogs, now, denied = new Set()) => {
   // a day at free's pace: own picks every feedEvery, friends of friends half as
   // often, every roll once a rollEvery. paid runs faster, so its usage can't say
   const { feedEvery, rollEvery } = PLANS.free
-  const freePerDay = Math.round([...feeds.values()].reduce((sum, feed) => sum + DAY / (feed.hop === 0 ? feedEvery : 2 * feedEvery), 0) +
+  const freePerDay = Math.round([...feeds.values()].reduce((sum, feed) =>
+    sum + DAY / feedPace({ hop: feed.hop, lastPost: blogs.get(feed.domain)?.feed_last_post, feedEvery, now }), 0) +
     rollTally.total * DAY / rollEvery)
   return { rollsDue: rollTally.due, rolls: rollTally.total, feedsDue: feedTally.due, feeds: feedTally.total, oldestRollMs: rollTally.oldest, oldestFeedMs: feedTally.oldest, freePerDay }
 }
@@ -199,17 +211,19 @@ const feedMentions = async (target, feed, { opts, stats, knownFor }) => {
 
 // a feed unchanged since its last whole read is only asked "changed?", while
 // it serves the same owners (a new one needs its links looked at) and was
-// read whole within a day (a mention check that failed gets another go)
+// read whole within a day (a mention check that failed gets another go). one
+// read daily or slower gets every other read whole, or it would never be asked
 const FULL_READ_EVERY = DAY
+const wholeEvery = pace => Math.max(FULL_READ_EVERY, 2 * pace)
 const ownersKey = owners => {
   let hash = 5381
   for (const char of owners.join(' ')) hash = (hash * 33 + char.charCodeAt(0)) | 0
   return hash.toString(36)
 }
-const askFor = (blog, owners, now) => {
+const askFor = (blog, owners, pace, now) => {
   try {
     const cache = blog.feed_cache ? JSON.parse(blog.feed_cache) : null
-    return cache && cache.owners === owners && now - cache.at < FULL_READ_EVERY ? cache : null
+    return cache && cache.owners === owners && now - cache.at < wholeEvery(pace) ? cache : null
   } catch { return null }
 }
 
@@ -218,13 +232,14 @@ const readFeed = async (target, ctx) => {
   const { db, blogs, opts, stats, now, knownFor } = ctx
   const blog = blogs.get(target.domain)
   const owners = ownersKey(target.owners)
-  const feed = await fetchFeedFor(blog, target, { ...opts, since: askFor(blog, owners, now) })
+  const paceFor = lastPost => feedPace({ hop: target.hop, lastPost, feedEvery: ctx.feedEvery, now })
+  const feed = await fetchFeedFor(blog, target, { ...opts, since: askFor(blog, owners, paceFor(blog.feed_last_post), now) })
   if (!feed) return false
-  // friends of friends only ever mention: half the pace is still blog speed
-  const next = now + (target.hop === 0 ? ctx.feedEvery : 2 * ctx.feedEvery)
+  const nextFor = lastPost => now + paceFor(lastPost)
 
   // nothing new: no posts to look at, no tags to keep. just when to ask again
   if (feed.unchanged) {
+    const next = nextFor(blog.feed_last_post)
     stats.feeds++
     Object.assign(blog, { feed_checked: now, feed_due: next })
     await db.prepare('UPDATE blogs SET feed_checked = ?, feed_due = ? WHERE domain = ?').bind(now, next, target.domain).run()
@@ -247,6 +262,8 @@ const readFeed = async (target, ctx) => {
 
   stats.feeds++
   const { status, error, code, lastPost } = feedStatus(feed, now)
+  // a failed read says nothing about how often it posts: the last one we knew
+  const next = nextFor(feed.error ? blog.feed_last_post : lastPost)
   // a failed read forgets what to ask, so the next one is whole
   const cache = !feed.error && feed.since ? JSON.stringify({ ...feed.since, owners, at: now }) : null
   Object.assign(blog, { feed_status: status, feed_error: error, feed_code: code ?? 0, feed_last_post: lastPost, feed_checked: now, feed_due: next, feed_url: feed.remember, feed_from: target.url, feed_cache: cache })
