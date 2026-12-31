@@ -256,6 +256,69 @@ test('queue: mentions of other blogs are not alice\'s business', async t => {
   } finally { await web.close() }
 })
 
+// asking "changed?": a feed's server says no with a 304 and no body. fixed
+// dates, so the feed (and its etag) only changes when its posts do
+const STEADY = 'Tue, 01 Dec 2026 00:00:00 GMT'
+const steady = (links, categories = []) => ({ etag: true, posts: [{ slug: 'hi', date: STEADY, text: FULL, links, categories }] })
+const feedRow = (db, web, name) => ({ ...rows(db, 'SELECT feed_status, feed_due FROM blogs WHERE domain = ?', web.domain(name))[0] })
+
+test('queue: an unchanged feed is only asked, and nothing in it is read again', async t => {
+  const blogs = { alice: { roll: ['bob'] }, bob: steady([{ to: 'alice', path: '/posts/1' }], ['rss']) }
+  const { web, db } = await setup(blogs)
+  try {
+    await drain(db)
+    const tags = rows(db, 'SELECT tag, post FROM tags').map(row => ({ ...row }))
+    const later = NOW + FEED_EVERY
+    const changesBefore = db.changes
+    await drain(db, { now: later })
+    t.deepEqual(web.unchangedHits.filter(hit => hit.startsWith(web.domain('bob'))), [`${web.domain('bob')}/feed.xml`])
+    t.deepEqual(from(db, web.domain('alice')), [web.domain('bob')])
+    t.deepEqual(rows(db, 'SELECT tag, post FROM tags').map(row => ({ ...row })), tags)
+    t.deepEqual(feedRow(db, web, 'bob'), { feed_status: 'ok', feed_due: later + FEED_EVERY })
+    // one row touched per feed asked: its next due time. no tag rows, no mentions
+    t.ok(db.changes - changesBefore <= 2)
+  } finally { await web.close() }
+})
+
+test('queue: a new owner whose circle takes in an unchanged feed gets it read in full', async t => {
+  const blogs = { alice: { roll: ['bob'] }, bob: steady(['carol']), carol: { roll: ['bob'] } }
+  const { web, db } = await setup(blogs)
+  try {
+    await drain(db)
+    t.deepEqual(from(db, web.domain('carol')), [])
+    await register(db, web.home('carol'), NOW + HOUR)
+    await drain(db, { now: NOW + FEED_EVERY })
+    t.deepEqual(from(db, web.domain('carol')), [web.domain('bob')])
+  } finally { await web.close() }
+})
+
+test('queue: an unchanged feed is still read in full once a day', async t => {
+  const blogs = { alice: { roll: ['bob'] }, bob: steady([]) }
+  const { web, db } = await setup(blogs)
+  try {
+    await drain(db)
+    for (let step = 1; step <= 4; step++) await drain(db, { now: NOW + step * FEED_EVERY })
+    const asked = web.unchangedHits.filter(hit => hit.startsWith(web.domain('bob'))).length
+    const read = web.hitsFor('bob').filter(hit => hit.endsWith('/feed.xml')).length
+    t.is(asked, 3)
+    t.is(read, 5)
+  } finally { await web.close() }
+})
+
+test('queue: a feed that failed forgets what to ask, so the next read is whole', async t => {
+  const blogs = { alice: { roll: ['bob'] }, bob: steady([]) }
+  const { web, db } = await setup(blogs)
+  try {
+    await drain(db)
+    web.blogs.bob.status = { '/feed.xml': 500 }
+    await drain(db, { now: NOW + FEED_EVERY })
+    web.blogs.bob.status = {}
+    await drain(db, { now: NOW + 2 * FEED_EVERY })
+    t.deepEqual(web.unchangedHits, [])
+    t.is(feedRow(db, web, 'bob').feed_status, 'ok')
+  } finally { await web.close() }
+})
+
 // scheduling
 
 test('queue: nothing due, nothing fetched', async t => {

@@ -5,7 +5,7 @@
 // deadline runs out. Whatever it didn't get to is still due next run.
 import { loadRoll, blogsOn } from './blogroll.js'
 import { circleFor } from './circle.js'
-import { loadFeed, rememberedFeed } from './feeds.js'
+import { loadFeed, rememberedFeed, POSTS_KEPT } from './feeds.js'
 import { mentionCandidates, verifyMention, knownMentions, saveMentions } from './mentions.js'
 import { bareHost, isoDate } from './utils.js'
 import { feedStatus } from './feed-status.js'
@@ -132,11 +132,10 @@ const metered = (db, meter) => {
 const ROLL_QUERIES = 2
 const feedQueries = feed => feed.owners.length + 4
 // mentions and tags only count going forward: a feed's newest 42 are plenty
-const POSTS_PER_FEED = 42
 const newestPosts = posts => posts
   .map((post, i) => ({ post, i, date: isoDate(post.date) || '' }))
   .sort((a, b) => b.date.localeCompare(a.date) || a.i - b.i)
-  .slice(0, POSTS_PER_FEED)
+  .slice(0, POSTS_KEPT)
   .map(dated => dated.post)
 
 // one roll job: read it, keep it, and for an owner start tracking its friends
@@ -198,12 +197,39 @@ const feedMentions = async (target, feed, { opts, stats, knownFor }) => {
   return { verified, finished: true }
 }
 
+// a feed unchanged since its last whole read is only asked "changed?", while
+// it serves the same owners (a new one needs its links looked at) and was
+// read whole within a day (a mention check that failed gets another go)
+const FULL_READ_EVERY = DAY
+const ownersKey = owners => {
+  let hash = 5381
+  for (const char of owners.join(' ')) hash = (hash * 33 + char.charCodeAt(0)) | 0
+  return hash.toString(36)
+}
+const askFor = (blog, owners, now) => {
+  try {
+    const cache = blog.feed_cache ? JSON.parse(blog.feed_cache) : null
+    return cache && cache.owners === owners && now - cache.at < FULL_READ_EVERY ? cache : null
+  } catch { return null }
+}
+
 // one feed job. false if the run ran out partway
 const readFeed = async (target, ctx) => {
   const { db, blogs, opts, stats, now, knownFor } = ctx
   const blog = blogs.get(target.domain)
-  const feed = await fetchFeedFor(blog, target, opts)
+  const owners = ownersKey(target.owners)
+  const feed = await fetchFeedFor(blog, target, { ...opts, since: askFor(blog, owners, now) })
   if (!feed) return false
+  // friends of friends only ever mention: half the pace is still blog speed
+  const next = now + (target.hop === 0 ? ctx.feedEvery : 2 * ctx.feedEvery)
+
+  // nothing new: no posts to look at, no tags to keep. just when to ask again
+  if (feed.unchanged) {
+    stats.feeds++
+    Object.assign(blog, { feed_checked: now, feed_due: next })
+    await db.prepare('UPDATE blogs SET feed_checked = ?, feed_due = ? WHERE domain = ?').bind(now, next, target.domain).run()
+    return true
+  }
   feed.posts = newestPosts(feed.posts)
 
   let found = { verified: [], finished: true }
@@ -221,18 +247,18 @@ const readFeed = async (target, ctx) => {
 
   stats.feeds++
   const { status, error, code, lastPost } = feedStatus(feed, now)
-  // friends of friends only ever mention: half the pace is still blog speed
-  const next = now + (target.hop === 0 ? ctx.feedEvery : 2 * ctx.feedEvery)
-  Object.assign(blog, { feed_status: status, feed_error: error, feed_code: code ?? 0, feed_last_post: lastPost, feed_checked: now, feed_due: next, feed_url: feed.remember, feed_from: target.url })
+  // a failed read forgets what to ask, so the next one is whole
+  const cache = !feed.error && feed.since ? JSON.stringify({ ...feed.since, owners, at: now }) : null
+  Object.assign(blog, { feed_status: status, feed_error: error, feed_code: code ?? 0, feed_last_post: lastPost, feed_checked: now, feed_due: next, feed_url: feed.remember, feed_from: target.url, feed_cache: cache })
   // the live roll's title and newest post: a failed read keeps the last ones
   const newest = feed.newestPost || {}
   await db.prepare('UPDATE blogs SET feed_status = ?, feed_error = ?, feed_code = ?, feed_last_post = ?, feed_checked = ?, feed_due = ?, feed_url = ?, feed_from = ?, ' +
     'feed_title = COALESCE(?, feed_title), post_title = COALESCE(?, post_title), post_url = COALESCE(?, post_url), post_date = COALESCE(?, post_date), ' +
     // the feed's picture as it is now: one it dropped goes too
-    'feed_image = CASE WHEN ? THEN ? ELSE feed_image END WHERE domain = ?')
+    'feed_image = CASE WHEN ? THEN ? ELSE feed_image END, feed_cache = ? WHERE domain = ?')
     .bind(status, error, code ?? 0, lastPost, now, next, feed.remember, target.url,
       feed.title || null, newest.url ? newest.title : null, newest.url || null, newest.date || null,
-      feed.error ? 0 : 1, feed.image || null, target.domain).run()
+      feed.error ? 0 : 1, feed.image || null, cache, target.domain).run()
   return true
 }
 

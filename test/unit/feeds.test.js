@@ -1,5 +1,5 @@
 import { unit as test } from '../testpup.js'
-import { findFeedLink, looksLikeFeed, loadFeed, probeFeed, peekFeed, feedImage, rememberedFeed, MAX_FEED_BYTES } from '../../worker/feeds.js'
+import { findFeedLink, looksLikeFeed, loadFeed, probeFeed, peekFeed, feedImage, rememberedFeed, MAX_FEED_BYTES, POSTS_KEPT } from '../../worker/feeds.js'
 import { makeWeb } from '../helpers/web.js'
 
 test('findFeedLink: rss or atom alternate, resolved', t => {
@@ -137,7 +137,7 @@ test('loadFeed: a feed over the size cap reads the posts that fit', async t => {
   try {
     const huge = await loadFeed(web.feed('huge'))
     t.is(huge.error, null)
-    t.ok(huge.posts.length > 100)
+    t.is(huge.posts.length, POSTS_KEPT)
     t.is(huge.posts[0].url, web.post('huge', 'p0'))
     t.is((await loadFeed(web.feed('fine'))).error, null)
   } finally { await web.close() }
@@ -177,4 +177,76 @@ test('rememberedFeed: the same address written differently keeps its feed', t =>
   }
   t.is(rememberedFeed(row, 'https://herman.bearblog.dev/blog/'), null)
   t.is(rememberedFeed(null, 'https://herman.bearblog.dev/'), null)
+})
+
+// fixed dates, so a feed's body (and its etag) only changes when its posts do
+const DAY_MS = 86400000
+const dated = (count, start = Date.parse('2026-12-01T00:00:00Z')) =>
+  Array.from({ length: count }, (_, i) => ({ title: `Post ${i + 1}`, date: new Date(start - i * DAY_MS).toUTCString() }))
+
+test('loadFeed: a whole archive is parsed only as far as its newest 42', async t => {
+  const web = await makeWeb({ bob: { posts: dated(100) } })
+  try {
+    const loaded = await loadFeed(web.feed('bob'))
+    t.is(loaded.posts.length, 42)
+    t.is(loaded.posts[0].title, 'Post 1')
+    t.is(loaded.posts.at(-1).title, 'Post 42')
+    t.is(loaded.title, 'bob')
+  } finally { await web.close() }
+})
+
+test('loadFeed: an archive that runs oldest first keeps its newest 42', async t => {
+  const web = await makeWeb({ bob: { posts: dated(100).reverse() } })
+  try {
+    const loaded = await loadFeed(web.feed('bob'))
+    t.is(loaded.posts.length, 42)
+    t.deepEqual(loaded.posts.map(post => post.title).sort(), dated(42).map(post => post.title).sort())
+  } finally { await web.close() }
+})
+
+test('loadFeed: hands back what to ask the server next time', async t => {
+  const web = await makeWeb({ bob: { etag: true, posts: dated(2) }, carol: { lastModified: 'Mon, 30 Nov 2026 00:00:00 GMT', posts: dated(2) }, dave: { posts: dated(2) } })
+  try {
+    const bob = await loadFeed(web.feed('bob'))
+    t.is(bob.since.url, web.feed('bob'))
+    t.match(bob.since.etag, /^"[0-9a-f]+"$/)
+    t.deepEqual(await loadFeed(web.feed('carol')).then(loaded => loaded.since), { url: web.feed('carol'), etag: null, modified: 'Mon, 30 Nov 2026 00:00:00 GMT' })
+    t.is((await loadFeed(web.feed('dave'))).since, null)
+  } finally { await web.close() }
+})
+
+test('loadFeed: an unchanged feed says so, with nothing to parse', async t => {
+  const web = await makeWeb({ bob: { etag: true, posts: dated(2) }, carol: { lastModified: 'Mon, 30 Nov 2026 00:00:00 GMT', posts: dated(2) } })
+  try {
+    for (const name of ['bob', 'carol']) {
+      const first = await loadFeed(web.feed(name))
+      const again = await loadFeed(web.feed(name), { since: first.since })
+      t.is(again.unchanged, true)
+      t.is(again.error, null)
+      t.deepEqual(again.posts, [])
+    }
+    t.deepEqual(web.unchangedHits, [`${web.domain('bob')}/feed.xml`, `${web.domain('carol')}/feed.xml`])
+  } finally { await web.close() }
+})
+
+test('loadFeed: a feed that changed comes back whole', async t => {
+  const web = await makeWeb({ bob: { etag: true, posts: dated(2) } })
+  try {
+    const first = await loadFeed(web.feed('bob'))
+    web.blogs.bob.posts = [{ title: 'New', date: 'Wed, 02 Dec 2026 00:00:00 GMT' }, ...dated(2)]
+    const again = await loadFeed(web.feed('bob'), { since: first.since })
+    t.falsy(again.unchanged)
+    t.is(again.posts[0].title, 'New')
+  } finally { await web.close() }
+})
+
+test('loadFeed: what to ask is only asked of the address it came from', async t => {
+  const web = await makeWeb({ bob: { etag: true, posts: dated(2) } })
+  try {
+    const first = await loadFeed(web.feed('bob'))
+    const again = await loadFeed(web.home('bob'), { since: first.since })
+    t.falsy(again.unchanged)
+    t.is(again.posts.length, 2)
+    t.deepEqual(web.unchangedHits, [])
+  } finally { await web.close() }
 })

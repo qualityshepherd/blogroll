@@ -73,8 +73,10 @@ const fail = (url, status, error) => ({ ok: false, status, url, text: null, erro
 // goes up once per request actually sent. moved is the first permanent
 // redirect on the way (301/308): it still works, but the address is old
 const PERMANENT = new Set([301, 308])
-// head: a body over maxBytes comes back as its first maxBytes, cut: true
-export const fetchText = async (url, { domain, maxBytes = MAX_BYTES, meter = { used: 0 }, head = false } = {}) => {
+// head: a body over maxBytes comes back as its first maxBytes, cut: true.
+// since: { etag, modified } from last time asks "changed?". a 304 is unchanged:
+// true and no text. an answer that says how to ask next time hands it back
+export const fetchText = async (url, { domain, maxBytes = MAX_BYTES, meter = { used: 0 }, head = false, since = null } = {}) => {
   let current = url
   let moved = null
   try {
@@ -88,8 +90,13 @@ export const fetchText = async (url, { domain, maxBytes = MAX_BYTES, meter = { u
       const res = await fetch(current, {
         redirect: 'manual',
         signal: AbortSignal.timeout(TIMEOUT_MS),
-        headers: { 'User-Agent': userAgent(domain) }
+        headers: {
+          'User-Agent': userAgent(domain),
+          ...(since?.etag && { 'If-None-Match': since.etag }),
+          ...(since?.modified && { 'If-Modified-Since': since.modified })
+        }
       })
+      if (res.status === 304) return { ok: true, status: 304, url: current, text: null, error: null, moved, unchanged: true }
       if (res.status >= 300 && res.status < 400) {
         const loc = res.headers.get('location')
         if (!loc) return fail(current, res.status, 'redirect without a location')
@@ -101,7 +108,10 @@ export const fetchText = async (url, { domain, maxBytes = MAX_BYTES, meter = { u
       const read = await readLimitedText(res, maxBytes, { head })
       if (read === null) return fail(current, res.status, 'response too large')
       const { text, cut } = head ? read : { text: read }
-      return { ok: true, status: res.status, url: current, text, error: null, moved, ...(cut && { cut }) }
+      const etag = res.headers.get('etag')
+      const modified = res.headers.get('last-modified')
+      const validators = etag || modified ? { etag: etag || null, modified: modified || null } : null
+      return { ok: true, status: res.status, url: current, text, error: null, moved, ...(validators && { validators }), ...(cut && { cut }) }
     }
     return fail(current, 0, 'too many redirects')
   } catch (err) {

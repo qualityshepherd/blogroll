@@ -60,12 +60,14 @@ export const looksLikeFeed = text =>
   /^\s*(?:<\?[^>]*\?>\s*|<!--[\s\S]*?-->\s*)*<(?:rss|feed|rdf:RDF)\b/i.test(text || '')
 
 // the feed's text, found from the feed url or a homepage that links it. code
-// is the http status we ended on; moved, a permanent redirect on the way
-const fetchFeed = async (url, opts) => {
+// is the http status we ended on; moved, a permanent redirect on the way.
+// since asks this address "changed?": unchanged if it says no
+const fetchFeed = async (url, { since, ...opts } = {}) => {
   const failed = (at, response, error, moved) => ({ url: at, text: null, error, code: response.status || null, moved: moved || null })
   // up to fetch's own cap, cut there rather than refused; fitFeed trims it
   opts = { ...opts, head: true }
-  const page = await fetchText(url, opts)
+  const page = await fetchText(url, { ...opts, since: since?.url === url ? since : null })
+  if (page.unchanged) return { url, text: null, error: null, code: 304, moved: null, unchanged: true }
   if (!page.ok) return failed(url, page, page.error)
   if (looksLikeFeed(page.text)) return asFeed(url, page)
 
@@ -83,7 +85,9 @@ const asFeed = (url, response, movedBefore) => {
   const moved = movedBefore || response.moved || null
   const text = fitFeed(response.cut ? wholePosts(response.text) || '' : response.text) || null
   if (text === null) return { url, text: null, error: 'feed too big', code: response.status || null, moved }
-  return { url: response.url, text, error: null, code: response.status, moved }
+  // how to ask this address "changed?" next time, if it said
+  const since = response.validators ? { url: response.url, ...response.validators } : null
+  return { url: response.url, text, error: null, code: response.status, moved, since }
 }
 
 // cut at a word, with an ellipsis, when it runs long
@@ -116,10 +120,15 @@ export const feedImage = (text, base) => {
   return (found && webHref(decodeEntities(found[1]), base)) || null
 }
 
-// the posts, for the cron, plus what the feed calls itself and its newest post
+// the cron keeps a feed's newest this many, so it parses no further: a whole
+// archive costs what any feed does
+export const POSTS_KEPT = 42
+
+// the posts, for the cron, plus what the feed calls itself and its newest post.
+// unchanged: the server said nothing's new since opts.since, so no posts
 export const loadFeed = async (url, opts = {}) => {
   const { text, ...feed } = await fetchFeed(url, opts)
-  const posts = text ? parseFeed(text) : []
+  const posts = text ? parseFeed(newestItems(text, POSTS_KEPT)) : []
   const newest = newestPost(posts, feed.url)
   return {
     ...feed,

@@ -13,13 +13,16 @@
 // truncated: feed carries no post bodies. status: { path: code }
 // image: the feed's own <image> url
 // redirect: { path: [to, code] }
+// etag: true, or lastModified: a date: answers "has it changed?" with a 304
 import { createServer } from 'node:http'
+import { createHash } from 'node:crypto'
 
 const esc = text => String(text).replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]))
 const DAY = 86400000
 
 export const makeWeb = async (blogs) => {
   const hits = []
+  const unchangedHits = []
   // the handler only runs after listen, so everything below is defined by then
   const server = createServer((req, res) => serve(req, res))
   await new Promise(resolve => server.listen(0, resolve))
@@ -100,13 +103,28 @@ export const makeWeb = async (blogs) => {
       res.writeHead(status || 404)
       return res.end()
     }
-    res.writeHead(200, { 'content-type': `${found[0]}; charset=utf-8` })
+    // etag: true sends one made from the body. lastModified: a date to send.
+    // asked with what it sent last time and nothing changed: 304, no body
+    const etag = blog.etag ? `"${createHash('sha1').update(found[1]).digest('hex')}"` : null
+    const modified = blog.lastModified || null
+    const headers = { 'content-type': `${found[0]}; charset=utf-8`, ...(etag && { etag }), ...(modified && { 'last-modified': modified }) }
+    const since = req.headers['if-modified-since']
+    const unchanged = etag
+      ? req.headers['if-none-match'] === etag
+      : Boolean(modified && since && Date.parse(since) >= Date.parse(modified))
+    if (unchanged) {
+      unchangedHits.push(`${req.headers.host}${path}`)
+      res.writeHead(304, headers)
+      return res.end()
+    }
+    res.writeHead(200, headers)
     res.end(found[1])
   }
 
   return {
     blogs,
     hits,
+    unchangedHits,
     hitsFor: name => hits.filter(hit => hit.startsWith(`${domain(name)}/`)),
     domain,
     home,
