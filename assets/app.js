@@ -199,7 +199,7 @@
       ? [el('p', { class: 'try' }, el('em', {}, `${report.profiles} profile${report.profiles === 1 ? '' : 's'} left out: a profile isn't a blog.`))]
       : []),
     ...(report.over
-      ? [el('p', { class: 'try' }, el('em', {}, `${report.over} more blog${report.over === 1 ? ' is' : 's are'} listed past the first 42, and only the first 42 count. Order is priority: the top 42 are your circle.`))]
+      ? [el('p', { class: 'try' }, el('em', {}, `${report.over} more blog${report.over === 1 ? ' is' : 's are'} listed past the first 42, and only the first 42 count. Order is priority: the top 42 are your roll.`))]
       : []),
     mentionsFeed(report.domain),
     ...(report.roll.length ? [liveRoll()] : []),
