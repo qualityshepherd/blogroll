@@ -166,7 +166,7 @@ export const rollJson = async (db, raw, { site, denied, ctx, budget, self, now =
   if (!found) return notFound()
   const roll = found.members.filter(blog => blog.hop === 0)
   const guests = found.roll.filter(entry => entry.guest && !deniedMarked(entry, denied))
-  const known = new Map((await blogsIn(db, 'domain, feed_title, post_title, post_url, post_date, feed_last_post, feed_image', roll.map(blog => blog.domain))).map(row => [row.domain, row]))
+  const known = new Map((await blogsIn(db, 'domain, feed_title, feed_home, post_title, post_url, post_date, feed_last_post, feed_image', roll.map(blog => blog.domain))).map(row => [row.domain, row]))
   // colors go in roll order, so each keeps the one the check page gives it
   const colorFor = colorPicker()
   const colors = new Map(found.roll.map(entry => entry.guest ? [entry.url, colorFor(entry.url)] : [entry.domain, colorFor(entry.domain)]))
@@ -176,7 +176,8 @@ export const rollJson = async (db, raw, { site, denied, ctx, budget, self, now =
     const page = mentionsPage(blog.url, site)
     return {
       domain: blog.domain,
-      home: page || blog.home,
+      // where its feed says it lives: a blog in /blog/ isn't its domain's root
+      home: page || row.feed_home || blog.home,
       // the roll's own name for them first: it's who you say they are
       title: blog.title || row.feed_title || blog.domain,
       post: keptPost(row),

@@ -17,7 +17,7 @@ const REPORT_VERSION = 17
 
 const checkStatus = (feed, now) => feed.error === 'over budget' ? { status: 'unchecked', error: null, code: null, lastPost: null } : feedStatus(feed, now)
 
-const cronReadings = async (db, domains) => new Map((await blogsIn(db, 'domain, feed_status, feed_error, feed_code, feed_last_post, feed_checked, feed_from, post_title, post_url, post_date, feed_image, registered', domains)).map(row => [row.domain, row]))
+const cronReadings = async (db, domains) => new Map((await blogsIn(db, 'domain, feed_status, feed_error, feed_code, feed_last_post, feed_checked, feed_from, post_title, post_url, post_date, feed_image, feed_home, registered', domains)).map(row => [row.domain, row]))
 
 // the cron's last reading of this feed, from the address the roll lists now.
 // however old: a cron running behind mustn't empty the check page's dots, and
@@ -61,7 +61,7 @@ export const checkDomain = async (db, home, { now = Date.now(), budget = 45, che
       // what they last wrote, as the cron has it: a preview of the live roll
       const post = keptPost(row)
       const page = mentionsPage(blog.url, site)
-      return { domain: blog.domain, home: page || blog.home, url: blog.url, title: blog.title, ...seen, post, image: row?.feed_image || null, color: colors.get(blog.domain), hasRoll: row?.registered === 1, mentions: Boolean(page) }
+      return { domain: blog.domain, home: page || row?.feed_home || blog.home, url: blog.url, title: blog.title, ...seen, post, image: row?.feed_image || null, color: colors.get(blog.domain), hasRoll: row?.registered === 1, mentions: Boolean(page) }
     })
     await register(db, loaded.home, now)
     // keep the roll we just read, so the circle opml works right away; the cron

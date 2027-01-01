@@ -269,12 +269,14 @@ const readFeed = async (target, ctx) => {
   Object.assign(blog, { feed_status: status, feed_error: error, feed_code: code ?? 0, feed_last_post: lastPost, feed_checked: now, feed_due: next, feed_url: feed.remember, feed_from: target.url, feed_cache: cache })
   // the live roll's title and newest post: a failed read keeps the last ones
   const newest = feed.newestPost || {}
+  // where the feed says the blog lives, only on its own site
+  const home = feed.home && bareHost(feed.home) === target.domain ? feed.home : null
   await db.prepare('UPDATE blogs SET feed_status = ?, feed_error = ?, feed_code = ?, feed_last_post = ?, feed_checked = ?, feed_due = ?, feed_url = ?, feed_from = ?, ' +
-    'feed_title = COALESCE(?, feed_title), post_title = COALESCE(?, post_title), post_url = COALESCE(?, post_url), post_date = COALESCE(?, post_date), ' +
+    'feed_title = COALESCE(?, feed_title), feed_home = COALESCE(?, feed_home), post_title = COALESCE(?, post_title), post_url = COALESCE(?, post_url), post_date = COALESCE(?, post_date), ' +
     // the feed's picture as it is now: one it dropped goes too
     'feed_image = CASE WHEN ? THEN ? ELSE feed_image END, feed_cache = ? WHERE domain = ?')
     .bind(status, error, code ?? 0, lastPost, now, next, feed.remember, target.url,
-      feed.title || null, newest.url ? newest.title : null, newest.url || null, newest.date || null,
+      feed.title || null, home, newest.url ? newest.title : null, newest.url || null, newest.date || null,
       feed.error ? 0 : 1, feed.image || null, cache, target.domain).run()
   return true
 }

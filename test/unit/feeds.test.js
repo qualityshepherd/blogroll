@@ -56,7 +56,7 @@ test('loadFeed: a homepage finds its feed, one extra fetch', async t => {
 test('loadFeed: errors say what broke', async t => {
   const web = await makeWeb({ bob: { status: { '/feed.xml': 500 } }, carol: { status: { '/': 404 } } })
   try {
-    t.deepEqual(await loadFeed(web.feed('bob')), { url: web.feed('bob'), posts: [], error: 'http 500', code: 500, moved: null, lastPost: null, title: null, image: null, newestPost: null })
+    t.deepEqual(await loadFeed(web.feed('bob')), { url: web.feed('bob'), posts: [], error: 'http 500', code: 500, moved: null, lastPost: null, title: null, home: null, image: null, newestPost: null })
     t.is((await loadFeed(web.home('bob'))).error, 'http 500')
     t.is((await loadFeed(web.home('carol'))).error, 'http 404')
   } finally { await web.close() }

@@ -135,6 +135,7 @@ export const loadFeed = async (url, opts = {}) => {
     posts,
     lastPost: newest.date,
     title: text ? parseFeedTitle(text) || null : null,
+    home: text ? feedHome(text, feed.url) : null,
     image: text ? feedImage(text, feed.url) : null,
     newestPost: newest.post
   }

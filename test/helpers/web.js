@@ -63,8 +63,15 @@ export const makeWeb = async (blogs) => {
     blog.roll.map(friend => `<outline text="${friend}" type="rss" xmlUrl="${feed(friend)}" htmlUrl="${home(friend)}"/>`).join('') +
     '</body></opml>'
 
+  // where the feed says the blog lives: its homepage, or feedHome (a path on
+  // its own site, or any url)
+  const feedHomeOf = (name, blog) => {
+    if (!blog.feedHome) return home(name)
+    return /^https?:/.test(blog.feedHome) ? blog.feedHome : home(name) + blog.feedHome.replace(/^\//, '')
+  }
+
   const rss = (name, blog) => '<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:media="http://search.yahoo.com/mrss/"><channel>' +
-    `<title>${name}</title><link>${home(name)}</link>` +
+    `<title>${name}</title><link>${feedHomeOf(name, blog)}</link>` +
     (blog.image ? `<image><url>${esc(blog.image)}</url><title>${name}</title></image>` : '') +
     postsOf(blog).map(post => '<item>' +
       `<title>${esc(post.title)}</title><link>${esc(post.url || postUrl(name, post.slug))}</link><pubDate>${post.date}</pubDate>` +

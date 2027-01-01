@@ -479,6 +479,18 @@ test('roll json: the feed\'s own image, their avatar or logo; a post\'s never; a
   } finally { await web.close() }
 })
 
+test('roll json: a blog in a folder links where its feed says it lives; a feed pointing off its own site doesn\'t move it', async t => {
+  const blogs = living()
+  blogs.bob.feedHome = '/blog/'
+  blogs.carol.feedHome = 'https://elsewhere.example/'
+  const { web, get } = await setup(blogs)
+  try {
+    const roll = await (await get(`/roll/${web.domain('alice')}.json`)).json()
+    const homeOf = name => roll.find(blog => blog.domain === web.domain(name)).home
+    t.deepEqual(['bob', 'carol', 'dave'].map(homeOf), [`${web.home('bob')}blog/`, web.home('carol'), web.home('dave')])
+  } finally { await web.close() }
+})
+
 // blogs read before the newest post was kept still have its date
 test('roll json: no newest post on file yet, the date the cron already had still sorts and shows', async t => {
   const { web, db, get } = await setup(living())

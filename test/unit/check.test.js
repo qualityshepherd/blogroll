@@ -329,6 +329,17 @@ test('check: each blog says whether it has a roll of its own', async t => {
   } finally { await web.close() }
 })
 
+test('check: a blog in a folder links where its feed said it lives', async t => {
+  const web = await makeWeb({ alice: { roll: ['bob', 'carol'] }, bob: { posts: [{ text: full }] }, carol: { posts: [{ text: full }] } })
+  const db = makeDb()
+  try {
+    seed(db, web, 'bob', 'ok', null, NOW - HOUR)
+    db.sqlite.prepare('UPDATE blogs SET feed_home = ? WHERE domain = ?').run(`${web.home('bob')}blog/`, web.domain('bob'))
+    const report = await check(db, web, 'alice')
+    t.deepEqual(report.roll.map(blog => blog.home), [`${web.home('bob')}blog/`, web.home('carol')])
+  } finally { await web.close() }
+})
+
 test('check: each blog comes with its picture and its color', async t => {
   const web = await makeWeb({ alice: { roll: ['bob', 'carol'] }, bob: { posts: [{ text: full }] }, carol: { posts: [{ text: full }] } })
   const db = makeDb()
