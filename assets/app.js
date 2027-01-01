@@ -77,7 +77,7 @@
     return el('div', { class: 'no-tag' },
       el('p', {}, `No blogroll tag on ${report.domain} yet. Add this to the <head> of your homepage:`),
       snippet('<link rel="blogroll" href="/blogroll">'),
-      el('p', {}, 'Point it at a web page with your links in a list, an OPML file, a markdown list of links, or a plain text file with one url per line. Only the first 42 blogs count, in the order you list them.'),
+      el('p', {}, 'Point it at a markdown list of links, a plain text file with one url per line, a web page with your links in a list, or an OPML file. Only the first 42 blogs count, in the order you list them.'),
       el('p', {}, 'No way to host a file? Put the list inside the tag instead. Paste your blogs here, one per line:'),
       ...listInTag(),
       el('p', {}, 'Then check again.'),
