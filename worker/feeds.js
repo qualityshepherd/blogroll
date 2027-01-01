@@ -191,10 +191,10 @@ const feedHome = (text, base) => {
 // address (a lost slash, www or https doesn't make it another)
 export const rememberedFeed = (row, url) => row?.feed_url && row.feed_from && urlMatchKey(row.feed_from) === urlMatchKey(url) ? row.feed_url : null
 
-// a marked feed's first 20, in its own order: a ranked feed (lemmy's Active)
+// a marked feed's first 42, as many as a blog keeps, in its own order: a ranked feed (lemmy's Active)
 // puts its top story first. each keeps the feed's link, the article when the
 // item carries one, and its headline. never its words: those are theirs
-const MARKED_STORIES = 20
+const MARKED_STORIES = POSTS_KEPT
 export const peekMarked = async (url, opts = {}) => {
   const { text, ...feed } = await fetchFeed(url, opts)
   if (!text) return { error: feed.error || 'no feed', title: null, home: null, image: null, post: null, stories: [] }

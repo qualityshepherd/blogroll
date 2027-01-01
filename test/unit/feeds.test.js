@@ -1,5 +1,5 @@
 import { unit as test } from '../testpup.js'
-import { findFeedLink, looksLikeFeed, loadFeed, probeFeed, peekFeed, feedImage, rememberedFeed, MAX_FEED_BYTES, POSTS_KEPT } from '../../worker/feeds.js'
+import { findFeedLink, looksLikeFeed, loadFeed, probeFeed, peekFeed, feedImage, rememberedFeed, peekMarked, MAX_FEED_BYTES, POSTS_KEPT } from '../../worker/feeds.js'
 import { makeWeb } from '../helpers/web.js'
 
 test('findFeedLink: rss or atom alternate, resolved', t => {
@@ -127,6 +127,16 @@ test('feedImage: escaped ampersands in the address are decoded', t => {
 
 // scanning every post for links is the cron's heaviest work: a feed past the
 // cap is turned away before it costs a run
+test('peekMarked: a pub keeps as many stories as a blog keeps posts, in its own order', async t => {
+  const stories = Array.from({ length: 50 }, (_, i) => ({ slug: `s${i}`, title: `Story ${i}` }))
+  const web = await makeWeb({ news: { posts: stories } })
+  try {
+    const peek = await peekMarked(web.feed('news'))
+    t.is(peek.stories.length, POSTS_KEPT)
+    t.deepEqual([peek.stories[0].title, peek.stories.at(-1).title], ['Story 0', `Story ${POSTS_KEPT - 1}`])
+  } finally { await web.close() }
+})
+
 // a whole archive in one feed: the newest posts are at the top, and that's
 // all we use. read up to the cap, keep the posts that came in whole
 test('loadFeed: a feed over the size cap reads the posts that fit', async t => {
