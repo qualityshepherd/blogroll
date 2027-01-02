@@ -11,6 +11,7 @@ import { loadDenied, isDenied } from './denied.js'
 import { cached } from './edge.js'
 import { tagFeed, tagPage } from './tags.js'
 import { pubPage, notesPage } from './marked.js'
+import { dailyBackup } from './daily-backup.js'
 
 // cron gets 15 min of wall clock; stop starting work well before that
 const RUN_FOR_MS = 10 * 60000
@@ -92,6 +93,10 @@ export default {
     } catch (err) {
       console.error('blogroll cron failed:', err)
       alert = await crashAlertToSend(env.DB, err, now)
+    }
+    // the day's backup, when there's a bucket for it. never sinks the run
+    if (env.BACKUPS) {
+      try { await dailyBackup(env.DB, env.BACKUPS, 'blogroll') } catch (err) { console.error('blogroll backup failed:', err) }
     }
     if (!alert) return
     console.log(alert)
