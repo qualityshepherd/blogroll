@@ -60,15 +60,18 @@ test('formatRolls: domain, entries, first seen, then the count', t => {
 })
 
 // the real query on the real schema: every row knows how many blogs were read
-test('rolls query: the tagged, and how many blogs were checked', async t => {
+// active rolls only: a roll read just to build someone's circle, or one taken
+// off in a cleanup, still has its roll_link but isn't anyone's circle
+test('rolls query: only active rolls, and how many blogs were checked', async t => {
   const db = makeDb()
-  const blog = (domain, rollLink, checked) => db.sqlite.prepare('INSERT INTO blogs (domain, home, added, roll_link, roll, roll_checked) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(domain, `https://${domain}/`, Date.now(), rollLink, '[]', checked)
-  blog('tagged.example', 'https://tagged.example/roll.opml', Date.now())
+  const blog = (domain, rollLink, checked, registered = 0) => db.sqlite.prepare('INSERT INTO blogs (domain, home, added, roll_link, roll, roll_checked, registered) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(domain, `https://${domain}/`, Date.now(), rollLink, '[]', checked, registered)
+  blog('tagged.example', 'https://tagged.example/roll.opml', Date.now(), 1)
+  blog('friend.example', 'https://friend.example/roll.opml', Date.now())
   blog('bare.example', null, Date.now())
   blog('unread.example', null, null)
   const rows = (await db.prepare(QUERIES.rolls).all()).results
-  t.deepEqual(rows.map(row => [row.domain, row.checked]), [['tagged.example', 2]])
+  t.deepEqual(rows.map(row => [row.domain, row.checked]), [['tagged.example', 3]])
 })
 
 // checks pile up a row per domain forever; the report shows the last week

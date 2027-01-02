@@ -8,7 +8,7 @@ import { typedDomain } from '../worker/read.js'
 
 export const QUERIES = {
   rolls: "SELECT domain, json_array_length(roll) AS entries, datetime(added/1000, 'unixepoch') AS first_seen, " +
-    '(SELECT count(*) FROM blogs WHERE roll_checked IS NOT NULL) AS checked FROM blogs WHERE roll_link IS NOT NULL ORDER BY added DESC',
+    '(SELECT count(*) FROM blogs WHERE roll_checked IS NOT NULL) AS checked FROM blogs WHERE registered = 1 AND roll_link IS NOT NULL ORDER BY added DESC',
   checks: "SELECT substr(key, 7) AS domain, datetime(json_extract(value, '$.at') / 1000, 'unixepoch') AS last_checked FROM state WHERE key LIKE 'check:%' AND json_extract(value, '$.at') > (unixepoch() - 7 * 86400) * 1000 ORDER BY last_checked DESC",
   usage: "SELECT substr(key, 7) AS day, value FROM state WHERE key LIKE 'usage:%' ORDER BY key DESC LIMIT 30",
   queue: 'SELECT domain, registered, roll_link, roll, roll_due, feed_due, feed_last_post FROM blogs',
