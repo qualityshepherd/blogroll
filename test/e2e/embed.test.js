@@ -241,12 +241,31 @@ test('e2e: embed: the roll says how full it is, where it\'s from, and offers its
       const opml = line.querySelector('.blogroll-roll-opml')
       return { text: line.textContent.replace(/\s+/g, ' '), href: line.querySelector('a').href, after: line.previousElementSibling.className, opml: opml?.href, icon: Boolean(opml?.querySelector('svg')) }
     })
-    t.is(count.text, '2 of 42 \u00b7 blogroll \u00b7 OPML')
+    t.is(count.text, '2 of 42 \u00b7 blogroll \u00b7 OPML \u00b7 random')
     // the whole roll, for a reader: the same download the check page has
     t.is(count.opml, `http://blogroll.localhost:${port}/roll/alice.localhost:${port}.opml`)
     t.ok(count.icon)
     t.is(count.href, `http://blogroll.localhost:${port}/`)
     t.is(count.after, 'blogroll-roll')
+  } finally { await site.close() }
+})
+
+// the webring button: somewhere in your circle, your roll or theirs, never
+// your own blog. from the circle opml blogroll already serves
+test('e2e: embed: random goes to a blog in the circle, a friend\'s friend included', async t => {
+  // every blog has a homepage to land on
+  const site = await serve({ '/blogroll': rollPage(), '/': () => '<!doctype html><p>home</p>' })
+  try {
+    const port = new URL(site.at('alice', '/')).port
+    const circle = [site.at('bob', '/'), site.at('carol', '/')]
+    const landed = new Set()
+    for (let i = 0; i < 12 && landed.size < 2; i++) {
+      await t.goto(site.at('alice', '/blogroll'))
+      await t.waitAndClick('.blogroll-roll-random')
+      await t.page.waitForFunction(at => location.host !== at, {}, `alice.localhost:${port}`)
+      landed.add(await t.eval(() => location.href))
+    }
+    t.deepEqual([...landed].sort(), circle.sort())
   } finally { await site.close() }
 })
 

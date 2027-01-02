@@ -230,8 +230,30 @@
     const icon = svg('svg', { viewBox: '0 0 24 24', width: '12', height: '12', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })
     icon.appendChild(svg('path', { d: 'M12 4v11M7 10l5 5 5-5M5 20h14' }))
     opml.append(icon, ' OPML')
-    line.append(`${count} of 42 \u00b7 `, link, ' \u00b7 ', opml)
+    line.append(`${count} of 42 \u00b7 `, link, ' \u00b7 ', opml, ' \u00b7 ', randomLink(forDomain))
     return line
+  }
+
+  // the webring's random button, for your circle: your roll and theirs, read
+  // from the circle opml on the click, landing on a homepage. never yourself
+  const randomLink = forDomain => {
+    const random = document.createElement('a')
+    random.className = 'blogroll-roll-random'
+    random.href = new URL(`/circle/${forDomain}.opml`, server)
+    random.textContent = 'random'
+    random.addEventListener('click', event => {
+      event.preventDefault()
+      fetch(random.href)
+        .then(res => (res.ok ? res.text() : ''))
+        .then(text => {
+          const homes = [...new DOMParser().parseFromString(text, 'text/xml').querySelectorAll('outline[htmlUrl]')]
+            .map(outline => outline.getAttribute('htmlUrl'))
+            .filter(home => /^https?:\/\//i.test(home) && new URL(home).host.replace(/^www\./, '') !== forDomain)
+          if (homes.length) location.href = homes[Math.floor(Math.random() * homes.length)]
+        })
+        .catch(() => hint(`${random.href} didn't answer with a circle.`))
+    })
+    return random
   }
 
   const showRoll = (forDomain, place) => {
